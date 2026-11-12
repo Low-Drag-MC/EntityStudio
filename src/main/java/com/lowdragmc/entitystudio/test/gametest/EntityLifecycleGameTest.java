@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -142,7 +143,7 @@ public final class EntityLifecycleGameTest {
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         var epitaph = carried(helper, pig);
 
-        pig.remove(net.minecraft.world.entity.Entity.RemovalReason.KILLED);
+        pig.remove(Entity.RemovalReason.KILLED);
 
         assertEq(helper, "killed is finished with too", "[enable, disable, destroy]", epitaph.events.toString());
         assertTrue(helper, "and its runtime is gone", ESEntityRuntime.of(pig) == null);

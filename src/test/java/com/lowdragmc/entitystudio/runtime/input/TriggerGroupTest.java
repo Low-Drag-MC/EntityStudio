@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.input;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -190,7 +191,7 @@ class TriggerGroupTest {
                 InputValue.of(true),
                 0.05f);
 
-        org.junit.jupiter.api.Assertions.assertTrue(triggered.atLeastAsFarAs(ongoing));
-        org.junit.jupiter.api.Assertions.assertFalse(ongoing.atLeastAsFarAs(triggered));
+        Assertions.assertTrue(triggered.atLeastAsFarAs(ongoing));
+        Assertions.assertFalse(ongoing.atLeastAsFarAs(triggered));
     }
 }

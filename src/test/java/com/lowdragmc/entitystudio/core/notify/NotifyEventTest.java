@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -46,9 +47,7 @@ class NotifyEventTest {
 
     @Test
     void theDefaultWeightThresholdIsTheGraphsRelevancyEpsilon() {
-        assertEquals(
-                com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode.RELEVANCY_EPS,
-                NotifyEvent.DEFAULT_WEIGHT_THRESHOLD);
+        assertEquals(AnimNode.RELEVANCY_EPS, NotifyEvent.DEFAULT_WEIGHT_THRESHOLD);
     }
 
     /** The type decides. A state type with no duration gets Persona's minimum; an instant type sheds any. */

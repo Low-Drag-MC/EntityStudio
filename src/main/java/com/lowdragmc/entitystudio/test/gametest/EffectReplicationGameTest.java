@@ -9,24 +9,24 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.EffectReplicationMode;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
-import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
-import com.lowdragmc.entitystudio.core.effects.EffectComponents;
-import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
-import com.lowdragmc.entitystudio.core.effects.EffectModifier;
-import com.lowdragmc.entitystudio.core.effects.EffectSpec;
-import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
-import com.lowdragmc.entitystudio.core.effects.Stacking;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.effects.*;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
 import java.util.Arrays;
 import java.util.List;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -146,8 +146,7 @@ public class EffectReplicationGameTest {
         helper.succeed();
     }
 
-    private static final com.lowdragmc.entitystudio.core.tags.GameplayTag AMOUNT =
-            com.lowdragmc.entitystudio.core.tags.GameplayTag.of("data.estest.amount");
+    private static final GameplayTag AMOUNT = GameplayTag.of("data.estest.amount");
 
     /**
      * <b>A copy keeps the authority's numbers and clock</b> — Unreal's {@code EvaluatedMagnitude} and
@@ -246,10 +245,7 @@ public class EffectReplicationGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aStackWithANewApplicationReachesTheCopyInPlace(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.core.clip.ClipCurve byLevel = new com.lowdragmc.entitystudio.core.clip.ClipCurve(
-                "level", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[] {1f, 2f}, new float[] {
-                    1f, 3f
-                });
+        ClipCurve byLevel = new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 2f}, new float[] {1f, 3f});
         EffectDef rally = GameplayEffects.define(EffectDef.builder("estest:rep_rally")
                 .lasting(30f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
@@ -259,7 +255,7 @@ public class EffectReplicationGameTest {
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         Copy copy = loaded(new Copy(false));
         server.applyEffect(
-                new EffectSpec(rally, 1, com.lowdragmc.entitystudio.core.effects.EffectContext.NONE, null)
+                new EffectSpec(rally, 1, EffectContext.NONE, null)
                         .addDynamicGrantedTags(GameplayTagContainer.of(FROSTED)),
                 0);
         tell(server, copy);
@@ -268,12 +264,7 @@ public class EffectReplicationGameTest {
         assertTrue(helper, "and holds the tag its application grants", copy.hasTag(FROSTED));
 
         server.applyEffect(
-                new EffectSpec(
-                                rally,
-                                2,
-                                com.lowdragmc.entitystudio.core.effects.EffectContext.NONE.withAbility(
-                                        "estest:rally_ability", 2),
-                                null)
+                new EffectSpec(rally, 2, EffectContext.NONE.withAbility("estest:rally_ability", 2), null)
                         .addDynamicGrantedTags(GameplayTagContainer.of(SCORCHED)),
                 0);
         tell(server, copy);
@@ -324,7 +315,7 @@ public class EffectReplicationGameTest {
                 .build());
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         Copy copy = loaded(new Copy(false));
-        var none = com.lowdragmc.entitystudio.core.effects.EffectContext.NONE;
+        var none = EffectContext.NONE;
         server.applyEffect(new EffectSpec(mark, 1, none, null), 0);
         tell(server, copy);
         ActiveEffect held = copy.active().getFirst();
@@ -400,9 +391,8 @@ public class EffectReplicationGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aHitInTheContextDoesNotReMakeTheCopyEveryList(GameTestHelper helper) {
-        var host = helper.spawn(net.minecraft.world.entity.EntityType.SHEEP, new net.minecraft.core.BlockPos(1, 2, 1));
-        var struck =
-                helper.spawn(net.minecraft.world.entity.EntityType.SHEEP, new net.minecraft.core.BlockPos(2, 2, 1));
+        var host = helper.spawn(EntityType.SHEEP, new BlockPos(1, 2, 1));
+        var struck = helper.spawn(EntityType.SHEEP, new BlockPos(2, 2, 1));
         try {
             EffectDef mark = GameplayEffects.define(EffectDef.builder("estest:rep_struck")
                     .lasting(30f)
@@ -410,15 +400,9 @@ public class EffectReplicationGameTest {
                     .build());
             AbilitySystemComponent server = loaded(new AbilitySystemComponent());
             Copy copy = loaded(new Copy(false)).hostedBy(host);
-            var hit = com.lowdragmc.entitystudio.runtime.collision.HitResult.found(
-                    struck, null, new net.minecraft.world.phys.Vec3(0, 1, 0), null, true);
+            var hit = HitResult.found(struck, null, new Vec3(0, 1, 0), null, true);
             server.applyEffect(
-                    new EffectSpec(
-                            mark,
-                            1,
-                            com.lowdragmc.entitystudio.core.effects.EffectContext.from(host, host)
-                                    .withKeptHit(com.lowdragmc.entitystudio.runtime.combat.KeptHit.of(hit), true),
-                            null),
+                    new EffectSpec(mark, 1, EffectContext.from(host, host).withKeptHit(KeptHit.of(hit), true), null),
                     0);
             tell(server, copy);
             ActiveEffect held = copy.active().getFirst();

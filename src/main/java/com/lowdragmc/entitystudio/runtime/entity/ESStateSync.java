@@ -5,10 +5,13 @@ import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.state.ESStateShadow;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,6 +20,7 @@ import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Gets each entity's component state to the clients watching it — <b>only what moved, and in one
@@ -89,16 +93,14 @@ public final class ESStateSync {
     static final class Pending {
         private final ESStateBytes buffer = new ESStateBytes(256);
         private final List<Entity> entities = new ArrayList<>();
-        private final it.unimi.dsi.fastutil.ints.IntArrayList offsets = new it.unimi.dsi.fastutil.ints.IntArrayList();
-        private final it.unimi.dsi.fastutil.ints.IntArrayList lengths = new it.unimi.dsi.fastutil.ints.IntArrayList();
+        private final IntArrayList offsets = new IntArrayList();
+        private final IntArrayList lengths = new IntArrayList();
         /** The owner-only messages — in the same buffer, each for one player. */
         private final List<Entity> ownedEntities = new ArrayList<>();
 
         private final List<ServerPlayer> owners = new ArrayList<>();
-        private final it.unimi.dsi.fastutil.ints.IntArrayList ownedOffsets =
-                new it.unimi.dsi.fastutil.ints.IntArrayList();
-        private final it.unimi.dsi.fastutil.ints.IntArrayList ownedLengths =
-                new it.unimi.dsi.fastutil.ints.IntArrayList();
+        private final IntArrayList ownedOffsets = new IntArrayList();
+        private final IntArrayList ownedLengths = new IntArrayList();
 
         void clear() {
             buffer.clear();
@@ -253,11 +255,11 @@ public final class ESStateSync {
      * the last owner was told so the new one hears all of it. {@link ESEntityRuntime#owningPlayer},
      * the same player a remote call is addressed to.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private static ServerPlayer stateOwner(Entity entity, ESEntityRuntime handle, List<ESComponent> slots) {
         ServerPlayer owner = ESEntityRuntime.owningPlayer(entity) instanceof ServerPlayer player ? player : null;
-        java.util.UUID id = owner == null ? null : owner.getUUID();
-        if (!java.util.Objects.equals(id, handle.stateOwner())) {
+        UUID id = owner == null ? null : owner.getUUID();
+        if (!Objects.equals(id, handle.stateOwner())) {
             handle.stateOwner(id);
             for (int i = 0; i < slots.size(); i++) {
                 ESComponent component = slots.get(i);
@@ -310,11 +312,7 @@ public final class ESStateSync {
     }
 
     private static void send(
-            ServerPlayer player,
-            long frame,
-            int count,
-            @org.jetbrains.annotations.Nullable ESStateBytes bodies,
-            ESStateBytes message) {
+            ServerPlayer player, long frame, int count, @Nullable ESStateBytes bodies, ESStateBytes message) {
         message.clear();
         message.varLong(frame);
         message.varInt(count);
@@ -358,7 +356,7 @@ public final class ESStateSync {
      * about the bytes, and a test that only checked the value on the far end would pass just as well
      * against a channel that re-sent the whole entity every time — which is what this replaced.
      */
-    public static byte @org.jetbrains.annotations.Nullable [] queued(Entity entity) {
+    public static byte @Nullable [] queued(Entity entity) {
         ESLevelRuntime runtime = ESLevelRuntime.existing(entity.level());
         Pending pending = runtime == null ? null : runtime.pendingOrNull();
         if (pending == null) {
@@ -375,7 +373,7 @@ public final class ESStateSync {
     }
 
     /** What would be sent to {@code entity}'s owner alone this tick, or null — {@link #queued}'s twin. Tests. */
-    public static byte @org.jetbrains.annotations.Nullable [] queuedForOwner(Entity entity) {
+    public static byte @Nullable [] queuedForOwner(Entity entity) {
         ESLevelRuntime runtime = ESLevelRuntime.existing(entity.level());
         Pending pending = runtime == null ? null : runtime.pendingOrNull();
         if (pending == null) {
@@ -430,7 +428,7 @@ public final class ESStateSync {
      *
      * @return null when there is nothing to say
      */
-    public static byte @org.jetbrains.annotations.Nullable [] fullMessage(Entity target) {
+    public static byte @Nullable [] fullMessage(Entity target) {
         return fullMessage(target, null);
     }
 
@@ -438,8 +436,7 @@ public final class ESStateSync {
      * The same, for one watcher — who, when they own {@code target}, is also told its owner-only
      * fields, in a second message after the shared one (see {@link #flush}).
      */
-    public static byte @org.jetbrains.annotations.Nullable [] fullMessage(
-            Entity target, @org.jetbrains.annotations.Nullable ServerPlayer watcher) {
+    public static byte @Nullable [] fullMessage(Entity target, @Nullable ServerPlayer watcher) {
         ESEntityRuntime handle = ESEntityRuntime.of(target);
         if (handle == null) {
             return null;

@@ -25,12 +25,15 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -112,7 +115,7 @@ public final class WorldUINodesGameTest {
     private static ScriptComponent runScript(GameTestHelper helper) {
         CompoundTag script = script();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 clipBlueprint("idle"),
@@ -356,7 +359,7 @@ public final class WorldUINodesGameTest {
     public static void theSettingsNodesWriteAndReadEveryField(GameTestHelper helper) {
         CompoundTag script = settingsScript();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var blueprint = giveBlueprint(
                 pig,
                 clipBlueprint("idle"),
@@ -429,7 +432,7 @@ public final class WorldUINodesGameTest {
         WorldUIComponent widgetFor;
 
         @Override
-        public boolean setWidget(WorldUIComponent component, @Nullable com.lowdragmc.lowdraglib2.gui.ui.UI widget) {
+        public boolean setWidget(WorldUIComponent component, @Nullable UI widget) {
             widgetFor = component;
             return true;
         }
@@ -453,7 +456,7 @@ public final class WorldUINodesGameTest {
 
         @Nullable
         @Override
-        public net.minecraft.resources.ResourceLocation renderTarget(WorldUIComponent component) {
+        public ResourceLocation renderTarget(WorldUIComponent component) {
             return null;
         }
     }

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
@@ -9,7 +10,9 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.TagWire;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -135,7 +138,7 @@ public final class MovementModifierGroup {
         return type != null && removeIf(m -> m.type() == type);
     }
 
-    private boolean removeIf(java.util.function.Predicate<MovementModifier> doomed) {
+    private boolean removeIf(Predicate<MovementModifier> doomed) {
         // ⚠️ Cancelled modifiers do NOT get onEnd here. The events belong to whoever is driving
         // the tick — it is the only place that has a context to hand them — so this reports what
         // left and `flush` fires for it. Firing from here would mean a cancel called from outside
@@ -229,8 +232,7 @@ public final class MovementModifierGroup {
      * Every active modifier's {@link MovementModifier#onPreMovement} — Unreal's, per sub-step. The
      * ones it reaches are the ones {@link #postMovement} reaches for the same slice.
      */
-    public void preMovement(
-            MovementModifier.Context context, com.lowdragmc.entitystudio.core.movement.MoveInput slice) {
+    public void preMovement(MovementModifier.Context context, MoveInput slice) {
         hooking.clear();
         hooking.addAll(active);
         for (int i = 0; i < hooking.size(); i++) { // indexed: no iterator, every slice
@@ -247,8 +249,7 @@ public final class MovementModifierGroup {
      * by its own hook or another's, still closes the slice it opened. Taken again here, it had its
      * pre hook and never the post, which {@link MovementModifier#onPostMovement} promises it.
      */
-    public void postMovement(
-            MovementModifier.Context context, com.lowdragmc.entitystudio.core.movement.MoveInput slice) {
+    public void postMovement(MovementModifier.Context context, MoveInput slice) {
         for (int i = 0; i < hooking.size(); i++) {
             hooking.get(i).onPostMovement(context, slice);
         }
@@ -266,7 +267,7 @@ public final class MovementModifierGroup {
      * The one with this handle, active or queued — or null. Unreal's {@code FindMovementModifier},
      * which looks in the same two places in the same order.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public MovementModifier find(int handle) {
         if (handle == MovementModifier.NO_HANDLE) {
             return null;
@@ -288,7 +289,7 @@ public final class MovementModifierGroup {
      * The first that is a {@code kind} — subclasses included, as Unreal's {@code IsChildOf} — active
      * before queued. Unreal's {@code FindMovementModifierByType}.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public <T extends MovementModifier> T find(Class<T> kind) {
         for (int i = 0; i < active.size(); i++) {
             if (kind.isInstance(active.get(i))) {
@@ -336,7 +337,7 @@ public final class MovementModifierGroup {
             byte[] left = payload.toByteArray();
             payload.clear();
             b.write(payload);
-            if (!java.util.Arrays.equals(left, payload.toByteArray())) {
+            if (!Arrays.equals(left, payload.toByteArray())) {
                 return false;
             }
         }

@@ -45,6 +45,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.monster.Zombie;
@@ -1150,7 +1151,7 @@ public class StateTreeTabsScenario implements UIScenario {
     }
 
     /** The Statistics text all picked, then {@code edit}: still as it was. */
-    private static void readOnly(ScenarioBuilder g, String edit, java.util.function.Consumer<ScenarioBuilder> keys) {
+    private static void readOnly(ScenarioBuilder g, String edit, Consumer<ScenarioBuilder> keys) {
         g.key(GLFW.GLFW_KEY_A, GLFW.GLFW_MOD_CONTROL);
         keys.accept(g);
         g.ticks(2)

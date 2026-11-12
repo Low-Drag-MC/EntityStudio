@@ -18,6 +18,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -575,11 +576,11 @@ public class CameraScenario implements UIScenario {
                 // player, and a shortened arm is the game being right, not the picture being wrong
                 var blocked = ctx.mc()
                         .level
-                        .clip(new net.minecraft.world.level.ClipContext(
+                        .clip(new ClipContext(
                                 eyes.add(want.pivot.x, want.pivot.y, want.pivot.z),
                                 eyes.add(want.position.x, want.position.y, want.position.z),
-                                net.minecraft.world.level.ClipContext.Block.VISUAL,
-                                net.minecraft.world.level.ClipContext.Fluid.NONE,
+                                ClipContext.Block.VISUAL,
+                                ClipContext.Fluid.NONE,
                                 player));
                 ctx.require("nothing stands between the pivot and the lens", blocked.getType() == HitResult.Type.MISS);
                 var drawn = ctx.mc().gameRenderer.getMainCamera();
@@ -621,11 +622,11 @@ public class CameraScenario implements UIScenario {
                 CameraView want = camera.view(viewerAtTheEyes(player), new CameraView());
                 var blocked = ctx.mc()
                         .level
-                        .clip(new net.minecraft.world.level.ClipContext(
+                        .clip(new ClipContext(
                                 eyes.add(want.pivot.x, want.pivot.y, want.pivot.z),
                                 eyes.add(want.position.x, want.position.y, want.position.z),
-                                net.minecraft.world.level.ClipContext.Block.VISUAL,
-                                net.minecraft.world.level.ClipContext.Fluid.NONE,
+                                ClipContext.Block.VISUAL,
+                                ClipContext.Fluid.NONE,
                                 player));
                 ctx.require("nothing stands between the eyes and the lens", blocked.getType() == HitResult.Type.MISS);
                 var drawn = ctx.mc().gameRenderer.getMainCamera();

@@ -8,20 +8,23 @@ import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
-import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
-import com.lowdragmc.entitystudio.runtime.collision.Collision;
-import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
-import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
-import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.Subscription;
+import com.lowdragmc.entitystudio.runtime.collision.*;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -419,15 +422,15 @@ public final class ColliderGameTest {
     }
 
     /** A rig that never poses anything — a server with {@code ServerPoseEvaluation.NEVER}. */
-    private static final class EmptyPoseSource implements com.lowdragmc.entitystudio.runtime.prefab.IPoseSource {
+    private static final class EmptyPoseSource implements IPoseSource {
 
         @Override
-        public com.lowdragmc.entitystudio.core.skeleton.Skeleton poseSkeleton() {
+        public Skeleton poseSkeleton() {
             return null;
         }
 
         @Override
-        public com.lowdragmc.entitystudio.core.skeleton.ModelPose modelPose() {
+        public ModelPose modelPose() {
             return null;
         }
 
@@ -729,9 +732,8 @@ public final class ColliderGameTest {
      * volume itself, so another test's overlaps elsewhere in the world cannot land in it.
      */
     private static final class OverlapLog implements AutoCloseable {
-        final List<String> events = new java.util.ArrayList<>();
-        private final List<com.lowdragmc.entitystudio.core.util.Subscription> subscriptions =
-                new java.util.ArrayList<>();
+        final List<String> events = new ArrayList<>();
+        private final List<Subscription> subscriptions = new ArrayList<>();
 
         OverlapLog(ColliderComponent volume) {
             subscriptions.add(volume.onBeginOverlap(
@@ -742,7 +744,7 @@ public final class ColliderGameTest {
 
         @Override
         public void close() {
-            subscriptions.forEach(com.lowdragmc.entitystudio.core.util.Subscription::close);
+            subscriptions.forEach(Subscription::close);
         }
     }
 
@@ -918,8 +920,8 @@ public final class ColliderGameTest {
         // ⚠️ On the walker's entity, and before the volume exists: mounting places the volume and runs
         // its first update, so a log on the volume itself would come too late to hear a begin that
         // the flag failed to stop
-        List<String> walkerHeard = new java.util.ArrayList<>();
-        var told = com.lowdragmc.entitystudio.runtime.collision.Body.of(walker)
+        List<String> walkerHeard = new ArrayList<>();
+        var told = Body.of(walker)
                 .onBeginOverlap(overlap -> walkerHeard.add("+" + overlap.other().getId()));
         ColliderComponent volume;
         try {
@@ -996,12 +998,12 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void withNoBackendABodyOfOursIsStillItsBox(GameTestHelper helper) {
         CollisionChannels.bootstrap();
-        var nether = helper.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        var nether = helper.getLevel().getServer().getLevel(Level.NETHER);
         assertTrue(helper, "the server has a Nether", nether != null);
         var was = CollisionWorld.backend();
         CollisionWorld.unload(nether);
-        CollisionWorld.useBackend(new com.lowdragmc.entitystudio.runtime.collision.NoCollisionBackend("test"));
-        Pig pig = net.minecraft.world.entity.EntityType.PIG.create(nether);
+        CollisionWorld.useBackend(new NoCollisionBackend("test"));
+        Pig pig = EntityType.PIG.create(nether);
         try {
             assertTrue(helper, "a pig could be made", pig != null);
             pig.setNoGravity(true);
@@ -1022,8 +1024,7 @@ public final class ColliderGameTest {
             assertTrue(
                     helper,
                     "so an attack of ours meets the box",
-                    !com.lowdragmc.entitystudio.runtime.collision.Body.answersByVolumes(
-                            pig, CollisionChannels.ATTACK_ID, ~0L));
+                    !Body.answersByVolumes(pig, CollisionChannels.ATTACK_ID, ~0L));
             assertTrue(helper, "and so does vanilla's aim", !VanillaHits.aimsAtVolumes(pig));
         } finally {
             if (pig != null) {
@@ -1052,10 +1053,10 @@ public final class ColliderGameTest {
             return;
         }
         CollisionChannels.bootstrap();
-        var nether = helper.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        var nether = helper.getLevel().getServer().getLevel(Level.NETHER);
         assertTrue(helper, "the server has a Nether", nether != null);
         CollisionWorld.unload(nether);
-        Pig pig = net.minecraft.world.entity.EntityType.PIG.create(nether);
+        Pig pig = EntityType.PIG.create(nether);
         try {
             assertTrue(helper, "a pig could be made", pig != null);
             pig.setNoGravity(true);

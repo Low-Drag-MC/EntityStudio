@@ -20,10 +20,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
@@ -33,13 +30,19 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -141,7 +144,7 @@ public final class SpawnPrefabGameTest {
         var model = new EsScriptGraph().graphModel;
         NodeModel spawn = GraphAuthoring.addFunction(model, ESObject.class, "spawnPrefab", new Vector2f(0, 0));
         GraphAuthoring.setOption(spawn, "prefabClass", THING.toString());
-        List<String> pins = new java.util.ArrayList<>();
+        List<String> pins = new ArrayList<>();
         for (var port : spawn.getInputsByDisplayOrder()) {
             pins.add(port.getPortId());
         }
@@ -180,8 +183,7 @@ public final class SpawnPrefabGameTest {
                 1f,
                 SpawnParameters.of(THING, ESAssets.server()).get(0).classDefault());
 
-        Vector3f at = helper.absoluteVec(new net.minecraft.world.phys.Vec3(3.5, 2, 3.5))
-                .toVector3f();
+        Vector3f at = helper.absoluteVec(new Vec3(3.5, 2, 3.5)).toVector3f();
         ESAssets.installServer(ESAssets.of(new Library(spawnerScript(at), thing)));
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         IESEntity.of(entity).addESMount(new ESMount("spawner", SPAWNER, ESMountFlags.CONTROL_ONLY));
@@ -232,7 +234,7 @@ public final class SpawnPrefabGameTest {
     private static final String ASKER_SCRIPT = "estest:asker_script";
 
     /** Prefabs of one script each, by id. */
-    private record Scripted(java.util.Map<ResourceLocation, String> prefabs, java.util.Map<String, CompoundTag> scripts)
+    private record Scripted(Map<ResourceLocation, String> prefabs, Map<String, CompoundTag> scripts)
             implements AssetSource {
 
         @Nullable
@@ -278,7 +280,7 @@ public final class SpawnPrefabGameTest {
     private static CompoundTag askerScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        model.createVariable("spawnedFor", net.minecraft.world.entity.Entity.class, null, VariableKind.LOCAL);
+        model.createVariable("spawnedFor", Entity.class, null, VariableKind.LOCAL);
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel who = GraphAuthoring.addFunction(model, ESObject.class, "getInstigator", new Vector2f(200, 150));
         NodeModel keep = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(400, 0));
@@ -296,8 +298,8 @@ public final class SpawnPrefabGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMountedPrefabIsWornAndDestroyPrefabTakesItOff(GameTestHelper helper) {
         ESAssets.installServer(ESAssets.of(new Scripted(
-                java.util.Map.of(WEARER, WEARER_SCRIPT, WORN, WORN_SCRIPT),
-                java.util.Map.of(WEARER_SCRIPT, wearerScript(), WORN_SCRIPT, wornScript()))));
+                Map.of(WEARER, WEARER_SCRIPT, WORN, WORN_SCRIPT),
+                Map.of(WEARER_SCRIPT, wearerScript(), WORN_SCRIPT, wornScript()))));
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         try {
             IESEntity.of(entity).addESMount(new ESMount("wearer", WEARER, ESMountFlags.CONTROL_ONLY));
@@ -330,8 +332,8 @@ public final class SpawnPrefabGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void getInstigatorAnswersWhoItWasSpawnedFor(GameTestHelper helper) {
-        ESAssets.installServer(ESAssets.of(
-                new Scripted(java.util.Map.of(ASKER, ASKER_SCRIPT), java.util.Map.of(ASKER_SCRIPT, askerScript()))));
+        ESAssets.installServer(
+                ESAssets.of(new Scripted(Map.of(ASKER, ASKER_SCRIPT), Map.of(ASKER_SCRIPT, askerScript()))));
         var pig = ESGameTestHelpers.pig(helper, new BlockPos(3, 2, 3));
         StudioEntity body = StudioEntities.spawn(
                 helper.getLevel(),
@@ -403,8 +405,8 @@ public final class SpawnPrefabGameTest {
             Vec3 wanted = twin.levelPosition();
             helper.getLevel()
                     .getServer()
-                    .sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                            "[es] turned body: child at " + there + ", placed twin's at " + wanted));
+                    .sendSystemMessage(
+                            Component.literal("[es] turned body: child at " + there + ", placed twin's at " + wanted));
             assertTrue(
                     helper,
                     "⭐ its child stands where the placement puts it: " + there + " vs " + wanted,
@@ -493,8 +495,7 @@ public final class SpawnPrefabGameTest {
 
         ESGameTestHelpers.buildFloor(helper);
         // a pig wearing one: the mount comes off, the pig stays
-        net.minecraft.world.entity.animal.Pig pig =
-                helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(1, 2, 1));
+        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
         MoverPrefabs.give(pig);
         PrefabInstance onPig = ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT);
         assertTrue(
@@ -513,10 +514,9 @@ public final class SpawnPrefabGameTest {
     }
 
     private static void runBeginPlay(CompoundTag script, ESObject owner) {
-        var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(script);
+        var runner = EsScriptRunner.of(script);
         runner.execute(
-                com.lowdragmc.entitystudio.runtime.script.ScriptContext.of(owner, null, 0f, null),
-                runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
+                ScriptContext.of(owner, null, 0f, null), runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
     }
 
     /**

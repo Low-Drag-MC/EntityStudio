@@ -14,6 +14,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
 import dev.vfyjxf.taffy.style.TaffyPosition;
+import java.util.Locale;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -109,7 +110,7 @@ public class StateBoxElement extends BoxElement<AbstractNodeModel> {
         }
         String weight = Math.round(live.weight() * 100f) + "%";
         return live.current() && live.seconds() > 0f
-                ? weight + " · " + String.format(java.util.Locale.ROOT, "%.1fs", live.seconds())
+                ? weight + " · " + String.format(Locale.ROOT, "%.1fs", live.seconds())
                 : weight;
     }
 

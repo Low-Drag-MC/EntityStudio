@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps.NameRefusal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -508,7 +509,7 @@ class StateTreeParameterOpsTest {
                 .set("L", List.of(1, 2));
         StateTreeEditorValidation.validate(data);
         StateTreeEditorOps.setParametersPropertyOverridden(data, linked, idOf(data, "L"), true);
-        linked.parameters.set("L", new java.util.ArrayList<>(List.of(5, 2)));
+        linked.parameters.set("L", new ArrayList<>(List.of(5, 2)));
         PropertyBindingPath element = PropertyBindingPath.parse(linked.parametersId, "L[0]");
         assertEquals(
                 StateTreePropertyAccess.MISSING,

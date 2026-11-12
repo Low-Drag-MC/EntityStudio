@@ -12,10 +12,7 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
-import com.lowdragmc.lowdraglib2.uitest.TestContext;
-import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.*;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -323,7 +320,7 @@ public class ColliderOutlineScenario implements UIScenario {
     private record Wall(List<BlockPos> at, List<BlockState> was) {}
 
     /** Puts back what the wall stood on. Safe twice — the teardown runs it again whatever happened. */
-    private static void takeDownWall(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
+    private static void takeDownWall(ServerContext sc) {
         Wall wall = sc.get(WALL);
         if (wall == null) {
             return;

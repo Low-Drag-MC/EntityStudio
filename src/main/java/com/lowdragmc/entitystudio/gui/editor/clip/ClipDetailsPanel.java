@@ -1,13 +1,17 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import java.util.Objects;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -35,8 +39,7 @@ import org.jetbrains.annotations.Nullable;
  * {@link JointPoseHandle}, which is the object these rows are drawn from. There is no mode to arm:
  * see {@link ClipRecorder}.
  */
-public class ClipDetailsPanel extends UIElement
-        implements com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost.Details {
+public class ClipDetailsPanel extends UIElement implements TimelineHost.Details {
 
     private final ClipEditorState state;
     private final ClipEditorView view;
@@ -130,7 +133,7 @@ public class ClipDetailsPanel extends UIElement
      * {@link ClipEditorView#editRow}.
      */
     public void refresh() {
-        if (!java.util.Objects.equals(drawnSignature, signature())) {
+        if (!Objects.equals(drawnSignature, signature())) {
             rebuildPending = true;
             return;
         }
@@ -151,7 +154,7 @@ public class ClipDetailsPanel extends UIElement
     public boolean isUpToDate() {
         return !rebuildPending
                 && drawnVersion == state.document.version()
-                && java.util.Objects.equals(drawnSignature, signature());
+                && Objects.equals(drawnSignature, signature());
     }
 
     /**
@@ -199,7 +202,7 @@ public class ClipDetailsPanel extends UIElement
      * <p>The object drawn is {@link JointPoseHandle} — the very thing the gizmo drags. One object,
      * no copying back, and a number typed here does exactly what dragging the bone there does.
      */
-    private void buildDefault(com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group) {
+    private void buildDefault(ConfiguratorGroup group) {
         // ⚠️ ONE row, not a "Bone" header with a "Joint <name>" row under it. Two lines said the
         // same thing twice and the first of them carried no information at all.
         String joint = state.focusedJoint();
@@ -248,7 +251,7 @@ public class ClipDetailsPanel extends UIElement
         label.setValue(value.startsWith("es.clip.") ? Component.translatable(value) : Component.literal(value));
         label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
                 .adaptiveWidth(true)
-                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
+                .textAlignVertical(Vertical.CENTER));
         label.layout(l -> l.height(14));
         row.addInlineChild(label);
         return row;

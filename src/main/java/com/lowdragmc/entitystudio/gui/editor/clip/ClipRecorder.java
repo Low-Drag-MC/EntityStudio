@@ -4,6 +4,10 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -81,10 +85,8 @@ public final class ClipRecorder {
         // bone between the two becomes ONE history step — see dragEnded.
         SceneEditor sceneEditor = preview.sceneEditor();
         if (sceneEditor != null) {
-            sceneEditor.addEventListener(
-                    com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents.MOUSE_DOWN, e -> recorder.dragBegan(), true);
-            sceneEditor.addEventListener(
-                    com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents.MOUSE_UP, e -> recorder.dragEnded(), true);
+            sceneEditor.addEventListener(UIEvents.MOUSE_DOWN, e -> recorder.dragBegan(), true);
+            sceneEditor.addEventListener(UIEvents.MOUSE_UP, e -> recorder.dragEnded(), true);
         }
         return recorder;
     }
@@ -138,7 +140,7 @@ public final class ClipRecorder {
     private void retargetIfNeeded() {
         String joint = state.focusedJoint();
         Skeleton rig = preview.skeleton();
-        if (java.util.Objects.equals(joint, targetedJoint) && rig == targetedRig) {
+        if (Objects.equals(joint, targetedJoint) && rig == targetedRig) {
             return;
         }
         targetedJoint = joint;
@@ -306,7 +308,7 @@ public final class ClipRecorder {
         }
         ClipDocument document = state.document;
         float time = state.snap(state.playhead());
-        java.util.List<String> joints = new java.util.ArrayList<>();
+        List<String> joints = new ArrayList<>();
         for (var entry : document.posedBones().entrySet()) {
             if (!entry.getValue().isIdentity()) {
                 joints.add(entry.getKey());

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ai.perception.senses;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -25,7 +26,7 @@ public record TeamStimulusEvent(
         float informationAge,
         float strength,
         Vec3 broadcastLocation,
-        com.lowdragmc.entitystudio.core.tags.GameplayTag team) {
+        GameplayTag team) {
 
     /** Made as Unreal's: the broadcaster's place and team taken now. */
     public static TeamStimulusEvent of(

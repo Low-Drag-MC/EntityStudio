@@ -11,6 +11,10 @@ import com.lowdragmc.entitystudio.core.mesh.MorphDeformer;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -22,12 +26,16 @@ import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import com.mojang.serialization.Codec;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -120,7 +128,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * curves, both of which know a name, and a mesh re-exported with its shapes in another order
      * must not silently move an expression onto a different face.
      */
-    private final java.util.Map<String, Float> morphWeights = new java.util.LinkedHashMap<>();
+    private final Map<String, Float> morphWeights = new LinkedHashMap<>();
     /**
      * The weights an <b>animation curve</b> is driving — doc 31 §3.4, Unreal's
      * {@code ApplyAnimationCurvesToComponent} ({@code AnimInstance.cpp:1755}).
@@ -135,7 +143,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * animation's, {@code SkeletalMeshComponent.cpp:2016-2023}): a script that sets a face means it, and taking it
      * back — a weight of 0 set to be removed, or Clear Morph Weights — hands the shape back to the curve.
      */
-    private final transient java.util.Map<String, Float> curveMorphWeights = new java.util.LinkedHashMap<>();
+    private final transient Map<String, Float> curveMorphWeights = new LinkedHashMap<>();
     /** Bumped on every weight change — what a renderer compares to know its buffer is stale. */
     private transient int morphVersion;
 
@@ -295,13 +303,13 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /** Every name with a weight in force, scripted or curve-driven. Never null, usually empty. */
-    public java.util.Set<String> morphTargetsInUse() {
+    public Set<String> morphTargetsInUse() {
         if (curveMorphWeights.isEmpty()) {
-            return java.util.Collections.unmodifiableSet(morphWeights.keySet());
+            return Collections.unmodifiableSet(morphWeights.keySet());
         }
-        java.util.Set<String> all = new java.util.LinkedHashSet<>(morphWeights.keySet());
+        Set<String> all = new LinkedHashSet<>(morphWeights.keySet());
         all.addAll(curveMorphWeights.keySet());
-        return java.util.Collections.unmodifiableSet(all);
+        return Collections.unmodifiableSet(all);
     }
 
     /**
@@ -352,7 +360,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /** A count and then name/weight pairs — the whole table, because it is a handful of floats. */
-    private void writeMorphs(com.lowdragmc.entitystudio.core.state.ESStateOut out) {
+    private void writeMorphs(ESStateOut out) {
         out.varInt(morphWeights.size());
         for (var entry : morphWeights.entrySet()) {
             out.utf(entry.getKey());
@@ -360,7 +368,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         }
     }
 
-    private void readMorphs(com.lowdragmc.entitystudio.core.state.ESStateIn in) {
+    private void readMorphs(ESStateIn in) {
         morphWeights.clear();
         int count = in.varInt();
         for (int i = 0; i < count; i++) {
@@ -375,13 +383,12 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * has to show on every client, and a world that forgets it reloads a character mid-blink.
      */
     @Override
-    protected void defineState(com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<ESComponent> builder) {
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
         super.defineState(builder);
         builder.as(MeshRendererBase.class)
                 .custom(
                         "morphs",
-                        com.lowdragmc.entitystudio.core.state.ESStateField.NET
-                                | com.lowdragmc.entitystudio.core.state.ESStateField.SAVE,
+                        ESStateField.NET | ESStateField.SAVE,
                         MeshRendererBase::writeMorphs,
                         MeshRendererBase::readMorphs);
     }
@@ -919,7 +926,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         if (resolved == null) {
             return;
         }
-        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        LinkedHashSet<String> names = new LinkedHashSet<>();
         for (int s = 0; s < resolved.submeshCount(); s++) {
             SubMesh submesh = resolved.submesh(s);
             for (int t = 0; t < submesh.morphTargetCount(); t++) {
@@ -927,12 +934,11 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
             }
         }
         for (String name : names) {
-            var row = new com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator(
+            var row = new NumberConfigurator(
                     name, () -> morphWeight(name), value -> setMorphWeight(name, value.floatValue()), 0f, false);
             row.setRange(0f, 1f);
             if (isCurveDriven(name)) {
-                row.setTips(
-                        net.minecraft.network.chat.Component.translatable("entitystudio.renderer.morph.curve_driven"));
+                row.setTips(Component.translatable("entitystudio.renderer.morph.curve_driven"));
             }
             father.addConfigurator(row);
         }

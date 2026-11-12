@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.movement.SimulatedBackend;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -221,22 +222,18 @@ public final class MovementProxyGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMountedMoverWatchesItsHostRatherThanPushingIt(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
+        ESCommonComponents.register();
         var pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
 
         // Through the real path, not by setting a flag: a prefab whose root carries a mover, built
         // in an environment whose host entity is the pig. Nothing here tells the mover it is a
         // passenger — it has to work that out from having been given a host rather than a target,
         // which is the only signal the prefab pump can give it.
-        var template = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("wings");
+        var template = new ESObject("wings");
         template.addComponent(new CharacterMovementComponent());
-        var instance = com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(
-                        com.lowdragmc.entitystudio.runtime.prefab.ESAssets.builder()
-                                .put(
-                                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.PREFAB,
-                                        "estest:wings",
-                                        template)
-                                .build())
+        var instance = PrefabInstance.in(ESAssets.builder()
+                        .put(ESAssetKinds.PREFAB, "estest:wings", template)
+                        .build())
                 .host(pig)
                 .instantiate(ResourceLocation.parse("estest:wings"));
         assertTrue(helper, "the mounted tree was built", instance != null);

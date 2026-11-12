@@ -7,10 +7,12 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -86,7 +88,7 @@ public class StateMachineTest {
     private static IRGraph machine(String[][] states, T[] transitions, Object[][] variables) {
         GB sm = new GB(IRGraph.STATE_MACHINE);
         IRNode entry = sm.add(NodeTypeIds.ENTRY);
-        Map<String, IRNode> stateNodes = new java.util.LinkedHashMap<>();
+        Map<String, IRNode> stateNodes = new LinkedHashMap<>();
         for (String[] state : states) {
             IRNode node = sm.add(NodeTypeIds.STATE, opts("name", state[0]));
             stateNodes.put(state[0], node);
@@ -214,10 +216,8 @@ public class StateMachineTest {
         inst2.update(0.92f); // crosses 0.9 (fires); we only verify the window math via inst above
         assertEquals(2f, spineX(inst2), EPS);
         // pure crossing math for lap 2 is covered by SequencePlayerNode.crossedExit unit checks below
-        assertTrue(com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode.crossedExit(
-                0.95f, 1.95f, 0.9f, 1f, true));
-        assertFalse(com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode.crossedExit(
-                0.95f, 1.85f, 0.9f, 1f, true));
+        assertTrue(SequencePlayerNode.crossedExit(0.95f, 1.95f, 0.9f, 1f, true));
+        assertFalse(SequencePlayerNode.crossedExit(0.95f, 1.85f, 0.9f, 1f, true));
     }
 
     @Test

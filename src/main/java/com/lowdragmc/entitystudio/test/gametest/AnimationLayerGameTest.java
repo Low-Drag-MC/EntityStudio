@@ -5,7 +5,9 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
@@ -14,11 +16,15 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEdit
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
@@ -92,10 +98,7 @@ public final class AnimationLayerGameTest {
     public static void layerSurvivesTheAssetRoundTrip(GameTestHelper helper) {
         AnimationBlueprint original = buildLayeredBlueprint();
         CompoundTag stored = AnimationBlueprintResource.INSTANCE.serializeBlueprint(original);
-        assertTrue(
-                helper,
-                "layers segment present",
-                stored.get(AnimationBlueprint.LAYERS_TAG) instanceof net.minecraft.nbt.ListTag);
+        assertTrue(helper, "layers segment present", stored.get(AnimationBlueprint.LAYERS_TAG) instanceof ListTag);
 
         AnimationBlueprint loaded = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(stored);
         assertEq(helper, "layer count", 1, loaded.layers().size());
@@ -107,7 +110,7 @@ public final class AnimationLayerGameTest {
 
         // and it still means the same thing: the call site plays the layer's clip
         CompiledAnimGraph compiled = compile(helper, loaded, "layer round-trip");
-        assertEq(helper, "layer is a linkable root", java.util.Set.of("UpperBody"), compiled.layerNames());
+        assertEq(helper, "layer is a linkable root", Set.of("UpperBody"), compiled.layerNames());
         AnimGraphInstance instance = instantiate(compiled, constX("aim", "spine", 4f, 1f, true));
         assertEq(helper, "the layer's pose comes out", 4f, spineX(instance, 0f), EPS);
         helper.succeed();
@@ -131,12 +134,9 @@ public final class AnimationLayerGameTest {
                 helper,
                 "call site follows the rename",
                 "Weapon",
-                ((LinkedAnimLayerEditorNode)
-                                ((com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel) call)
-                                        .getNode())
-                        .layerName());
+                ((LinkedAnimLayerEditorNode) ((ICustomNodeModel) call).getNode()).layerName());
         CompiledAnimGraph compiled = compile(helper, blueprint, "after rename");
-        assertEq(helper, "renamed layer is the root", java.util.Set.of("Weapon"), compiled.layerNames());
+        assertEq(helper, "renamed layer is the root", Set.of("Weapon"), compiled.layerNames());
 
         assertTrue(helper, "'Main' is refused as a layer name", !blueprint.canRenameLayer(layer, "Main"));
         helper.succeed();
@@ -166,8 +166,7 @@ public final class AnimationLayerGameTest {
     public static void deletingALayerIsACompileErrorAtItsCallSites(GameTestHelper helper) {
         AnimationBlueprint blueprint = buildLayeredBlueprint();
         blueprint.removeLayer(blueprint.layer("UpperBody"));
-        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(
-                com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend.translate(blueprint));
+        var result = AnimGraphCompiler.compile(AnimGraphFrontend.translate(blueprint));
         assertTrue(
                 helper,
                 "a dangling call site is reported, not silently ignored",
@@ -213,11 +212,10 @@ public final class AnimationLayerGameTest {
         return findNode(layer.graph(), nodeClass);
     }
 
-    private static NodeModel findNode(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph graph, Class<?> nodeClass) {
+    private static NodeModel findNode(Graph graph, Class<?> nodeClass) {
         for (var model : graph.graphModel.getNodeModels()) {
             if (model instanceof NodeModel nodeModel
-                    && model instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel custom
+                    && model instanceof ICustomNodeModel custom
                     && nodeClass.isInstance(custom.getNode())) {
                 return nodeModel;
             }

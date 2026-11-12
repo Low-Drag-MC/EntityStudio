@@ -1,8 +1,38 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.collision.ProfileName;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.target.GroundTraceTargetActor;
+import com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor;
+import com.lowdragmc.entitystudio.runtime.ability.target.SingleLineTraceTargetActor;
+import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
+import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.combat.BossBarComponent;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
+import com.lowdragmc.entitystudio.runtime.movement.TemporaryMoverComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.*;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
 
 /**
  * Every component type there is. <b>All of them exist on both sides.</b>
@@ -37,12 +67,12 @@ public final class ESCommonComponents {
      * declaration and the {@code updateTick} override agree — a check that only makes sense for the
      * components this mod is responsible for.
      */
-    private static final java.util.List<ESComponentType> SHIPPED = new java.util.ArrayList<>();
+    private static final List<ESComponentType> SHIPPED = new ArrayList<>();
 
     private ESCommonComponents() {}
 
-    static java.util.List<ESComponentType> shipped() {
-        return java.util.List.copyOf(SHIPPED);
+    static List<ESComponentType> shipped() {
+        return List.copyOf(SHIPPED);
     }
 
     private static void shipped(ESComponentType type) {
@@ -50,17 +80,10 @@ public final class ESCommonComponents {
     }
 
     /** A collider started on {@code profile} by its Java factory, labelled as that profile is. */
-    private static ESComponentType.Preset colliderPreset(
-            String profile,
-            java.util.function.Function<
-                            com.lowdragmc.entitystudio.core.collision.EsShape,
-                            com.lowdragmc.entitystudio.runtime.collision.ColliderComponent>
-                    factory) {
+    private static ESComponentType.Preset colliderPreset(String profile, Function<EsShape, ColliderComponent> factory) {
         int colon = profile.indexOf(':');
         return new ESComponentType.Preset(
-                profile.substring(colon + 1),
-                com.lowdragmc.entitystudio.core.collision.ProfileName.labelKey(profile),
-                () -> factory.apply(new com.lowdragmc.entitystudio.core.collision.EsShape()));
+                profile.substring(colon + 1), ProfileName.labelKey(profile), () -> factory.apply(new EsShape()));
     }
 
     public static void register() {
@@ -117,18 +140,14 @@ public final class ESCommonComponents {
         // it. After movement, so it sees the group the mover has just ticked rather than last
         // tick's, which is the difference between handing a body back on the right tick and a tick
         // late, every time.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.movement.TemporaryMoverComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.movement.TemporaryMoverComponent::new)
+        shipped(ESComponentType.of(TemporaryMoverComponent.TYPE, TemporaryMoverComponent::new)
                 .category(ESComponentType.MOVEMENT)
                 .disallowMultiple()
                 .tickOrder(ESComponentType.TickOrder.MOVEMENT));
         // How much room the body takes up, per stance — the one box Minecraft moves and pushes,
         // sized by the prefab rather than by the host's class (doc 28 §3). Does not tick: the mover
         // reads it after its own simulation and the size event reads it when the entity refreshes.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent::new)
+        shipped(ESComponentType.of(BodyShapeComponent.TYPE, BodyShapeComponent::new)
                 .category(ESComponentType.MOVEMENT)
                 .disallowMultiple());
         // A query volume — layer two, and any number of them (doc 28 §2). Ticks on both sides,
@@ -137,24 +156,14 @@ public final class ESCommonComponents {
         //
         // Offered as the four ways a volume is used (doc 41 §4.2): each starts on its profile with the
         // overlap events that use wants, where Unreal takes both from the component class it adds.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::new)
+        shipped(ESComponentType.of(ColliderComponent.TYPE, ColliderComponent::new)
                 .category(ESComponentType.COLLISION)
                 .tickOrder(ESComponentType.TickOrder.COLLISION)
                 .presets(
-                        colliderPreset(
-                                com.lowdragmc.entitystudio.core.collision.CollisionProfiles.HURT_BOX,
-                                com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::hurtBox),
-                        colliderPreset(
-                                com.lowdragmc.entitystudio.core.collision.CollisionProfiles.SHIELD,
-                                com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::shield),
-                        colliderPreset(
-                                com.lowdragmc.entitystudio.core.collision.CollisionProfiles.ATTACK_VOLUME,
-                                com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::attackVolume),
-                        colliderPreset(
-                                com.lowdragmc.entitystudio.core.collision.CollisionProfiles.TRIGGER,
-                                com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::trigger)));
+                        colliderPreset(CollisionProfiles.HURT_BOX, ColliderComponent::hurtBox),
+                        colliderPreset(CollisionProfiles.SHIELD, ColliderComponent::shield),
+                        colliderPreset(CollisionProfiles.ATTACK_VOLUME, ColliderComponent::attackVolume),
+                        colliderPreset(CollisionProfiles.TRIGGER, ColliderComponent::trigger)));
         // ⚠️ There is no "physics bone" component, and there was: a chain that swings is a NODE in an
         // animation blueprint (`AnimDynamicsNode`), which is where Unreal puts AnimDynamics and is the
         // only place it can take an Alpha, be ordered against the rest of the pose, and be reached by
@@ -168,9 +177,7 @@ public final class ESCommonComponents {
         // producers inside its own tick (UMoverComponent gathers from InputProducers), so a producer
         // that ticked would be sampling the keyboard at whatever point in document order it happened
         // to sit — one tick early or one tick late, decided by nothing an author can see.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent::new)
+        shipped(ESComponentType.of(WalkForwardComponent.TYPE, WalkForwardComponent::new)
                 .category(ESComponentType.CONTROL));
         // ⚠️ Brings an input context with it. On its own this component binds no key: it runs a
         // script when an action fires, and which key produces an action is the other component. See
@@ -187,9 +194,7 @@ public final class ESCommonComponents {
         //
         // ⚠️ Declared by the class itself, so a subclass registered under its own id gets all of
         // this too — see PlayerInputComponent.declare.
-        shipped(com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.declare(
-                com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE,
-                com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent::new));
+        shipped(PlayerInputComponent.declare(PlayerInputComponent.TYPE, PlayerInputComponent::new));
         // Unreal's AController: the control rotation and the two input locks. Its own component
         // rather than fields on the two above, which is where both of those used to live — see
         // ControllerComponent for the table of who owns what.
@@ -198,9 +203,7 @@ public final class ESCommonComponents {
         // the engine and the split is load-bearing: an AI has a controller and no enhanced input
         // component at all, and a prefab that binds actions for a body somebody ELSE is steering
         // (a vehicle's dashboard) has the input component and must not hold the camera.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.control.ControllerComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.control.ControllerComponent::new)
+        shipped(ESComponentType.of(ControllerComponent.TYPE, ControllerComponent::new)
                 .category(ESComponentType.CONTROL)
                 .disallowMultiple());
         // Unreal's AAIController, UPathFollowingComponent and UNavMoverComponent (doc 50 §5.5): an AI asks for a
@@ -208,64 +211,43 @@ public final class ESCommonComponents {
         // tick like the two above — moves the body along it. Each brings the others: none of them moves a body
         // alone, and nothing on screen would say which one is missing. One of each to a body, as one controller
         // possesses a pawn: a second would follow a second path
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent::new)
+        shipped(ESComponentType.of(AIControllerComponent.TYPE, AIControllerComponent::new)
                 .category(ESComponentType.CONTROL)
                 .disallowMultiple()
-                .companions(
-                        com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent.TYPE));
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent::new)
+                .companions(PathFollowingComponent.TYPE, NavMoverComponent.TYPE));
+        shipped(ESComponentType.of(PathFollowingComponent.TYPE, PathFollowingComponent::new)
                 .category(ESComponentType.CONTROL)
                 .disallowMultiple()
-                .companions(com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent.TYPE));
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent::new)
+                .companions(NavMoverComponent.TYPE));
+        shipped(ESComponentType.of(NavMoverComponent.TYPE, NavMoverComponent::new)
                 .category(ESComponentType.CONTROL)
                 .disallowMultiple()
-                .companions(com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE));
+                .companions(PathFollowingComponent.TYPE));
         // Unreal's UNavigationInvokerComponent (doc 50 §5.11): navigation built round a body that follows no path
         // itself
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent::new)
+        shipped(ESComponentType.of(NavInvokerComponent.TYPE, NavInvokerComponent::new)
                 .category(ESComponentType.CONTROL));
         // Unreal's ANavLinkProxy (doc 60 §3.2): simple links walked across, and a smart link a graph takes bodies
         // across
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.navigation.NavLinkComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.navigation.NavLinkComponent::new)
-                .category(ESComponentType.CONTROL));
+        shipped(ESComponentType.of(NavLinkComponent.TYPE, NavLinkComponent::new).category(ESComponentType.CONTROL));
         // Unreal's UNavModifierComponent (doc 60 §3.1): the ground round a body made another area — nobody's, by
         // default
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.navigation.NavModifierComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.navigation.NavModifierComponent::new)
+        shipped(ESComponentType.of(NavModifierComponent.TYPE, NavModifierComponent::new)
                 .category(ESComponentType.CONTROL));
         // Unreal's UAIPerceptionComponent and UAIPerceptionStimuliSourceComponent (doc 50 §6): what a body perceives,
         // and a body that is not a living one made something perceived. Neither brings the other — every living body is
         // a source of sight already, as Unreal's pawns are. One of each to a body: what it perceives is the body's, and
         // a source registers the body, so a second stopping would take the first's registration with it
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent::new)
+        shipped(ESComponentType.of(AIPerceptionComponent.TYPE, AIPerceptionComponent::new)
                 .category(ESComponentType.CONTROL)
                 .disallowMultiple());
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent::new)
+        shipped(ESComponentType.of(PerceptionStimuliSourceComponent.TYPE, PerceptionStimuliSourceComponent::new)
                 .category(ESComponentType.CONTROL)
                 .disallowMultiple());
         // Unreal's UStateTreeComponent (doc 52): a state tree run on the body — one component for AI and not, its
         // context
         // the body, everything else a node needs found on the body as external data
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent::new)
+        shipped(ESComponentType.of(StateTreeComponent.TYPE, StateTreeComponent::new)
                 .category(ESComponentType.CONTROL));
         // The script — Unreal's actor blueprint. Both sides: Begin Play, End Play and Tick run on
         // the server and on every client copy, and the input entries run on the client that steers
@@ -273,10 +255,7 @@ public final class ESCommonComponents {
         // Several per object, like Unity's MonoBehaviours: one script per concern, each with its own
         // enable switch on the component bar. Every dispatcher — input, montage events, rpc — already
         // addresses the components one by one, so nothing merges them.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.script.ScriptComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.script.ScriptComponent::new)
-                .category(ESComponentType.CONTROL));
+        shipped(ESComponentType.of(ScriptComponent.TYPE, ScriptComponent::new).category(ESComponentType.CONTROL));
         // The camera you look through while you look through this prefab, and the arm it can hang off —
         // Unreal's UCameraComponent and USpringArmComponent. Registered on both dists for the reason
         // every component here is: a type a dedicated server does not know is discarded on load, and it
@@ -292,65 +271,46 @@ public final class ESCommonComponents {
         // Declares an input context, and does nothing else — the client reconciles what is declared
         // (see InputContextComponent). Several to an object, because contexts are additive: a prefab
         // contributing two of them means two, and picking one would be a silent loss.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.input.InputContextComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.input.InputContextComponent::new)
+        shipped(ESComponentType.of(InputContextComponent.TYPE, InputContextComponent::new)
                 .category(ESComponentType.CONTROL));
         // The gameplay funnel — tags this round, attributes and effects and abilities after it.
         // One per body, both sides: the server decides, every copy holds what it is told plus what
         // its own animation windows put there (doc 33 §4.6). Does not tick yet; the effect layer
         // will give it a tick for durations and periods.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent::new)
+        shipped(ESComponentType.of(AbilitySystemComponent.TYPE, AbilitySystemComponent::new)
                 .category(ESComponentType.GAMEPLAY)
                 .disallowMultiple());
         // Minecraft's boss bar on the screens of those who see the body (doc 52 §4.18.7). Both sides: the server's copy
         // shows it, a client's does nothing — the bar is drawn from what Minecraft's boss event tells each client.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.combat.BossBarComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.combat.BossBarComponent::new)
-                .category(ESComponentType.GAMEPLAY));
+        shipped(ESComponentType.of(BossBarComponent.TYPE, BossBarComponent::new).category(ESComponentType.GAMEPLAY));
         // What makes a prefab a target actor's reticle (doc 41 §17.10): the class defaults of Unreal's
         // AGameplayAbilityWorldReticle. Both sides, though a reticle is only ever put up on the aiming
         // player's client: a prefab carrying one still loads on a server, and a type it does not know
         // would be dropped with everything under it.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent::new)
+        shipped(ESComponentType.of(WorldReticleComponent.TYPE, WorldReticleComponent::new)
                 .category(ESComponentType.GAMEPLAY)
                 .disallowMultiple());
         // What makes a prefab a target actor class — Unreal's three native ones. Both sides: a class that does its
         // work on the server is spawned there too. One to an object: it is the class
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.ability.target.SingleLineTraceTargetActor.TYPE,
-                        com.lowdragmc.entitystudio.runtime.ability.target.SingleLineTraceTargetActor::new)
+        shipped(ESComponentType.of(SingleLineTraceTargetActor.TYPE, SingleLineTraceTargetActor::new)
                 .category(ESComponentType.GAMEPLAY)
                 .disallowMultiple());
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.ability.target.GroundTraceTargetActor.TYPE,
-                        com.lowdragmc.entitystudio.runtime.ability.target.GroundTraceTargetActor::new)
+        shipped(ESComponentType.of(GroundTraceTargetActor.TYPE, GroundTraceTargetActor::new)
                 .category(ESComponentType.GAMEPLAY)
                 .disallowMultiple());
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor.TYPE,
-                        com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor::new)
+        shipped(ESComponentType.of(RadiusTargetActor.TYPE, RadiusTargetActor::new)
                 .category(ESComponentType.GAMEPLAY)
                 .disallowMultiple());
         // Bones pulled toward the animation while they simulate — Unreal's UPhysicalAnimationComponent (doc 56 §20).
         // Both
         // sides: the bodies run wherever the pose source's physics is asked for.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent::new)
+        shipped(ESComponentType.of(PhysicalAnimationComponent.TYPE, PhysicalAnimationComponent::new)
                 .category(ESComponentType.ANIMATION));
         // A rigid body made of the colliders under its object (doc 56 §21.7): after what moves its object — the mover,
         // the
         // animation — so a body that follows is driven to where it is now; before the colliders, so one that simulates
         // has put its object there first. Between frames, before anything that draws where an object is.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent::new)
+        shipped(ESComponentType.of(RigidBodyComponent.TYPE, RigidBodyComponent::new)
                 .category(ESComponentType.COLLISION)
                 .disallowMultiple()
                 .tickOrder((ESComponentType.TickOrder.ANIMATION + ESComponentType.TickOrder.COLLISION) / 2)
@@ -358,22 +318,16 @@ public final class ESCommonComponents {
         // Two rigid bodies held together — Unreal's UPhysicsConstraintComponent (doc 56 §21.7 #8): after the rigid
         // bodies,
         // whose bodies it joins
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent::new)
+        shipped(ESComponentType.of(PhysicsConstraintComponent.TYPE, PhysicsConstraintComponent::new)
                 .category(ESComponentType.COLLISION)
                 .tickOrder((ESComponentType.TickOrder.ANIMATION + ESComponentType.TickOrder.COLLISION) / 2 + 1));
         // A push or a pull on everything within a radius — Unreal's URadialForceComponent. Both sides: the
         // server's copy pushes, a client's is the same prefab drawing its effects.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent::new)
+        shipped(ESComponentType.of(RadialForceComponent.TYPE, RadialForceComponent::new)
                 .category(ESComponentType.MOVEMENT));
         // The warp targets a body carries and the conditions on them (doc 34): the server's are
         // replicated, a client's own are its prediction. Read by the mover before every solve.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent::new)
+        shipped(ESComponentType.of(MotionWarpingComponent.TYPE, MotionWarpingComponent::new)
                 .category(ESComponentType.GAMEPLAY)
                 .disallowMultiple());
     }

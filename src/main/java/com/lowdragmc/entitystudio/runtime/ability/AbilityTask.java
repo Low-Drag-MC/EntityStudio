@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
+
 /**
  * Something an activation is waiting on — Unreal's {@code UAbilityTask} (doc 33 §26).
  *
@@ -10,7 +12,7 @@ package com.lowdragmc.entitystudio.runtime.ability;
  * @see AbilityActivation#beginTask
  */
 @FunctionalInterface
-public interface AbilityTask extends com.lowdragmc.entitystudio.runtime.script.ScriptTask {
+public interface AbilityTask extends ScriptTask {
 
     /**
      * Whether this task is waiting on something the player's client has to send — Unreal's

@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.runtime;
 
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+
 /**
  * What EntityStudio costs, on both of its clocks.
  *
@@ -189,17 +194,12 @@ public final class StudioProfiler {
      * <i>wrong number</i>, which is the failure mode a profiler must not have. The start stamp is now
      * the caller's local instead of a field, which removes the interleaving rather than tolerating it.
      */
-    private static final java.util.concurrent.atomic.AtomicLong PREP_NANOS =
-            new java.util.concurrent.atomic.AtomicLong();
+    private static final AtomicLong PREP_NANOS = new AtomicLong();
 
-    private static final java.util.concurrent.atomic.AtomicLong EVAL_NANOS =
-            new java.util.concurrent.atomic.AtomicLong();
-    private static final java.util.concurrent.atomic.AtomicLong POSE_NANOS =
-            new java.util.concurrent.atomic.AtomicLong();
-    private static final java.util.concurrent.atomic.AtomicLong ANIMATORS =
-            new java.util.concurrent.atomic.AtomicLong();
-    private static final java.util.concurrent.atomic.AtomicLong EVALUATIONS =
-            new java.util.concurrent.atomic.AtomicLong();
+    private static final AtomicLong EVAL_NANOS = new AtomicLong();
+    private static final AtomicLong POSE_NANOS = new AtomicLong();
+    private static final AtomicLong ANIMATORS = new AtomicLong();
+    private static final AtomicLong EVALUATIONS = new AtomicLong();
 
     /** Wall clock of the whole frame pass, taken on the render thread. See {@link Sample}. */
     private static long passNanos;
@@ -306,8 +306,8 @@ public final class StudioProfiler {
     }
 
     /** The recorded spikes, worst first. Empty when nothing has been over the threshold. */
-    public static java.util.List<Spike> spikes() {
-        java.util.List<Spike> out = new java.util.ArrayList<>();
+    public static List<Spike> spikes() {
+        List<Spike> out = new ArrayList<>();
         synchronized (SPIKES) {
             for (int i = 0; i < spikeCount; i++) {
                 out.add(SPIKES[i]);
@@ -376,11 +376,11 @@ public final class StudioProfiler {
 
     /** Starts a fresh measurement window on both clocks. */
     public static void start() {
-        com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance.setProfileEventGraph(true);
+        AnimGraphInstance.setProfileEventGraph(true);
         // Drain before the first sample. The counter is a running total that anything calling
         // update() adds to, so whatever accumulated before this call would otherwise land in the
         // first reading and show up as a spike that never happened.
-        com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance.takeEventGraphNanos();
+        AnimGraphInstance.takeEventGraphNanos();
         enabled = true;
         reset();
         TICKS[0].reset();
@@ -388,7 +388,7 @@ public final class StudioProfiler {
     }
 
     public static void stop() {
-        com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance.setProfileEventGraph(false);
+        AnimGraphInstance.setProfileEventGraph(false);
         enabled = false;
     }
 
@@ -611,7 +611,7 @@ public final class StudioProfiler {
         int f = Math.max(1, frames);
         // drained from core, which is where the Event Graph actually runs — see
         // AnimGraphInstance.setProfileEventGraph
-        long eventNanos = com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance.takeEventGraphNanos();
+        long eventNanos = AnimGraphInstance.takeEventGraphNanos();
         Sample sample = new Sample(
                 frames,
                 peakEntities,

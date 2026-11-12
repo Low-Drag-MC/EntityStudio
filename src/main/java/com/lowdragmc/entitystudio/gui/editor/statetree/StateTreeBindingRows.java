@@ -17,8 +17,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.lang.reflect.Field;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
@@ -56,7 +55,7 @@ final class StateTreeBindingRows {
     @Nullable
     private FunctionRows functionRows;
     /** The functions whose rows are being made, one inside another. */
-    private final java.util.Set<java.util.UUID> buildingFunctions = new java.util.HashSet<>();
+    private final Set<UUID> buildingFunctions = new HashSet<>();
 
     StateTreeBindingRows(StateTreeEditorView host, UIElement owner, Runnable rebuild) {
         this.host = host;
@@ -430,17 +429,16 @@ final class StateTreeBindingRows {
             return null;
         }
         StateTreeEditorPropertyBinding first = fragment.bindings().getFirst();
-        java.util.Set<java.util.UUID> functions = new java.util.HashSet<>();
+        Set<UUID> functions = new HashSet<>();
         for (StateTreeEditorPropertyBinding binding : fragment.bindings()) {
             if (binding.function() != null) {
                 functions.add(binding.function().id);
             }
         }
         for (StateTreeEditorPropertyBinding binding : fragment.bindings()) {
-            java.util.UUID into = binding.targetPath().structId();
+            UUID into = binding.targetPath().structId();
             boolean intoFunction = binding != first && first.function() != null && functions.contains(into);
-            if (!intoFunction
-                    && !java.util.Objects.equals(into, first.targetPath().structId())) {
+            if (!intoFunction && !Objects.equals(into, first.targetPath().structId())) {
                 return null;
             }
         }

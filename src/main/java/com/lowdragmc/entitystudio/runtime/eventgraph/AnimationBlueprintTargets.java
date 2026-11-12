@@ -78,7 +78,6 @@ public final class AnimationBlueprintTargets {
 
     // the run's latent host: the blueprint hosts every run of its graph, a wait come back and an event as much as the
     // update
-    private static final MemberTargets.Rule BLUEPRINT = MemberTargets.onlyIn(
-            EsEventGraph.class,
-            MemberTargets.fromRun(com.lowdragmc.entitystudio.runtime.script.ScriptContext::latent, true));
+    private static final MemberTargets.Rule BLUEPRINT =
+            MemberTargets.onlyIn(EsEventGraph.class, MemberTargets.fromRun(ScriptContext::latent, true));
 }

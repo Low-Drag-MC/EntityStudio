@@ -5,6 +5,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,7 +53,7 @@ public final class EventGraphParallelGameTest {
     @GameTest(template = "empty", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void nothingIsHandedToAWorkerBeforeItHasWarmedUpAndSealed(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath.registerAll();
+        NativeMath.registerAll();
         EventGraphExecution.setWorkerExecutionAllowed(true);
         List<AnimGraphInstance> crowd = crowd(shape(), 4);
 
@@ -80,7 +81,7 @@ public final class EventGraphParallelGameTest {
     @GameTest(template = "empty", timeoutTicks = 900)
     @PrefixGameTestTemplate(false)
     public static void aCrowdOnManyThreadsMatchesTheSameCrowdOnOne(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath.registerAll();
+        NativeMath.registerAll();
         EventGraphExecution.setWorkerExecutionAllowed(true);
         EventGraphShapes.Shape shape = shape();
         List<AnimGraphInstance> serial = crowd(shape, CROWD);
@@ -123,7 +124,7 @@ public final class EventGraphParallelGameTest {
     @GameTest(template = "empty", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void aReSavedGraphReleasesItsSealAndWarmsUpAgain(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath.registerAll();
+        NativeMath.registerAll();
         EventGraphExecution.setWorkerExecutionAllowed(true);
         EventGraphShapes.Shape shape = shape();
         List<AnimGraphInstance> crowd = crowd(shape, 4);

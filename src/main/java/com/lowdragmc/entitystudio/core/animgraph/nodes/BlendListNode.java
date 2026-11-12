@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlend;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import java.util.Arrays;
 import java.util.function.Consumer;
 
 /**
@@ -81,7 +82,7 @@ public abstract class BlendListNode extends AnimNode {
     /** The same profile slot, or −1, whichever pose is picked — what every blend list but by Bool's has. */
     protected static int[] sameProfile(int poses, int profileIndex) {
         int[] slots = new int[poses];
-        java.util.Arrays.fill(slots, profileIndex);
+        Arrays.fill(slots, profileIndex);
         return slots;
     }
 
@@ -237,7 +238,7 @@ public abstract class BlendListNode extends AnimNode {
         float[] factors = binding.profileWeights(s.profile);
         BlendProfileMode mode = binding.profileMode(s.profile);
         float[] sums = s.accumulated;
-        java.util.Arrays.fill(sums, 0f);
+        Arrays.fill(sums, 0f);
         for (int i = 0; i < poses.length; i++) {
             boolean inverse = mode == BlendProfileMode.WEIGHT_FACTOR && child != i;
             float[] perBone = s.boneWeights[i];

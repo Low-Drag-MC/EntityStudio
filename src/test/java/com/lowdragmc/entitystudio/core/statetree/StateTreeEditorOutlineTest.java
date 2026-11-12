@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -43,7 +44,7 @@ class StateTreeEditorOutlineTest {
     }
 
     private static Set<UUID> ids(StateTreeEditorState... states) {
-        Set<UUID> out = new java.util.HashSet<>();
+        Set<UUID> out = new HashSet<>();
         for (StateTreeEditorState state : states) {
             out.add(state.id);
         }

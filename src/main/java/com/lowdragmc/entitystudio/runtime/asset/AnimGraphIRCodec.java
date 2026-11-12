@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
+import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -295,14 +296,14 @@ public final class AnimGraphIRCodec {
             if (id.equals("movement")) {
                 // the mover type used to be registered under a name of ours; it is derived from
                 // MovementView now, and an asset baked before that still says the old spelling
-                return com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.MOVEMENT;
+                return EsVarTypes.MOVEMENT;
             }
             // ⚠️ Resolved, not looked up in a registry. Nothing registers a type any more — the
             // width and the lane are derived from the TypeHandle the id names, and a type this side
             // cannot resolve keeps the recorded width so the parameter block stays laid out the way
             // the graph was compiled against. Degrading to Float would shift every variable after
             // it onto the wrong slot.
-            return com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.recorded(id, recordedWidth(varTag));
+            return EsVarTypes.recorded(id, recordedWidth(varTag));
         }
         return switch (varTag.getByte("type")) {
             case 1 -> VarType.INT;

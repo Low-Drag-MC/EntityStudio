@@ -1,8 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
-import com.lowdragmc.entitystudio.core.ability.AbilityDef;
-import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.*;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 
 /**
  * NBT form of an {@link AbilityDef} — the {@code data} of an {@code es_ability} asset file.
@@ -65,14 +70,14 @@ public final class AbilityCodec {
             tag.putString("cooldown", settings.cooldownEffect());
         }
         if (!settings.additionalCosts().isEmpty()) {
-            net.minecraft.nbt.ListTag extras = new net.minecraft.nbt.ListTag();
+            ListTag extras = new ListTag();
             for (String ref : settings.additionalCosts()) {
-                extras.add(net.minecraft.nbt.StringTag.valueOf(ref));
+                extras.add(StringTag.valueOf(ref));
             }
             tag.put("additionalCosts", extras);
         }
         if (settings.hasTriggers()) {
-            net.minecraft.nbt.ListTag list = new net.minecraft.nbt.ListTag();
+            ListTag list = new ListTag();
             for (var trigger : settings.triggers()) {
                 CompoundTag row = new CompoundTag();
                 row.putString("tag", trigger.tag().name());
@@ -120,27 +125,21 @@ public final class AbilityCodec {
                 tag.getString("comboGraph"));
     }
 
-    private static com.lowdragmc.entitystudio.core.ability.AbilityNetSettings readNet(CompoundTag tag) {
-        if (!tag.contains("net", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
-            return com.lowdragmc.entitystudio.core.ability.AbilityNetSettings.DEFAULT;
+    private static AbilityNetSettings readNet(CompoundTag tag) {
+        if (!tag.contains("net", Tag.TAG_COMPOUND)) {
+            return AbilityNetSettings.DEFAULT;
         }
         CompoundTag net = tag.getCompound("net");
-        return new com.lowdragmc.entitystudio.core.ability.AbilityNetSettings(
-                named(
-                        com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.values(),
-                        net.getString("execution"),
-                        com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.LOCAL_PREDICTED),
-                named(
-                        com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy.values(),
-                        net.getString("security"),
-                        com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy.CLIENT_OR_SERVER),
+        return new AbilityNetSettings(
+                named(NetExecutionPolicy.values(), net.getString("execution"), NetExecutionPolicy.LOCAL_PREDICTED),
+                named(NetSecurityPolicy.values(), net.getString("security"), NetSecurityPolicy.CLIENT_OR_SERVER),
                 net.getBoolean("respectsRemoteCancellation"),
                 net.getBoolean("retrigger"),
                 net.getBoolean("replicateInputDirectly"),
                 named(
-                        com.lowdragmc.entitystudio.core.ability.InstancingPolicy.values(),
+                        InstancingPolicy.values(),
                         net.getString("instancing"),
-                        com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_EXECUTION));
+                        InstancingPolicy.INSTANCED_PER_EXECUTION));
     }
 
     private static <E extends Enum<E>> E named(E[] values, String name, E fallback) {
@@ -152,34 +151,31 @@ public final class AbilityCodec {
         return fallback;
     }
 
-    private static java.util.List<com.lowdragmc.entitystudio.core.ability.AbilityTrigger> readTriggers(
-            CompoundTag tag) {
-        net.minecraft.nbt.ListTag list = tag.getList("triggers", net.minecraft.nbt.Tag.TAG_COMPOUND);
-        java.util.List<com.lowdragmc.entitystudio.core.ability.AbilityTrigger> triggers =
-                new java.util.ArrayList<>(list.size());
+    private static List<AbilityTrigger> readTriggers(CompoundTag tag) {
+        ListTag list = tag.getList("triggers", Tag.TAG_COMPOUND);
+        List<AbilityTrigger> triggers = new ArrayList<>(list.size());
         for (int i = 0; i < list.size(); i++) {
             CompoundTag row = list.getCompound(i);
             String name = row.getString("tag");
             if (name.isEmpty()) {
                 continue;
             }
-            var source = com.lowdragmc.entitystudio.core.ability.AbilityTrigger.Source.GAMEPLAY_EVENT;
+            var source = AbilityTrigger.Source.GAMEPLAY_EVENT;
             String written = row.getString("source");
-            for (var candidate : com.lowdragmc.entitystudio.core.ability.AbilityTrigger.Source.values()) {
+            for (var candidate : AbilityTrigger.Source.values()) {
                 if (candidate.name().equals(written)) {
                     source = candidate;
                     break;
                 }
             }
-            triggers.add(new com.lowdragmc.entitystudio.core.ability.AbilityTrigger(
-                    com.lowdragmc.entitystudio.core.tags.GameplayTag.of(name), source));
+            triggers.add(new AbilityTrigger(GameplayTag.of(name), source));
         }
         return triggers;
     }
 
-    private static java.util.List<String> readStrings(CompoundTag tag, String key) {
-        net.minecraft.nbt.ListTag list = tag.getList(key, net.minecraft.nbt.Tag.TAG_STRING);
-        java.util.List<String> values = new java.util.ArrayList<>(list.size());
+    private static List<String> readStrings(CompoundTag tag, String key) {
+        ListTag list = tag.getList(key, Tag.TAG_STRING);
+        List<String> values = new ArrayList<>(list.size());
         for (int i = 0; i < list.size(); i++) {
             String value = list.getString(i);
             if (!value.isEmpty()) {

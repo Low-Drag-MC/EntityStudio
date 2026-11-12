@@ -14,19 +14,20 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
@@ -110,10 +111,7 @@ public final class TagNodesGameTest {
         wire(model, setMatches, "next", setHasAll, "trigger");
 
         // On Tag Changed(state) -> changedTag, changedCount, changedHeld
-        NodeModel changed = addEvent(
-                model,
-                com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.ON_TAG_CHANGED,
-                new Vector2f(0, 700));
+        NodeModel changed = addEvent(model, AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(0, 700));
         setFilter(changed, "tag", "state");
         NodeModel setTag = setFrom(model, "changedTag", changed, "tag", 300, 700);
         wire(model, changed, "next", setTag, "trigger");
@@ -122,10 +120,7 @@ public final class TagNodesGameTest {
         NodeModel setHeld = setFrom(model, "changedHeld", changed, "held", 700, 700);
         wire(model, setChangedCount, "next", setHeld, "trigger");
         // and one on a tag that never moves
-        NodeModel quiet = addEvent(
-                model,
-                com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.ON_TAG_CHANGED,
-                new Vector2f(0, 900));
+        NodeModel quiet = addEvent(model, AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(0, 900));
         setFilter(quiet, "tag", "somebody.else");
         wire(model, quiet, "next", setFrom(model, "wrong", quiet, "count", 300, 900), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -145,12 +140,7 @@ public final class TagNodesGameTest {
 
     private static int frames;
 
-    private static void until(
-            GameTestHelper helper,
-            net.minecraft.world.entity.Entity pig,
-            String what,
-            java.util.function.BooleanSupplier done,
-            int limit) {
+    private static void until(GameTestHelper helper, Entity pig, String what, BooleanSupplier done, int limit) {
         int deadline = frames + limit;
         while (!done.getAsBoolean() && frames < deadline) {
             frameThenTick(pig);
@@ -160,15 +150,12 @@ public final class TagNodesGameTest {
     }
 
     private record Fixture(
-            net.minecraft.world.entity.Entity pig,
-            AnimationBlueprintComponent blueprint,
-            ScriptComponent script,
-            AbilitySystemComponent system) {}
+            Entity pig, AnimationBlueprintComponent blueprint, ScriptComponent script, AbilitySystemComponent system) {}
 
     private static Fixture fixture(GameTestHelper helper, Montage montage) {
         CompoundTag script = tagScript();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 montageSlotBlueprint("idle"),
@@ -268,68 +255,33 @@ public final class TagNodesGameTest {
     public static void aTagVariableIsItsOwnKind(GameTestHelper helper) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        var tag = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                model.createVariable(
-                        "blockedBy",
-                        com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles.TAG,
-                        "",
-                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
-        var tags = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                model.createVariable(
-                        "blockedByAny",
-                        com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles.TAG_CONTAINER,
-                        "",
-                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
-        var query = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                model.createVariable(
-                        "gate",
-                        com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles.TAG_QUERY,
-                        "",
-                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
-        var number = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                model.createVariable(
-                        "count",
-                        Float.class,
-                        0f,
-                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
-        var kinds = com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.class;
-        var tagKind = com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.TAG;
-        assertTrue(
-                helper,
-                "a tag variable is the tag kind",
-                com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.forDeclaration(tag) == tagKind);
-        assertTrue(
-                helper,
-                "a tag set variable too",
-                com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.forDeclaration(tags) == tagKind);
-        assertTrue(
-                helper,
-                "and a query",
-                com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.forDeclaration(query) == tagKind);
-        assertTrue(
-                helper,
-                "a number is not",
-                com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.forDeclaration(number) != tagKind);
+        var tag = (VariableDeclarationModelBase)
+                model.createVariable("blockedBy", EsTagTypeHandles.TAG, "", VariableKind.LOCAL);
+        var tags = (VariableDeclarationModelBase)
+                model.createVariable("blockedByAny", EsTagTypeHandles.TAG_CONTAINER, "", VariableKind.LOCAL);
+        var query = (VariableDeclarationModelBase)
+                model.createVariable("gate", EsTagTypeHandles.TAG_QUERY, "", VariableKind.LOCAL);
+        var number = (VariableDeclarationModelBase) model.createVariable("count", Float.class, 0f, VariableKind.LOCAL);
+        var kinds = ScriptVariableKinds.class;
+        var tagKind = ScriptVariableKinds.TAG;
+        assertTrue(helper, "a tag variable is the tag kind", ScriptVariableKinds.forDeclaration(tag) == tagKind);
+        assertTrue(helper, "a tag set variable too", ScriptVariableKinds.forDeclaration(tags) == tagKind);
+        assertTrue(helper, "and a query", ScriptVariableKinds.forDeclaration(query) == tagKind);
+        assertTrue(helper, "a number is not", ScriptVariableKinds.forDeclaration(number) != tagKind);
         // stored as text, saved as a string, read back under the same declaration
         Object stored = tagKind.stored(UNCANCELABLE.name(), null, tag);
         assertEq(helper, "stored as the name", UNCANCELABLE.name(), stored);
         assertTrue(helper, "an empty value is cleared", tagKind.stored("", null, tag) == null);
-        CompoundTag saved = com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.wrap(tagKind, stored, tag);
+        CompoundTag saved = ScriptVariableKinds.wrap(tagKind, stored, tag);
         assertEq(
                 helper,
                 "read back under the tag declaration",
                 UNCANCELABLE.name(),
-                com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.unwrap(saved, tag));
-        assertTrue(
-                helper,
-                "and refused under a number's",
-                com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.unwrap(saved, number) == null);
+                ScriptVariableKinds.unwrap(saved, tag));
+        assertTrue(helper, "and refused under a number's", ScriptVariableKinds.unwrap(saved, number) == null);
         assertEq(helper, "what the script reads is the text", UNCANCELABLE.name(), tagKind.resolve(stored, null));
         assertTrue(helper, "not a reference into the tree", !tagKind.isReference());
-        assertTrue(
-                helper,
-                kinds.getSimpleName() + " knows the kind by id",
-                com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.byId("tag") == tagKind);
+        assertTrue(helper, kinds.getSimpleName() + " knows the kind by id", ScriptVariableKinds.byId("tag") == tagKind);
         helper.succeed();
     }
 

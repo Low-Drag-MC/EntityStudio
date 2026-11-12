@@ -11,6 +11,7 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -33,7 +34,7 @@ public class JavaGasExampleGameTest {
 
     private static final float EPS = 1e-4f;
 
-    private record Fixture(net.minecraft.world.entity.Entity pig, AbilitySystemComponent system) {}
+    private record Fixture(Entity pig, AbilitySystemComponent system) {}
 
     /**
      * ⚠️ {@code clipLibrary(ref -> null, ref -> null)} and <b>nothing else</b> — no

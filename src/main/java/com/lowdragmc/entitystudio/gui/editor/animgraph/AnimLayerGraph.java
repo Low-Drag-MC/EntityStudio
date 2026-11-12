@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
@@ -81,7 +82,7 @@ public class AnimLayerGraph extends AnimGraph {
         // fallback keeps the PIN right but leaves the dropdown blank, and — worse — a later rename
         // has no stored value to rewrite, so the node silently stops tracking the input it shows.
         if (node != null && layer != null && !layer.inputs().isEmpty()) {
-            com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode.writeOption(
+            AnimEditorNode.writeOption(
                     node, LayerInputPoseEditorNode.OPTION_INPUT, layer.inputs().getFirst());
         }
     }

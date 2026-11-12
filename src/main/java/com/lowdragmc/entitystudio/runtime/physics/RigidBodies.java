@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.physics;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
@@ -46,12 +49,12 @@ public final class RigidBodies {
             float radius,
             float innerRadius,
             float change,
-            com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff falloff) {
+            RadialForceComponent.Falloff falloff) {
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
         if (runtime == null) {
             return new Pushed(false, false);
         }
-        java.util.List<RigidBodyComponent> found = new java.util.ArrayList<>();
+        List<RigidBodyComponent> found = new ArrayList<>();
         for (PrefabInstance tree : runtime.all()) {
             tree.root().getComponentsInChildren(RigidBodyComponent.class, found);
         }

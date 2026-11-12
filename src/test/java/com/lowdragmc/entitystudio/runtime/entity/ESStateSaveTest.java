@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -211,10 +212,10 @@ class ESStateSaveTest {
     }
 
     private static final class Facing extends ESComponent {
-        final org.joml.Vector3f normal;
+        final Vector3f normal;
 
         Facing(float x) {
-            normal = new org.joml.Vector3f(x, 0f, 0f);
+            normal = new Vector3f(x, 0f, 0f);
         }
 
         @Override

@@ -9,6 +9,8 @@ import com.lowdragmc.entitystudio.core.ik.AngularLimit;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -100,10 +102,9 @@ public final class ApplyLimitsNode extends SkeletalControlNode<ApplyLimitsNode.B
         for (int i = 0; i < byJoint.length; i++) {
             byJoint[i] = i;
         }
-        java.util.Arrays.sort(
+        Arrays.sort(
                 byJoint,
-                java.util.Comparator.comparingInt(
-                        i -> state.bones[i].isValid() ? state.bones[i].index() : Integer.MAX_VALUE));
+                Comparator.comparingInt(i -> state.bones[i].isValid() ? state.bones[i].index() : Integer.MAX_VALUE));
         for (int i = 0; i < byJoint.length; i++) {
             state.order[i] = byJoint[i];
         }

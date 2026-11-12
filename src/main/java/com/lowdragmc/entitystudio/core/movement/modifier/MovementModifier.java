@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
@@ -133,7 +134,7 @@ public abstract class MovementModifier {
      *
      * @param slice the part of the tick about to run; {@code slice.dt} is how long it is
      */
-    public void onPreMovement(Context context, com.lowdragmc.entitystudio.core.movement.MoveInput slice) {}
+    public void onPreMovement(Context context, MoveInput slice) {}
 
     /**
      * <b>Just after each slice</b> — Unreal's {@code OnPostMovement}. The body has moved and turned
@@ -144,7 +145,7 @@ public abstract class MovementModifier {
      * every sub-step whatever happened in it, and a modifier that pairs them — counting, say — is
      * entitled to have them pair.
      */
-    public void onPostMovement(Context context, com.lowdragmc.entitystudio.core.movement.MoveInput slice) {}
+    public void onPostMovement(Context context, MoveInput slice) {}
 
     /**
      * Whether it is done. The default is Unreal's: a duration decides, and a negative one never

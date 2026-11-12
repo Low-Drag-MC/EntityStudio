@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import java.util.Locale;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -94,7 +95,7 @@ public final class VarTypeRows {
         for (int c = 0; c < type.width(); c++) {
             final int component = c;
             String name = type.componentName(c);
-            String componentKey = key + "." + name.toLowerCase(java.util.Locale.ROOT);
+            String componentKey = key + "." + name.toLowerCase(Locale.ROOT);
             String label = Component.translatable(componentKey).getString().equals(componentKey)
                     ? Component.translatable(key).getString() + " " + name
                     : componentKey;

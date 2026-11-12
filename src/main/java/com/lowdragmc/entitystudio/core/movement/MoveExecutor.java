@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * The one thing the solver may ask the world to do: move something and say what it hit.
@@ -36,7 +38,7 @@ public interface MoveExecutor {
      *
      * @param delta world space, as for {@link #sweep(Vector3f, SweepResult)}
      */
-    default void sweep(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {
+    default void sweep(Vector3f delta, Vector3fc up, SweepResult out) {
         sweep(delta, out);
     }
 
@@ -47,11 +49,7 @@ public interface MoveExecutor {
      * block touched, no edge backed off from. The default sweeps as any move does, for an executor whose sweep never
      * meets a base.
      */
-    default void sweepCarry(
-            Vector3f delta,
-            org.joml.Vector3fc up,
-            @org.jetbrains.annotations.Nullable MovementBase base,
-            SweepResult out) {
+    default void sweepCarry(Vector3f delta, Vector3fc up, @Nullable MovementBase base, SweepResult out) {
         sweep(delta, up, out);
     }
 
@@ -69,7 +67,7 @@ public interface MoveExecutor {
     }
 
     /** The same, down a body's own up — see {@link #sweep(Vector3f, org.joml.Vector3fc, SweepResult)}. */
-    default float floorBelow(float maxDistance, org.joml.Vector3fc up) {
+    default float floorBelow(float maxDistance, Vector3fc up) {
         return floorBelow(maxDistance);
     }
 
@@ -94,7 +92,7 @@ public interface MoveExecutor {
     }
 
     /** The same, down a body's own up. */
-    default void putDown(float distance, org.joml.Vector3fc up, SweepResult out) {
+    default void putDown(float distance, Vector3fc up, SweepResult out) {
         putDown(distance, out);
     }
 

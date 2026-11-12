@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -84,8 +85,7 @@ public final class MoveNetwork {
         out.varLong(origin);
         out.i32(frame);
         writeItem(out, effect, move);
-        com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(
-                player, new MovePayloads.Scheduled(out.toByteArray()));
+        ESPackets.sendTo(player, new MovePayloads.Scheduled(out.toByteArray()));
     }
 
     private static final int EFFECT = 0;
@@ -206,8 +206,7 @@ public final class MoveNetwork {
         }
         ESStateBytes buffer = new ESStateBytes(64);
         state.write(buffer);
-        com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(
-                player, new MovePayloads.FrameState(buffer.toByteArray()));
+        ESPackets.sendTo(player, new MovePayloads.FrameState(buffer.toByteArray()));
     }
 
     /**
@@ -229,8 +228,7 @@ public final class MoveNetwork {
         }
         ESStateBytes buffer = new ESStateBytes(64);
         correction.write(buffer);
-        com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(
-                player, new MovePayloads.Correction(buffer.toByteArray()));
+        ESPackets.sendTo(player, new MovePayloads.Correction(buffer.toByteArray()));
     }
 
     /**

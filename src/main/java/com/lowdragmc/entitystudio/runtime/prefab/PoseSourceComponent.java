@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
@@ -18,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.collision.CanBeCharacterBase;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
+import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
@@ -25,8 +27,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
+import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.joml.Vector3f;
@@ -152,7 +157,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
             boolean ignoreMass,
             boolean impulse) {
         PrefabInstance tree = tree();
-        net.minecraft.world.level.Level level = tree == null ? null : tree.level();
+        Level level = tree == null ? null : tree.level();
         if (level != null && level.isClientSide()) {
             long now = level.getGameTime();
             // ⚠️ only drawn graphs take them: a body off screen, or posed without a blueprint, would keep every one
@@ -1517,12 +1522,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @return the snapshot
      */
     @ScriptCallable(category = "es_animation")
-    public com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot snapshotPose() {
+    public PoseSnapshot snapshotPose() {
         Skeleton skeleton = poseSkeleton();
         ModelPose pose = modelPose();
-        return skeleton == null || pose == null
-                ? com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot.INVALID
-                : com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot.of("", skeleton, pose);
+        return skeleton == null || pose == null ? PoseSnapshot.INVALID : PoseSnapshot.of("", skeleton, pose);
     }
 
     private static Vector3f radians(Vector3fc degrees) {
@@ -1604,9 +1607,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     @Nullable
     public PoseSourcePhysics physicsInLevel() {
         PrefabInstance tree = tree();
-        net.minecraft.world.level.Level level = tree == null ? null : tree.level();
-        com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene scene =
-                level == null ? null : com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene.of(level);
+        Level level = tree == null ? null : tree.level();
+        LevelPhysicsScene scene = level == null ? null : LevelPhysicsScene.of(level);
         if (scene == null) {
             return null;
         }
@@ -1639,9 +1641,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
             return;
         }
         PrefabInstance tree = tree();
-        net.minecraft.world.phys.Vec3 origin =
-                tree == null ? net.minecraft.world.phys.Vec3.ZERO : tree.levelOrigin(partialTicks);
-        dest.set(root.levelMatrix(new org.joml.Matrix4f(), partialTicks, origin.x, origin.y, origin.z));
+        Vec3 origin = tree == null ? Vec3.ZERO : tree.levelOrigin(partialTicks);
+        dest.set(root.levelMatrix(new Matrix4f(), partialTicks, origin.x, origin.y, origin.z));
         dest.m30(dest.m30() + origin.x).m31(dest.m31() + origin.y).m32(dest.m32() + origin.z);
     }
 

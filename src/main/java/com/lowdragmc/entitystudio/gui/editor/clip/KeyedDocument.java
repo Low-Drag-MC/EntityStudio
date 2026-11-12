@@ -2,10 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
@@ -378,7 +376,7 @@ public abstract class KeyedDocument {
             touch();
             return existing;
         }
-        Key key = new Key(at, java.util.Arrays.copyOf(value, comp), new float[comp], new float[comp]);
+        Key key = new Key(at, Arrays.copyOf(value, comp), new float[comp], new float[comp]);
         int index = insertionIndex(channel, at);
         channel.keys.add(index, key);
         if (channel.interp == Interpolation.CUBIC) {
@@ -673,7 +671,7 @@ public abstract class KeyedDocument {
     }
 
     /** Reads an asset's curves in, replacing whatever is here — the other half of {@link #buildCurves}. */
-    protected void readCurves(int count, java.util.function.IntFunction<ClipCurve> source) {
+    protected void readCurves(int count, IntFunction<ClipCurve> source) {
         curves.clear();
         for (int i = 0; i < count; i++) {
             ClipCurve from = source.apply(i);

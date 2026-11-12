@@ -1,16 +1,23 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.state.ESStateShadow;
 import com.lowdragmc.entitystudio.core.util.Destroyable;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.syncdata.IPersistedSerializable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -91,7 +98,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     private static boolean overrides(Class<?> type, String name, Class<?>... params) {
         for (Class<?> c = type; c != null && c != ESComponent.class; c = c.getSuperclass()) {
             for (var method : c.getDeclaredMethods()) {
-                if (method.getName().equals(name) && java.util.Arrays.equals(method.getParameterTypes(), params)) {
+                if (method.getName().equals(name) && Arrays.equals(method.getParameterTypes(), params)) {
                     return true;
                 }
             }
@@ -248,7 +255,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * answered once, here.
      */
     @Nullable
-    public net.minecraft.world.entity.Entity hostEntity() {
+    public Entity hostEntity() {
         PrefabInstance tree = tree();
         return tree == null ? null : tree.host();
     }
@@ -259,7 +266,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * entity under it has one.
      */
     @Nullable
-    public net.minecraft.world.level.Level level() {
+    public Level level() {
         PrefabInstance tree = tree();
         return tree == null ? null : tree.level();
     }
@@ -921,21 +928,19 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * <p>Call {@code super} first, and declare per class, not per instance: the index of a call is
      * its position here and both ends must agree on it. Calling one is {@link #rpc}.
      */
-    protected void defineRpcs(com.lowdragmc.entitystudio.core.rpc.ESRpcSchema.Builder<ESComponent> builder) {}
+    protected void defineRpcs(ESRpcSchema.Builder<ESComponent> builder) {}
 
-    private static final java.util.Map<Class<?>, com.lowdragmc.entitystudio.core.rpc.ESRpcSchema<ESComponent>>
-            RPC_SCHEMAS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Class<?>, ESRpcSchema<ESComponent>> RPC_SCHEMAS = new ConcurrentHashMap<>();
 
     /**
      * The calls this component declares — built once per class from {@link #defineRpcs}. A
      * component whose calls come from data rather than code ({@code ScriptComponent}) overrides
      * this and tells its entity's runtime when the table changes.
      */
-    public com.lowdragmc.entitystudio.core.rpc.ESRpcSchema<ESComponent> rpcSchema() {
+    public ESRpcSchema<ESComponent> rpcSchema() {
         var cached = RPC_SCHEMAS.get(getClass());
         if (cached == null) {
-            com.lowdragmc.entitystudio.core.rpc.ESRpcSchema.Builder<ESComponent> builder =
-                    com.lowdragmc.entitystudio.core.rpc.ESRpcSchema.builder();
+            ESRpcSchema.Builder<ESComponent> builder = ESRpcSchema.builder();
             defineRpcs(builder);
             cached = builder.build();
             RPC_SCHEMAS.put(getClass(), cached);
@@ -954,7 +959,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * does not own the entity is absorbed and returns false.
      */
     public final boolean rpc(String name, Object... args) {
-        return com.lowdragmc.entitystudio.runtime.rpc.ESRpc.call(this, name, args);
+        return ESRpc.call(this, name, args);
     }
 
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {}
@@ -1041,7 +1046,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
 
     private record CachedSchema(int generation, ESStateSchema<ESComponent> schema) {}
 
-    private static final java.util.Map<Class<?>, CachedSchema> SCHEMAS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Class<?>, CachedSchema> SCHEMAS = new ConcurrentHashMap<>();
 
     /**
      * What this class replicates — built once per class from {@link #defineState}.

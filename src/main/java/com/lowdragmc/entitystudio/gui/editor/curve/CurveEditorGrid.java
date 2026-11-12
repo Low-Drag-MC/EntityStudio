@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
@@ -88,7 +89,7 @@ public final class CurveEditorGrid {
                     break;
                 }
             }
-            java.util.Collections.reverse(commonBases);
+            Collections.reverse(commonBases);
             int[] bases = commonBases.stream().mapToInt(Integer::intValue).toArray();
             final float scaleFloat = (float) Math.ceil((float) (desiredMajorTickPx / pixelsPerSecond * fps));
             final int scale = (int) scaleFloat;

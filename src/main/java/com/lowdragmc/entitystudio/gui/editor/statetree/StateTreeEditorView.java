@@ -44,6 +44,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
@@ -290,7 +291,7 @@ public class StateTreeEditorView extends View {
             return;
         }
         UIElement root = ui.ui.rootElement;
-        var opened = new com.lowdragmc.lowdraglib2.gui.ui.elements.Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
+        var opened = new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
                 .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
                 .setOnNodeClicked(TreeBuilder.Menu::handle)
                 .setCloseOnClick(true);

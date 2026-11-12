@@ -22,6 +22,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -359,7 +360,7 @@ public final class MoveInputDocs {
     }
 
     /** "Read by: Character Movement" — or that nothing registered here reads it. */
-    private static net.minecraft.network.chat.MutableComponent readByLine(MoveIntentBlockType<?> type) {
+    private static MutableComponent readByLine(MoveIntentBlockType<?> type) {
         List<String> readers = readersOf(type);
         return readers.isEmpty()
                 ? Component.translatable("es.move_input.doc.nobody")

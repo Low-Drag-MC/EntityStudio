@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.mixin;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -21,7 +22,7 @@ public interface EntityInvoker {
 
     /** A move cut back from an edge — a sneaking player's ({@code Player} overrides it); anything else's as asked. */
     @Invoker("maybeBackOffFromEdge")
-    Vec3 entitystudio$maybeBackOffFromEdge(Vec3 move, net.minecraft.world.entity.MoverType type);
+    Vec3 entitystudio$maybeBackOffFromEdge(Vec3 move, MoverType type);
 
     @Invoker("tryCheckInsideBlocks")
     void entitystudio$tryCheckInsideBlocks();

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
+import java.util.UUID;
+
 /** The compiled body of a state machine node. */
 public final class CompiledStateMachine {
     final CompiledState[] states;
@@ -33,7 +35,7 @@ public final class CompiledStateMachine {
     }
 
     /** The index of the state compiled from that editor state node, or {@code -1}. */
-    public int indexOf(java.util.UUID editorStateUid) {
+    public int indexOf(UUID editorStateUid) {
         for (int i = 0; i < states.length; i++) {
             if (editorStateUid.equals(states[i].uid())) {
                 return i;

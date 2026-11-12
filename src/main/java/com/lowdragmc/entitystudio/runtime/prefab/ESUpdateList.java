@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The components that take part in one update pass, flat and in order.</b>
@@ -255,10 +257,7 @@ public final class ESUpdateList {
      *                on several threads. <b>Null runs each one inline, immediately</b> — which is the
      *                serial path, and is what the renderer's catch-up and every test take
      */
-    public int runFrame(
-            float deltaSeconds,
-            boolean ownerSeen,
-            @org.jetbrains.annotations.Nullable java.util.List<ESComponent> workers) {
+    public int runFrame(float deltaSeconds, boolean ownerSeen, @Nullable List<ESComponent> workers) {
         require(Phase.FRAME);
         ESComponent[] components = list;
         int ran = 0;

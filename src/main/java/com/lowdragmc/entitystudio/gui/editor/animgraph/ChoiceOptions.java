@@ -4,6 +4,8 @@ import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -21,10 +23,7 @@ public final class ChoiceOptions {
      * lang key it is shown by.
      */
     public static IConfigurable build(
-            Supplier<String> get,
-            java.util.function.Consumer<String> set,
-            List<String> choices,
-            java.util.function.Function<String, String> label) {
+            Supplier<String> get, Consumer<String> set, List<String> choices, Function<String, String> label) {
         String fallback = choices.isEmpty() ? "" : choices.getFirst();
         return IConfigurable.create(group -> group.addConfigurator(new SelectorConfigurator<>(
                 "",
@@ -45,9 +44,7 @@ public final class ChoiceOptions {
 
     /** {@code label} maps the stored raw value (e.g. a resource path) to its displayed text. */
     public static IConfigurable build(
-            IFieldValueConfigurable value,
-            Supplier<List<String>> choices,
-            java.util.function.Function<String, String> label) {
+            IFieldValueConfigurable value, Supplier<List<String>> choices, Function<String, String> label) {
         List<String> resolved = choices.get();
         String fallback = resolved.isEmpty() ? "" : resolved.getFirst();
         return IConfigurable.create(group -> group.addConfigurator(new SelectorConfigurator<>(

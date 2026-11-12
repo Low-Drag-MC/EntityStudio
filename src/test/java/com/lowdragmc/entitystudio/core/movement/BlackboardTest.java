@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -208,15 +209,14 @@ class BlackboardTest {
     @Test
     void theModeEnteredReadsTheChangeThatBroughtItThere() {
         ModeChangeRecord[] seen = new ModeChangeRecord[1];
-        ModeTable table = Worlds.characterTable()
-                .put(new com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode() {
-                    @Override
-                    public void onEnter(MoveState state, String from, MoveEnv env) {
-                        seen[0] = env.rollbackBlackboard.tryGet(
-                                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
-                        super.onEnter(state, from, env);
-                    }
-                });
+        ModeTable table = Worlds.characterTable().put(new SwimmingMode() {
+            @Override
+            public void onEnter(MoveState state, String from, MoveEnv env) {
+                seen[0] =
+                        env.rollbackBlackboard.tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
+                super.onEnter(state, from, env);
+            }
+        });
         MoveState state = Worlds.in(MovementModes.WALKING);
         MoveEnv env = Worlds.deepWater();
         MoveInput input = tick();

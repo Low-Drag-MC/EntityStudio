@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.input;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -65,7 +66,7 @@ public final class ClientKeyEdges {
                 || minecraft.getOverlay() == null
                         && (minecraft.screen == null
                                 // the editor's screen is up, and the game is played inside its Game view (doc 63 §11)
-                                || com.lowdragmc.entitystudio.client.simulation.GameViewInput.captured());
+                                || GameViewInput.captured());
     }
 
     /** Whether {@code key} is down on a screen's account — see the class note. It reads as up. */

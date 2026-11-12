@@ -761,11 +761,8 @@ public final class AbilityPlayAnimGameTest {
         NodeModel completed = GraphAuthoring.addFunction(model, Probes.class, "see", new Vector2f(400, 100));
         GraphAuthoring.setInputConstant(completed, "label", "completed");
         GraphAuthoring.wire(model, play, "onCompleted", completed, "trigger");
-        NodeModel end = GraphAuthoring.addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.class,
-                "endAbility",
-                new Vector2f(600, 100));
+        NodeModel end =
+                GraphAuthoring.addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(600, 100));
         GraphAuthoring.wire(model, completed, "next", end, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

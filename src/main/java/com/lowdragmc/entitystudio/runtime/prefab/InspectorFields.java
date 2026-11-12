@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import java.util.List;
@@ -130,7 +133,7 @@ public final class InspectorFields {
         @Override
         public Configurator gameplayTag(String name, Supplier<String> getter, Consumer<String> setter) {
             StringConfigurator row = new StringConfigurator(name, getter, setter, "", false);
-            row.setTextValidator(com.lowdragmc.entitystudio.core.tags.GameplayTag::isWellFormed);
+            row.setTextValidator(GameplayTag::isWellFormed);
             return row;
         }
 
@@ -139,8 +142,7 @@ public final class InspectorFields {
             return new StringConfigurator(
                     name,
                     getter,
-                    text -> setter.accept(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(text)
-                            .write()),
+                    text -> setter.accept(GameplayTagContainer.parse(text).write()),
                     "",
                     false);
         }
@@ -148,8 +150,7 @@ public final class InspectorFields {
         @Override
         public Configurator tagQuery(String name, Supplier<String> getter, Consumer<String> setter) {
             StringConfigurator row = new StringConfigurator(name, getter, setter, "", false);
-            row.setTextValidator(
-                    text -> com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.problemWith(text) == null);
+            row.setTextValidator(text -> GameplayTagQuery.problemWith(text) == null);
             return row;
         }
     };

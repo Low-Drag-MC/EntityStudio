@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
+import com.lowdragmc.lowdraglib2.editor.ui.Editor;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
@@ -9,6 +11,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.Locale;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -45,13 +52,13 @@ public class BoneWeightTreePanel extends UIElement {
     /** Told to open the details pane on a bone; set by the view, which owns that pane. */
     private Runnable onBonePicked = () -> {};
     /** Wraps a mutation as one undo step; set by the view. */
-    private java.util.function.BiConsumer<String, Runnable> editor = (key, mutation) -> mutation.run();
+    private BiConsumer<String, Runnable> editor = (key, mutation) -> mutation.run();
     /**
      * How to reach the shell, for the context menu. A supplier rather than the owning {@code View}:
      * this panel needs exactly one thing from it, and holding the view would let it reach the
      * document, the other panes and its own parent.
      */
-    private java.util.function.Supplier<com.lowdragmc.lowdraglib2.editor.ui.Editor> editorHost = () -> null;
+    private Supplier<Editor> editorHost = () -> null;
 
     /** Document version the rows were built at — every value on screen depends on it. */
     private int builtVersion = -1;
@@ -68,7 +75,7 @@ public class BoneWeightTreePanel extends UIElement {
         layout(l -> {
             l.widthPercent(100);
             l.heightPercent(100);
-            l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.COLUMN);
+            l.flexDirection(FlexDirection.COLUMN);
         });
 
         tree.setNodeUISupplier(this::buildRow);
@@ -117,13 +124,12 @@ public class BoneWeightTreePanel extends UIElement {
         return this;
     }
 
-    public BoneWeightTreePanel setEditor(java.util.function.BiConsumer<String, Runnable> editor) {
+    public BoneWeightTreePanel setEditor(BiConsumer<String, Runnable> editor) {
         this.editor = editor;
         return this;
     }
 
-    public BoneWeightTreePanel setEditorHost(
-            java.util.function.Supplier<com.lowdragmc.lowdraglib2.editor.ui.Editor> editorHost) {
+    public BoneWeightTreePanel setEditorHost(Supplier<Editor> editorHost) {
         this.editorHost = editorHost;
         return this;
     }
@@ -137,8 +143,8 @@ public class BoneWeightTreePanel extends UIElement {
         UIElement row = new UIElement();
         row.addClass("es-skeleton-bone-row");
         row.layout(l -> {
-            l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
-            l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
+            l.flexDirection(FlexDirection.ROW);
+            l.alignItems(AlignItems.CENTER);
             l.gapAll(3);
         });
 
@@ -150,8 +156,7 @@ public class BoneWeightTreePanel extends UIElement {
             l.height(6);
         });
         // the colour is per-bone data, so it is a style on the element rather than a stylesheet rule
-        swatch.style(style -> style.backgroundTexture(
-                new com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture(SkeletonPreviewPanel.colorFor(weight))));
+        swatch.style(style -> style.backgroundTexture(new ColorRectTexture(SkeletonPreviewPanel.colorFor(weight))));
 
         // ⚠️ Not ColorPattern.DARK_GRAY / GRAY, which are #444444 and #666666. Against this panel's
         // #1E1E1E they are almost the background, and they were carrying the "inherited" half of the
@@ -179,7 +184,7 @@ public class BoneWeightTreePanel extends UIElement {
         if (Math.abs(weight - Math.round(weight)) < 1e-4f) {
             return Integer.toString(Math.round(weight));
         }
-        return String.format(java.util.Locale.ROOT, "%.2f", weight);
+        return String.format(Locale.ROOT, "%.2f", weight);
     }
 
     private void rebuildIfStale() {

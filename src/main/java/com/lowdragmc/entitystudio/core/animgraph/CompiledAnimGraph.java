@@ -2,11 +2,9 @@ package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
+import java.util.*;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The immutable compiled form of an animation graph: skeleton-agnostic, clips referenced by
@@ -64,9 +62,7 @@ public final class CompiledAnimGraph {
      * is the wrong answer. Readers pick the copy that ran this frame.
      */
     public record DebugInfo(
-            Map<UUID, Integer> slots,
-            Map<UUID, List<AnimNode>> nodes,
-            Map<UUID, List<com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode>> machines) {
+            Map<UUID, Integer> slots, Map<UUID, List<AnimNode>> nodes, Map<UUID, List<StateMachineNode>> machines) {
 
         public static final DebugInfo NONE = new DebugInfo(Map.of(), Map.of(), Map.of());
 
@@ -75,8 +71,7 @@ public final class CompiledAnimGraph {
             Map<UUID, List<AnimNode>> nodeCopies = new LinkedHashMap<>();
             nodes.forEach((uid, list) -> nodeCopies.put(uid, List.copyOf(list)));
             nodes = Map.copyOf(nodeCopies);
-            Map<UUID, List<com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode>> machineCopies =
-                    new LinkedHashMap<>();
+            Map<UUID, List<StateMachineNode>> machineCopies = new LinkedHashMap<>();
             machines.forEach((uid, list) -> machineCopies.put(uid, List.copyOf(list)));
             machines = Map.copyOf(machineCopies);
         }
@@ -135,7 +130,7 @@ public final class CompiledAnimGraph {
     }
 
     /** Every state machine with a state compiled from that editor state node, in compile order. */
-    public List<com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode> machinesOfState(UUID editorStateUid) {
+    public List<StateMachineNode> machinesOfState(UUID editorStateUid) {
         return debug.machines().getOrDefault(editorStateUid, List.of());
     }
 
@@ -144,7 +139,7 @@ public final class CompiledAnimGraph {
     }
 
     /** A root by name ({@link #MAIN_ROOT} or a layer name), or {@code null}. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public AnimNode root(String name) {
         return roots.get(name);
     }
@@ -154,7 +149,7 @@ public final class CompiledAnimGraph {
      * that used to say {@code mainRoot()} has to walk: a clip, blend space, sync group or state
      * slot living only inside a layer is otherwise never bound and never allocated.
      */
-    public java.util.Collection<AnimNode> roots() {
+    public Collection<AnimNode> roots() {
         return roots.values();
     }
 
@@ -166,7 +161,7 @@ public final class CompiledAnimGraph {
      * (the sword character's, once its locomotion was cached to feed an upper-body layer).
      */
     public List<AnimNode> allRoots() {
-        List<AnimNode> all = new java.util.ArrayList<>(roots.values());
+        List<AnimNode> all = new ArrayList<>(roots.values());
         for (CachedPoseDef cache : caches) {
             all.add(cache.root());
         }
@@ -174,11 +169,11 @@ public final class CompiledAnimGraph {
     }
 
     /** The layers this blueprint declares, i.e. what another blueprint could link to. */
-    public java.util.Set<String> layerNames() {
+    public Set<String> layerNames() {
         return layers.keySet();
     }
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public IRLayer layer(String name) {
         return layers.get(name);
     }

@@ -26,6 +26,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -512,10 +513,8 @@ class ClipDocumentTest {
         doc.renameNotifyTrack(0, "Feet"); // a name, so the file lists the tracks at all
         doc.addNotify(0.3f, 1, new TestNotifies.Named("swing"));
         CompoundTag file = doc.toFileTag();
-        assertEquals(
-                2,
-                file.getList("notifyTracks", net.minecraft.nbt.Tag.TAG_COMPOUND).size());
-        file.getList("notifyTracks", net.minecraft.nbt.Tag.TAG_COMPOUND).remove(1); // a hand-edited file
+        assertEquals(2, file.getList("notifyTracks", Tag.TAG_COMPOUND).size());
+        file.getList("notifyTracks", Tag.TAG_COMPOUND).remove(1); // a hand-edited file
         ClipDocument reopened = ClipDocument.fromFileTag(file);
         assertEquals(List.of("Feet", "2"), reopened.notifyTrackNames(), "grown to cover the notify's track");
         assertEquals(1, notifyNamed(reopened, "swing").track(), "and the notify is still on it");

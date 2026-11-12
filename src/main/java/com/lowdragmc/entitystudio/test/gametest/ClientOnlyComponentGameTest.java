@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.UnknownComponent;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -81,7 +82,7 @@ public final class ClientOnlyComponentGameTest {
                 ESComponentType.of(ClientProbe.TYPE, ClientProbe::new).clientOnly());
         ClientProbe.enabledOnThisThread = 0;
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2));
-        java.util.UUID[] probeId = new java.util.UUID[1];
+        UUID[] probeId = new UUID[1];
         PrefabInstance tree = MoverPrefabs.giveBody(pig, () -> {
             ESObject root = new ESObject("Root");
             ClientProbe probe = new ClientProbe();

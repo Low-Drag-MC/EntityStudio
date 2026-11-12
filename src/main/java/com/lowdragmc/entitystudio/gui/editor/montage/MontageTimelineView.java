@@ -1,12 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
-import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
-import com.lowdragmc.entitystudio.gui.editor.clip.timeline.FxDriveTrack;
-import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyLane;
-import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
-import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineView;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -66,7 +63,7 @@ public class MontageTimelineView extends TimelineView {
         // see SlotNode).
         List<ClipTrack> curveRows = new ArrayList<>();
         for (var curve : document.curves()) {
-            curveRows.add(new com.lowdragmc.entitystudio.gui.editor.clip.timeline.CurveTrack(curve));
+            curveRows.add(new CurveTrack(curve));
         }
         roots.add(new ClipTrack.Group(
                 "curves",
@@ -74,16 +71,13 @@ public class MontageTimelineView extends TimelineView {
                 "es.clip.timeline.add_curve",
                 0,
                 curveRows,
-                writable()
-                        ? () -> com.lowdragmc.entitystudio.gui.editor.clip.timeline.CurveTrackEditor.INSTANCE.addCurve(
-                                this)
-                        : null));
+                writable() ? () -> CurveTrackEditor.INSTANCE.addCurve(this) : null));
         return roots;
     }
 
     /** Segment edges: where one clip hands over to the next is where a notify wants to sit. */
     @Override
-    protected void considerMoreSnaps(float[] best, float raw, float tolerance, @Nullable java.util.Set<?> exclude) {
+    protected void considerMoreSnaps(float[] best, float raw, float tolerance, @Nullable Set<?> exclude) {
         for (MontageDocument.Slot slot : montageState.document.slots()) {
             for (MontageDocument.Segment segment : slot.segments()) {
                 if (exclude != null && exclude.contains(segment)) {

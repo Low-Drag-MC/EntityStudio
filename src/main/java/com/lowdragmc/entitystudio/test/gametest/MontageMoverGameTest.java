@@ -13,24 +13,28 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.rootMot
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.*;
+import com.lowdragmc.entitystudio.core.montage.*;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.MoveBatch;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
+import com.lowdragmc.entitystudio.runtime.movement.*;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -62,7 +66,7 @@ public class MontageMoverGameTest {
         return rootMotionClip("lunge", 4f);
     }
 
-    private static net.minecraft.world.entity.Entity pigOf;
+    private static Entity pigOf;
 
     /** A 1 s clip whose root travels four blocks along the model's −x — the lunge's opposite. */
     private static Clip retreat() {
@@ -78,19 +82,11 @@ public class MontageMoverGameTest {
      * shape a player described as "翻滚完会往回闪现一小段".
      */
     private static Clip outAndBack(String name, float dx) {
-        var travel = new com.lowdragmc.entitystudio.core.clip.Track(
-                "root",
-                com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
-                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[] {0f, 0.5f, 1f},
-                new float[] {0f, 0f, 0f, dx, 0f, 0f, 0f, 0f, 0f});
-        return new Clip(
-                        name,
-                        1f,
-                        false,
-                        new com.lowdragmc.entitystudio.core.clip.Track[0],
-                        Clip.NO_NOTIFIES,
-                        new com.lowdragmc.entitystudio.core.clip.RootMotionTrack(travel, 1f))
+        var travel =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 0.5f, 1f}, new float[] {
+                    0f, 0f, 0f, dx, 0f, 0f, 0f, 0f, 0f
+                });
+        return new Clip(name, 1f, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f))
                 .withRootMotionEnabled(true);
     }
 
@@ -99,21 +95,17 @@ public class MontageMoverGameTest {
         return new Montage(
                 "lunge_then_retreat",
                 Montage.DEFAULT_GROUP,
-                java.util.List.of(new MontageSlotTrack(
+                List.of(new MontageSlotTrack(
                         MontageSlotTrack.DEFAULT_SLOT,
-                        java.util.List.of(
-                                new com.lowdragmc.entitystudio.core.montage.MontageSegment(lunge.name(), 0f, 1f),
-                                new com.lowdragmc.entitystudio.core.montage.MontageSegment(retreat.name(), 1f, 1f)))),
-                java.util.List.of(
-                        new com.lowdragmc.entitystudio.core.montage.MontageSection("F", 0f),
-                        new com.lowdragmc.entitystudio.core.montage.MontageSection("B", 1f)),
+                        List.of(new MontageSegment(lunge.name(), 0f, 1f), new MontageSegment(retreat.name(), 1f, 1f)))),
+                List.of(new MontageSection("F", 0f), new MontageSection("B", 1f)),
                 ESGameTestHelpers.noBlend(),
                 ESGameTestHelpers.noBlend(),
                 -1f,
                 true,
                 "",
                 0,
-                new com.lowdragmc.entitystudio.core.notify.NotifyEvent[0]);
+                new NotifyEvent[0]);
     }
 
     /** A pig whose body carries both a mover and the slot blueprint, on one tree. */
@@ -124,10 +116,10 @@ public class MontageMoverGameTest {
     /** The same, over every clip the montage's segments name. */
     private static AnimationBlueprintComponent onAMovingPig(GameTestHelper helper, Montage montage, Clip... clips) {
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(3, 2, 3));
+        var pig = pig(helper, new BlockPos(3, 2, 3));
         // face +z, so "the model's +x" has one unambiguous world direction to check against
         pig.setYRot(0f);
-        if (pig instanceof net.minecraft.world.entity.LivingEntity living) {
+        if (pig instanceof LivingEntity living) {
             living.yBodyRot = 0f;
             living.yBodyRotO = 0f;
         }
@@ -246,14 +238,8 @@ public class MontageMoverGameTest {
         var component = onAMovingPig(helper, lunge, ESGameTestHelpers.montageOf("unplayed", lunge));
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         double x0 = pigOf.getX();
-        com.lowdragmc.entitystudio.core.montage.DynamicMontage recipe =
-                new com.lowdragmc.entitystudio.core.montage.DynamicMontage(
-                        lunge.name(), MontageSlotTrack.DEFAULT_SLOT, 0f, 0f, 0.5f);
-        Montage montage = component
-                .owner()
-                .tree()
-                .assets()
-                .get(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.MONTAGE, recipe.ref());
+        DynamicMontage recipe = new DynamicMontage(lunge.name(), MontageSlotTrack.DEFAULT_SLOT, 0f, 0f, 0.5f);
+        Montage montage = component.owner().tree().assets().get(ESAssetKinds.MONTAGE, recipe.ref());
         assertTrue(helper, "the library made it of the clip", montage != null);
         int id = component.montages().play(montage, recipe.ref(), 1f, 0f, true);
         assertTrue(helper, "the montage started", id > 0);
@@ -291,25 +277,24 @@ public class MontageMoverGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMontageEndingBeforeItsAssetTakesItsMoveWithIt(GameTestHelper helper) {
         Clip lunge = lunge();
-        java.util.List<com.lowdragmc.entitystudio.core.montage.MontageSegment> segments = new java.util.ArrayList<>();
-        java.util.List<com.lowdragmc.entitystudio.core.montage.MontageSection> sections = new java.util.ArrayList<>();
+        List<MontageSegment> segments = new ArrayList<>();
+        List<MontageSection> sections = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
-            segments.add(new com.lowdragmc.entitystudio.core.montage.MontageSegment(lunge.name(), i, 1f));
-            sections.add(new com.lowdragmc.entitystudio.core.montage.MontageSection("S" + i, i));
+            segments.add(new MontageSegment(lunge.name(), i, 1f));
+            sections.add(new MontageSection("S" + i, i));
         }
         Montage montage = new Montage(
                 "four_lunges",
                 Montage.DEFAULT_GROUP,
-                java.util.List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 sections,
                 ESGameTestHelpers.noBlend(),
-                new com.lowdragmc.entitystudio.core.montage.MontageBlend(
-                        0.1f, com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
                 -1f,
                 true,
                 "",
                 0,
-                new com.lowdragmc.entitystudio.core.notify.NotifyEvent[0]);
+                new NotifyEvent[0]);
         var component = onAMovingPig(helper, lunge, montage);
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         double x0 = pigOf.getX();
@@ -583,8 +568,8 @@ public class MontageMoverGameTest {
         // both halves of what requestMontageMove answers for, and the shape a driving player has.
         // Without the producer it declines and the caller queues the move itself — a different code
         // path, and the one this test is not about.
-        component.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
-        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        component.owner().addComponent(new WalkForwardComponent());
+        mover.assumeRole(MovementRole.AUTONOMOUS);
 
         assertTrue(
                 helper,
@@ -628,8 +613,8 @@ public class MontageMoverGameTest {
         Montage montage = lungeThenRetreat(lunge, retreat);
         var component = onAMovingPig(helper, montage, lunge, retreat);
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
-        component.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
-        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        component.owner().addComponent(new WalkForwardComponent());
+        mover.assumeRole(MovementRole.AUTONOMOUS);
 
         assertTrue(
                 helper,
@@ -680,8 +665,8 @@ public class MontageMoverGameTest {
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         // something producing input, with nothing to say — a driver standing still — on the copy
         // predicting its own body
-        component.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
-        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        component.owner().addComponent(new WalkForwardComponent());
+        mover.assumeRole(MovementRole.AUTONOMOUS);
         double x0 = pigOf.getX();
 
         assertTrue(

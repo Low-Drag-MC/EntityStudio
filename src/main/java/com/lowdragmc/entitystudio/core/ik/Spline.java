@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.ik;
 
+import java.util.Arrays;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -59,8 +60,8 @@ public final class Spline {
     public void add(Vector3fc at) {
         if (count == point.length) {
             int size = Math.max(4, count * 2);
-            point = java.util.Arrays.copyOf(point, size);
-            tangent = java.util.Arrays.copyOf(tangent, size);
+            point = Arrays.copyOf(point, size);
+            tangent = Arrays.copyOf(tangent, size);
             for (int i = count; i < size; i++) {
                 point[i] = new Vector3f();
                 tangent[i] = new Vector3f();
@@ -228,8 +229,8 @@ public final class Spline {
             return;
         }
         int grown = Math.max(size, linearPoint.length * 2);
-        linearPoint = java.util.Arrays.copyOf(linearPoint, grown);
-        linearParam = java.util.Arrays.copyOf(linearParam, grown);
+        linearPoint = Arrays.copyOf(linearPoint, grown);
+        linearParam = Arrays.copyOf(linearParam, grown);
         for (int i = 0; i < grown; i++) {
             if (linearPoint[i] == null) {
                 linearPoint[i] = new Vector3f();

@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -18,8 +19,10 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.List;
 import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>The editor draws what a body's box and a renderer's culling mean</b> (doc 62 §7), and the one drawn is the one the
@@ -152,7 +155,7 @@ public class BoundsGizmoScenario implements UIScenario {
         // the Inspector built anew (a refresh, an undo): the row is picked again and still the one drawn
         s.step("the Inspector rebuilt", ctx -> {
             ctx.put(INSPECTOR, EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable());
-            com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh.request();
+            InspectorRefresh.request();
         });
         s.timeoutMs(5_000).waitUntil("a new Inspector, its crouching row picked again, still drawn", ctx -> {
             if (EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable() == ctx.get(INSPECTOR)) {
@@ -202,7 +205,7 @@ public class BoundsGizmoScenario implements UIScenario {
         s.check("the editor's camera further off the block than three blocks and its box's reach", ctx -> {
             var renderer = EsUiTest.editor(ctx).sceneView.sceneEditor.scene.getRenderer();
             ctx.require("the scene has a camera", renderer != null);
-            double away = new org.joml.Vector3f(renderer.getEyePos()).distance(2f, 0.5f, 0f);
+            double away = new Vector3f(renderer.getEyePos()).distance(2f, 0.5f, 0f);
             ctx.log("the camera " + away + " blocks off the block");
             return away > 5;
         });
@@ -327,7 +330,7 @@ public class BoundsGizmoScenario implements UIScenario {
     }
 
     /** The rows of the body's Boxes by Tag, top to bottom. */
-    private static java.util.List<ArrayConfiguratorGroup<?>.ItemConfigurator> rowsOf(TestContext ctx) {
+    private static List<ArrayConfiguratorGroup<?>.ItemConfigurator> rowsOf(TestContext ctx) {
         return field(ctx, BODY, BodyShapeComponent.class, "shapes").getConfigurators().stream()
                 .filter(ArrayConfiguratorGroup.ItemConfigurator.class::isInstance)
                 .<ArrayConfiguratorGroup<?>.ItemConfigurator>map(

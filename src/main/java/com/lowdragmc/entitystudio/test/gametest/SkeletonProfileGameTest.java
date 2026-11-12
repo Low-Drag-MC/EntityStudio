@@ -3,26 +3,31 @@ package com.lowdragmc.entitystudio.test.gametest;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
-import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
-import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
-import com.lowdragmc.entitystudio.core.skeleton.Joint;
-import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition;
+import com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.skeleton.*;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.*;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.*;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
+import com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem;
+import com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonDocument;
+import com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonEditorState;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import java.util.List;
-import java.util.Map;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
+import java.util.*;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -46,8 +51,7 @@ public final class SkeletonProfileGameTest {
     private SkeletonProfileGameTest() {}
 
     /** The first node of a class in a graph model — the fixed Output Pose, in practice. */
-    private static NodeModel findNodeOf(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model, Class<?> nodeClass) {
+    private static NodeModel findNodeOf(CustomGraphModelImpl model, Class<?> nodeClass) {
         for (var node : model.getNodeModels()) {
             if (node instanceof NodeModel nodeModel
                     && node instanceof ICustomNodeModel custom
@@ -67,7 +71,7 @@ public final class SkeletonProfileGameTest {
      */
     private static Skeleton riggedWith(BlendProfile... profiles) {
         Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
-        Map<String, BlendProfile> tables = new java.util.LinkedHashMap<>();
+        Map<String, BlendProfile> tables = new LinkedHashMap<>();
         for (BlendProfile profile : profiles) {
             tables.put(profile.name(), profile);
         }
@@ -142,7 +146,7 @@ public final class SkeletonProfileGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aBlueprintsTargetSkeletonSurvivesTheResourceRoundTrip(GameTestHelper helper) {
-        var resource = com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource.INSTANCE;
+        var resource = AnimationBlueprintResource.INSTANCE;
 
         AnimationBlueprint blank = new AnimationBlueprint(new AnimGraph(true));
         assertTrue(
@@ -172,7 +176,7 @@ public final class SkeletonProfileGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aBlueprintsPreviewPrefabSurvivesTheResourceRoundTrip(GameTestHelper helper) {
-        var resource = com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource.INSTANCE;
+        var resource = AnimationBlueprintResource.INSTANCE;
 
         AnimationBlueprint onSource = new AnimationBlueprint(new AnimGraph(true));
         onSource.setPreviewSource("models/fox.es_source");
@@ -229,8 +233,8 @@ public final class SkeletonProfileGameTest {
     public static void theEditorExpandsTablesAgainstTheEditedRig(GameTestHelper helper) {
         Skeleton rig = riggedWith(new BlendProfile(
                 "Upper", BlendProfileMode.BLEND_MASK, List.of(new BlendProfile.Entry("spine", 1f, true))));
-        var document = new com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonDocument(rig);
-        var state = new com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonEditorState(document, true);
+        var document = new SkeletonDocument(rig);
+        var state = new SkeletonEditorState(document, true);
 
         assertEq(helper, "the rig is the document's", 3, state.skeleton().jointCount());
         assertEq(helper, "the named bone is in", 1f, state.weightOf("spine"), EPS);
@@ -263,8 +267,7 @@ public final class SkeletonProfileGameTest {
                         "Upper", BlendProfileMode.BLEND_MASK, List.of(new BlendProfile.Entry("spine", 1f, true))),
                 new BlendProfile(
                         "Lower", BlendProfileMode.BLEND_MASK, List.of(new BlendProfile.Entry("root", 1f, false))));
-        var state = new com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonEditorState(
-                new com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonDocument(rig), true);
+        var state = new SkeletonEditorState(new SkeletonDocument(rig), true);
 
         assertEq(helper, "it opens on the first table", "Upper", state.selectedProfile());
         assertEq(helper, "under which the arm is in", 1f, state.weightOf("arm"), EPS);
@@ -357,15 +360,14 @@ public final class SkeletonProfileGameTest {
         wire(model, layered, "pose", output, "result");
 
         var blueprint = new AnimationBlueprint(graph);
-        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(
-                AnimGraphFrontend.translate(blueprint));
+        var result = AnimGraphCompiler.compile(AnimGraphFrontend.translate(blueprint));
         assertTrue(helper, "the authored graph compiles: " + result.report().messages(), result.success());
         CompiledAnimGraph compiled = result.graph();
 
         // the table covers the arm, not the spine, and it lives ON the rig
         Skeleton rig = riggedWith(new BlendProfile(
                 "upper", BlendProfileMode.BLEND_MASK, List.of(new BlendProfile.Entry("arm", 1f, true))));
-        var binding = com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(
+        var binding = AnimGraphBinding.bind(
                 compiled,
                 rig,
                 name -> "base".equals(name)
@@ -405,11 +407,8 @@ public final class SkeletonProfileGameTest {
         AnimGraph root = new AnimGraph(true);
         NodeModel sm = addStateMachineNode(helper, root, "a", "b", (ruleImpl, result) -> {
             // fire immediately and crossfade over a second, with the table named on the transition
-            NodeModel stateTime = addNode(
-                    ruleImpl,
-                    com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleContextEditorNodes.StateTime.class);
-            NodeModel gt =
-                    addNode(ruleImpl, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes.Gt.class);
+            NodeModel stateTime = addNode(ruleImpl, RuleContextEditorNodes.StateTime.class);
+            NodeModel gt = addNode(ruleImpl, ExprEditorNodes.Gt.class);
             setInputConstant(gt, "b", -1f);
             wire(ruleImpl, stateTime, "out", gt, "a");
             wire(ruleImpl, gt, "out", result, "in");
@@ -418,8 +417,7 @@ public final class SkeletonProfileGameTest {
         });
         wire(root.graphModel, sm, "pose", findCustom(root.graphModel, OutputPoseEditorNode.class), "result");
 
-        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(
-                AnimGraphFrontend.translate(new AnimationBlueprint(root)));
+        var result = AnimGraphCompiler.compile(AnimGraphFrontend.translate(new AnimationBlueprint(root)));
         assertTrue(helper, "the authored graph compiles: " + result.report().messages(), result.success());
         assertEq(
                 helper,
@@ -429,7 +427,7 @@ public final class SkeletonProfileGameTest {
 
         Skeleton rig = riggedWith(new BlendProfile(
                 "fastArm", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("arm", 0.5f, true))));
-        var binding = com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(
+        var binding = AnimGraphBinding.bind(
                 result.graph(), rig, name -> "a".equals(name) ? twoJoints("a", 0f) : twoJoints("b", 10f));
         assertTrue(
                 helper,
@@ -473,8 +471,7 @@ public final class SkeletonProfileGameTest {
         var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
 
         // skeleton3 is root -> spine -> arm: it has "spine" and has never heard of "elbow"
-        var problems =
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(layered));
+        var problems = RigValidation.check(skeleton3(), List.of(layered));
         assertEq(helper, "exactly the bone that is not there", 1, problems.size());
         String text = problems.getFirst().message().getString();
         assertTrue(helper, "it names the bone: " + text, text.contains("elbow"));
@@ -490,8 +487,7 @@ public final class SkeletonProfileGameTest {
                 helper,
                 "no rig, no opinion",
                 0,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(null, List.of(layered))
-                        .size());
+                RigValidation.check(null, List.of(layered)).size());
         helper.succeed();
     }
 
@@ -508,21 +504,17 @@ public final class SkeletonProfileGameTest {
     @PrefixGameTestTemplate(false)
     public static void aNodeNamingABoneThisRigLacksIsWarnedAbout(GameTestHelper helper) {
         AnimGraph graph = new AnimGraph(true);
-        NodeModel observeModel = addNode(
-                graph.graphModel, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.class);
-        var observe = (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode)
-                ((ICustomNodeModel) observeModel).getNode();
+        NodeModel observeModel = addNode(graph.graphModel, ObserveBoneEditorNode.class);
+        var observe = (ObserveBoneEditorNode) ((ICustomNodeModel) observeModel).getNode();
 
         assertEq(
                 helper,
                 "a blank bone is a node not set up yet, not a missing bone",
                 0,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(observe))
-                        .size());
+                RigValidation.check(skeleton3(), List.of(observe)).size());
 
-        setOption(observeModel, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("elbow"));
-        var problems =
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(observe));
+        setOption(observeModel, "bone", BoneName.of("elbow"));
+        var problems = RigValidation.check(skeleton3(), List.of(observe));
         assertEq(helper, "exactly the bone that is not there", 1, problems.size());
         String text = problems.getFirst().message().getString();
         assertTrue(helper, "it names the bone: " + text, text.contains("elbow"));
@@ -531,24 +523,20 @@ public final class SkeletonProfileGameTest {
                 "and is attached to the node",
                 observeModel.getUid().equals(problems.getFirst().node()));
 
-        setOption(observeModel, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        setOption(observeModel, "bone", BoneName.of("spine"));
         assertEq(
                 helper,
                 "a bone the rig has says nothing",
                 0,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(observe))
-                        .size());
+                RigValidation.check(skeleton3(), List.of(observe)).size());
 
         // the chain that predates the check: both ends, and a limit's bone
-        NodeModel chainModel = addNode(
-                graph.graphModel, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode.class);
-        var chain = (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode)
-                ((ICustomNodeModel) chainModel).getNode();
-        setOption(chainModel, "rootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
-        setOption(chainModel, "tipBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("tail_tip"));
+        NodeModel chainModel = addNode(graph.graphModel, AnimDynamicsEditorNode.class);
+        var chain = (AnimDynamicsEditorNode) ((ICustomNodeModel) chainModel).getNode();
+        setOption(chainModel, "rootBone", BoneName.of("spine"));
+        setOption(chainModel, "tipBone", BoneName.of("tail_tip"));
         setOption(chainModel, "sphericalLimits", "hip|0,0.5,0|0.75|false");
-        var chainProblems =
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(chain));
+        var chainProblems = RigValidation.check(skeleton3(), List.of(chain));
         assertEq(helper, "the tip and the limit's bone, not the root", 2, chainProblems.size());
         assertTrue(
                 helper,
@@ -560,35 +548,28 @@ public final class SkeletonProfileGameTest {
                 chainProblems.get(1).message().getString().contains("hip"));
 
         // the IK nodes: a bone on the body, a bone in a settings table read only for its space, and a leg row
-        NodeModel ikModel = addNode(
-                graph.graphModel, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.class);
-        var ik = (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode)
-                ((ICustomNodeModel) ikModel).getNode();
-        setOption(ikModel, "ikBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ankle"));
-        setOption(ikModel, "effectorTarget", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ghost"));
+        NodeModel ikModel = addNode(graph.graphModel, TwoBoneIKEditorNode.class);
+        var ik = (TwoBoneIKEditorNode) ((ICustomNodeModel) ikModel).getNode();
+        setOption(ikModel, "ikBone", BoneName.of("ankle"));
+        setOption(ikModel, "effectorTarget", BoneName.of("ghost"));
         assertEq(
                 helper,
                 "the IK bone, but not an effector bone in a space that does not read it",
                 1,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(ik))
-                        .size());
+                RigValidation.check(skeleton3(), List.of(ik)).size());
         setOption(ikModel, "effectorLocationSpace", "BoneSpace");
         assertEq(
                 helper,
                 "…and both once the space reads it",
                 2,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(ik))
-                        .size());
-        NodeModel legModel =
-                addNode(graph.graphModel, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class);
-        var legIk = (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode)
-                ((ICustomNodeModel) legModel).getNode();
-        var leg = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition();
-        leg.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine");
-        leg.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("heel");
+                RigValidation.check(skeleton3(), List.of(ik)).size());
+        NodeModel legModel = addNode(graph.graphModel, LegIKEditorNode.class);
+        var legIk = (LegIKEditorNode) ((ICustomNodeModel) legModel).getNode();
+        var leg = new LegIKDefinition();
+        leg.ikFootBone = BoneName.of("spine");
+        leg.fkFootBone = BoneName.of("heel");
         legIk.setLegs(List.of(leg));
-        var legProblems =
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(legIk));
+        var legProblems = RigValidation.check(skeleton3(), List.of(legIk));
         assertEq(helper, "the leg row's missing foot, not its present goal or its blank shin", 1, legProblems.size());
         assertTrue(
                 helper,
@@ -596,18 +577,15 @@ public final class SkeletonProfileGameTest {
                 legProblems.getFirst().message().getString().contains("heel"));
 
         // Foot Placement: two bones on the body, and a leg row with an optional ball
-        NodeModel feetModel = addNode(
-                graph.graphModel, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class);
-        var feet = (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode)
-                ((ICustomNodeModel) feetModel).getNode();
-        setOption(feetModel, "pelvisBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
-        setOption(feetModel, "ikFootRootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ghost"));
-        var footLeg = new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition();
-        footLeg.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("arm");
-        footLeg.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("toe");
+        NodeModel feetModel = addNode(graph.graphModel, FootPlacementEditorNode.class);
+        var feet = (FootPlacementEditorNode) ((ICustomNodeModel) feetModel).getNode();
+        setOption(feetModel, "pelvisBone", BoneName.of("spine"));
+        setOption(feetModel, "ikFootRootBone", BoneName.of("ghost"));
+        var footLeg = new FootPlacementLegDefinition();
+        footLeg.fkFootBone = BoneName.of("arm");
+        footLeg.ikFootBone = BoneName.of("toe");
         feet.setLegs(List.of(footLeg));
-        var feetProblems =
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(feet));
+        var feetProblems = RigValidation.check(skeleton3(), List.of(feet));
         assertEq(
                 helper,
                 "the missing IK root and the row's missing IK foot; not the pelvis, the FK foot or the blank ball",
@@ -623,22 +601,19 @@ public final class SkeletonProfileGameTest {
                 feetProblems.get(1).message().getString().contains("toe"));
 
         // Look At: the bone on the body, and the target bone in its table
-        NodeModel lookModel =
-                addNode(graph.graphModel, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.class);
-        var look = (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode)
-                ((ICustomNodeModel) lookModel).getNode();
-        setOption(lookModel, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("head"));
-        setOption(lookModel, "lookAtTarget", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
-        var lookProblems =
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(look));
+        NodeModel lookModel = addNode(graph.graphModel, LookAtEditorNode.class);
+        var look = (LookAtEditorNode) ((ICustomNodeModel) lookModel).getNode();
+        setOption(lookModel, "bone", BoneName.of("head"));
+        setOption(lookModel, "lookAtTarget", BoneName.of("spine"));
+        var lookProblems = RigValidation.check(skeleton3(), List.of(look));
         assertEq(helper, "the missing bone, not the present target", 1, lookProblems.size());
         assertTrue(
                 helper,
                 "it names the bone: " + lookProblems.getFirst().message().getString(),
                 lookProblems.getFirst().message().getString().contains("head"));
-        setOption(lookModel, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("arm"));
-        setOption(lookModel, "lookAtTarget", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("eye"));
-        lookProblems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(look));
+        setOption(lookModel, "bone", BoneName.of("arm"));
+        setOption(lookModel, "lookAtTarget", BoneName.of("eye"));
+        lookProblems = RigValidation.check(skeleton3(), List.of(look));
         assertEq(helper, "the missing target, not the present bone", 1, lookProblems.size());
         assertTrue(
                 helper,
@@ -649,8 +624,7 @@ public final class SkeletonProfileGameTest {
                 helper,
                 "no rig, no opinion",
                 0,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(
-                                null, List.of(observe, chain, ik, legIk, feet, look))
+                RigValidation.check(null, List.of(observe, chain, ik, legIk, feet, look))
                         .size());
         helper.succeed();
     }
@@ -672,7 +646,7 @@ public final class SkeletonProfileGameTest {
         // the rig has "Timing", which is a transition profile, and has never heard of "Upper"
         Skeleton rig = riggedWith(new BlendProfile(
                 "Timing", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("spine", 0.5f, false))));
-        var problems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(rig, List.of(layered));
+        var problems = RigValidation.check(rig, List.of(layered));
         assertEq(helper, "one per layer", 2, problems.size());
         assertTrue(
                 helper,
@@ -704,7 +678,7 @@ public final class SkeletonProfileGameTest {
 
         Skeleton withMask = riggedWith(new BlendProfile(
                 "UpperBody", BlendProfileMode.BLEND_MASK, List.of(new BlendProfile.Entry("spine", 1f, true))));
-        var wrongKind = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(withMask, List.of(result));
+        var wrongKind = RigValidation.check(withMask, List.of(result));
         assertEq(helper, "the wrong kind is reported", 1, wrongKind.size());
         assertTrue(
                 helper,
@@ -712,7 +686,7 @@ public final class SkeletonProfileGameTest {
                 wrongKind.getFirst().message().getString().contains("UpperBody"));
 
         // a rig with no such table at all
-        var missing = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(result));
+        var missing = RigValidation.check(skeleton3(), List.of(result));
         assertEq(helper, "a missing one is reported too", 1, missing.size());
 
         // and the right kind is silent, which is the assertion that stops this warning being noise
@@ -722,8 +696,7 @@ public final class SkeletonProfileGameTest {
                 helper,
                 "the right kind says nothing",
                 0,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(withTiming, List.of(result))
-                        .size());
+                RigValidation.check(withTiming, List.of(result)).size());
         helper.succeed();
     }
 
@@ -745,7 +718,7 @@ public final class SkeletonProfileGameTest {
                 "Upper",
                 BlendProfileMode.BLEND_MASK,
                 List.of(new BlendProfile.Entry("spine", 1f, true), new BlendProfile.Entry("hand_l", 1f, true))));
-        var problems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(rig, List.of(layered));
+        var problems = RigValidation.check(rig, List.of(layered));
         assertEq(helper, "the table resolves, so only its bones are reported", 1, problems.size());
         String text = problems.getFirst().message().getString();
         assertTrue(helper, "it names the missing bone: " + text, text.contains("hand_l"));
@@ -764,51 +737,29 @@ public final class SkeletonProfileGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aDropOffersOnlyWhatTheTargetCanRead(GameTestHelper helper) {
-        var RIG = com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.class;
-        var bone = com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem.bone("spine");
-        var mask = com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem.profile(
-                "Upper", BlendProfileMode.BLEND_MASK);
-        var timing = com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem.profile(
-                "Timing", BlendProfileMode.TIME_FACTOR);
+        var RIG = RigDrop.class;
+        var bone = DraggedRigItem.bone("spine");
+        var mask = DraggedRigItem.profile("Upper", BlendProfileMode.BLEND_MASK);
+        var timing = DraggedRigItem.profile("Timing", BlendProfileMode.TIME_FACTOR);
 
-        assertEq(
-                helper,
-                "a bone is a bone",
-                "spine",
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.boneOf(bone));
-        assertTrue(
-                helper,
-                "a mask is not a bone",
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.boneOf(mask) == null);
-        assertTrue(
-                helper,
-                "nor is a transition profile",
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.boneOf(timing) == null);
+        assertEq(helper, "a bone is a bone", "spine", RigDrop.boneOf(bone));
+        assertTrue(helper, "a mask is not a bone", RigDrop.boneOf(mask) == null);
+        assertTrue(helper, "nor is a transition profile", RigDrop.boneOf(timing) == null);
 
-        assertEq(
-                helper,
-                "a mask is a mask",
-                "Upper",
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.maskOf(mask));
-        assertTrue(
-                helper,
-                "a bone is not a mask",
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.maskOf(bone) == null);
+        assertEq(helper, "a mask is a mask", "Upper", RigDrop.maskOf(mask));
+        assertTrue(helper, "a bone is not a mask", RigDrop.maskOf(bone) == null);
         // ⚠️ The quiet one. A transition profile used as a mask gives every bone it does not name
         // "no time at all" rather than zero weight, so the character still poses — plausibly, and
         // wrongly. It reads as a broken transition, never as the wrong table.
-        assertTrue(
-                helper,
-                "and neither is a transition profile",
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.maskOf(timing) == null);
+        assertTrue(helper, "and neither is a transition profile", RigDrop.maskOf(timing) == null);
 
         assertTrue(
                 helper,
                 "nothing at all offers nothing",
                 RIG != null
-                        && com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.boneOf(null) == null
-                        && com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.maskOf(null) == null
-                        && com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.boneOf("a string") == null);
+                        && RigDrop.boneOf(null) == null
+                        && RigDrop.maskOf(null) == null
+                        && RigDrop.boneOf("a string") == null);
         helper.succeed();
     }
 
@@ -828,13 +779,13 @@ public final class SkeletonProfileGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void noDropGuessesWhichLayerWasMeant(GameTestHelper helper) {
-        for (var method : com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.class.getDeclaredMethods()) {
+        for (var method : RigDrop.class.getDeclaredMethods()) {
             assertTrue(
                     helper,
                     "RigDrop only answers what was dragged, it does not apply it: " + method.getName(),
                     method.getName().equals("boneOf") || method.getName().equals("maskOf"));
         }
-        for (var field : com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.class.getDeclaredFields()) {
+        for (var field : RigDrop.class.getDeclaredFields()) {
             assertTrue(
                     helper,
                     "and it names no default layer: " + field.getName(),
@@ -868,12 +819,8 @@ public final class SkeletonProfileGameTest {
         layered.addLayer();
         assertEq(helper, "and three after two adds", 3, layered.layerCount());
 
-        var layers = new java.util.ArrayList<>(layered.layers());
-        layers.set(
-                2,
-                layers.get(2)
-                        .withBones(List.of(new com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.Entry(
-                                "arm_r", com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.INCLUDE))));
+        var layers = new ArrayList<>(layered.layers());
+        layers.set(2, layers.get(2).withBones(List.of(new BranchFilters.Entry("arm_r", BranchFilters.INCLUDE))));
         layered.setLayers(layers);
 
         assertEq(helper, "layer 2 got the bone", "arm_r:0", layered.filterRef(2));
@@ -900,18 +847,15 @@ public final class SkeletonProfileGameTest {
     public static void aClipAuthoredOnAnotherRigIsWarnedAbout(GameTestHelper helper) {
         AnimGraph graph = new AnimGraph(true);
         NodeModel player = addNode(graph.graphModel, SequencePlayerEditorNode.class);
-        var node = (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode)
-                ((ICustomNodeModel) player).getNode();
+        var node = (SequencePlayerEditorNode) ((ICustomNodeModel) player).getNode();
 
         // skeleton3 is root -> spine -> arm. This clip keys a bone it has never heard of.
         var foreign = constX("foreign", "mixamorig_LeftArm", 1f, 1f, true);
-        var problems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(
-                skeleton3(), List.of(node), ref -> "foreign".equals(ref) ? foreign : null);
+        var problems = RigValidation.check(skeleton3(), List.of(node), ref -> "foreign".equals(ref) ? foreign : null);
         assertEq(helper, "nothing yet — the node names no clip", 0, problems.size());
 
         setOption(player, "clip", "foreign");
-        problems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(
-                skeleton3(), List.of(node), ref -> "foreign".equals(ref) ? foreign : null);
+        problems = RigValidation.check(skeleton3(), List.of(node), ref -> "foreign".equals(ref) ? foreign : null);
         assertEq(helper, "one warning for the clip, not one per joint", 1, problems.size());
         String text = problems.getFirst().message().getString();
         assertTrue(helper, "it names the bone that is missing: " + text, text.contains("mixamorig_LeftArm"));
@@ -924,8 +868,7 @@ public final class SkeletonProfileGameTest {
                 helper,
                 "a clip whose bones are on the rig is not reported",
                 0,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(
-                                skeleton3(), List.of(node), ref -> "foreign".equals(ref) ? native_ : null)
+                RigValidation.check(skeleton3(), List.of(node), ref -> "foreign".equals(ref) ? native_ : null)
                         .size());
         helper.succeed();
     }
@@ -997,8 +940,8 @@ public final class SkeletonProfileGameTest {
         wire(model, second, "pose", layered, "blend1");
         nameLayers(node, "a_bone", "b_bone");
 
-        var reversed = new java.util.ArrayList<>(node.layers());
-        java.util.Collections.reverse(reversed);
+        var reversed = new ArrayList<>(node.layers());
+        Collections.reverse(reversed);
         node.setLayers(reversed);
 
         assertEq(helper, "still two layers", 2, node.layerCount());
@@ -1033,12 +976,8 @@ public final class SkeletonProfileGameTest {
         var wireBefore = wireInto(model, layered, "blend0");
         assertTrue(helper, "there is a wire to watch", wireBefore != null);
 
-        var layers = new java.util.ArrayList<>(node.layers());
-        layers.set(
-                0,
-                layers.get(0)
-                        .withBones(List.of(new com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.Entry(
-                                "renamed", com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.INCLUDE))));
+        var layers = new ArrayList<>(node.layers());
+        layers.set(0, layers.get(0).withBones(List.of(new BranchFilters.Entry("renamed", BranchFilters.INCLUDE))));
         node.setLayers(layers);
 
         assertEq(helper, "the bone was renamed", "renamed:0", node.filterRef(0));
@@ -1094,15 +1033,13 @@ public final class SkeletonProfileGameTest {
         wire(model, over, "pose", layered, "blend0");
         wire(model, layered, "pose", output, "result");
 
-        var layers = new java.util.ArrayList<>(node.layers());
+        var layers = new ArrayList<>(node.layers());
         layers.set(
                 0,
                 layers.get(0)
                         .withBones(List.of(
-                                new com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.Entry(
-                                        "spine", com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.INCLUDE),
-                                new com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.Entry(
-                                        "", com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.INCLUDE))));
+                                new BranchFilters.Entry("spine", BranchFilters.INCLUDE),
+                                new BranchFilters.Entry("", BranchFilters.INCLUDE))));
         node.setLayers(layers);
 
         var readBack = node.layers().getFirst().bones();
@@ -1117,14 +1054,12 @@ public final class SkeletonProfileGameTest {
                 helper,
                 "the rig check does not call a blank row a missing bone",
                 0,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(node))
-                        .size());
+                RigValidation.check(skeleton3(), List.of(node)).size());
 
-        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(
-                AnimGraphFrontend.translate(new AnimationBlueprint(graph)));
+        var result = AnimGraphCompiler.compile(AnimGraphFrontend.translate(new AnimationBlueprint(graph)));
         assertTrue(helper, "it compiles: " + result.report().messages(), result.success());
         Skeleton rig = riggedWith();
-        var binding = com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(
+        var binding = AnimGraphBinding.bind(
                 result.graph(),
                 rig,
                 name -> "base".equals(name)
@@ -1145,22 +1080,15 @@ public final class SkeletonProfileGameTest {
 
     /** Gives layer i the bone named i, through the node's own writer. */
     private static void nameLayers(LayeredBlendPerBoneEditorNode node, String... bones) {
-        var layers = new java.util.ArrayList<>(node.layers());
+        var layers = new ArrayList<>(node.layers());
         for (int i = 0; i < bones.length && i < layers.size(); i++) {
-            layers.set(
-                    i,
-                    layers.get(i)
-                            .withBones(List.of(new com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.Entry(
-                                    bones[i], com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.INCLUDE))));
+            layers.set(i, layers.get(i).withBones(List.of(new BranchFilters.Entry(bones[i], BranchFilters.INCLUDE))));
         }
         node.setLayers(layers);
     }
 
     /** The wire arriving at an input port, or null. */
-    private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel wireInto(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
-            NodeModel node,
-            String portId) {
+    private static WireModel wireInto(CustomGraphModelImpl model, NodeModel node, String portId) {
         var port = node.getInputsById().get(portId);
         if (port == null) {
             return null;
@@ -1174,10 +1102,7 @@ public final class SkeletonProfileGameTest {
     }
 
     /** The node feeding an input port, or null. */
-    private static Object feeder(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
-            NodeModel node,
-            String portId) {
+    private static Object feeder(CustomGraphModelImpl model, NodeModel node, String portId) {
         var wire = wireInto(model, node, portId);
         return wire == null || wire.getFromPort() == null
                 ? null
@@ -1185,23 +1110,15 @@ public final class SkeletonProfileGameTest {
     }
 
     /** One clip keying both the spine and the arm, so a per-bone transition has two bones to differ on. */
-    private static com.lowdragmc.entitystudio.core.clip.Clip twoJoints(String name, float value) {
-        return new com.lowdragmc.entitystudio.core.clip.Clip(
-                name,
-                1f,
-                true,
-                new com.lowdragmc.entitystudio.core.clip.Track[] {track("spine", value), track("arm", value)},
-                com.lowdragmc.entitystudio.core.clip.Clip.NO_NOTIFIES,
-                null);
+    private static Clip twoJoints(String name, float value) {
+        return new Clip(
+                name, 1f, true, new Track[] {track("spine", value), track("arm", value)}, Clip.NO_NOTIFIES, null);
     }
 
-    private static com.lowdragmc.entitystudio.core.clip.Track track(String joint, float value) {
-        return new com.lowdragmc.entitystudio.core.clip.Track(
-                joint,
-                com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
-                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[] {0f, 1f},
-                new float[] {value, 0, 0, value, 0, 0});
+    private static Track track(String joint, float value) {
+        return new Track(joint, TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            value, 0, 0, value, 0, 0
+        });
     }
 
     /**
@@ -1228,10 +1145,9 @@ public final class SkeletonProfileGameTest {
         wire(model, layer, "pose", layered, "blend0");
         wire(model, layered, "pose", output, "result");
 
-        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(
-                AnimGraphFrontend.translate(new AnimationBlueprint(graph)));
+        var result = AnimGraphCompiler.compile(AnimGraphFrontend.translate(new AnimationBlueprint(graph)));
         assertTrue(helper, "compiles", result.success());
-        var binding = com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(
+        var binding = AnimGraphBinding.bind(
                 result.graph(),
                 skeleton3(), // a bare rig: no tables at all
                 name -> "base".equals(name)

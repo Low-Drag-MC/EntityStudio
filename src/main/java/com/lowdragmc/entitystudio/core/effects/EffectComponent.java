@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import java.util.List;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -95,10 +101,10 @@ public interface EffectComponent {
         }
 
         /** The numbers. */
-        com.lowdragmc.entitystudio.core.attributes.AttributeContainer attributes();
+        AttributeContainer attributes();
 
         /** What this body owns right now, for a tag requirement to ask. */
-        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer ownedTags();
+        GameplayTagContainer ownedTags();
 
         /**
          * Hears {@code tag} come or go on this body — Unreal's {@code RegisterGameplayTagEvent(Tag, NewOrRemoved)}:
@@ -106,20 +112,20 @@ public interface EffectComponent {
          * returned handle is run. What a tag requirement is asked again on, as its tags move
          * ({@code TargetTagRequirementsGameplayEffectComponent.cpp:88-97, 120-151}).
          */
-        Runnable onTagNewOrRemoved(com.lowdragmc.entitystudio.core.tags.GameplayTag tag, Runnable changed);
+        Runnable onTagNewOrRemoved(GameplayTag tag, Runnable changed);
 
         /** Holds a tag for as long as something is on this body — a grant, a block. */
-        void addTag(com.lowdragmc.entitystudio.core.tags.GameplayTag tag, int count);
+        void addTag(GameplayTag tag, int count);
 
-        void removeTag(com.lowdragmc.entitystudio.core.tags.GameplayTag tag, int count);
+        void removeTag(GameplayTag tag, int count);
 
         /**
          * Lets go of every one of {@code tags} once, as one change — Unreal's {@code UpdateTagMap(Container, -1)}
          * ({@code GameplayEffect.cpp:4971}), whose listeners are told once all of them are off. One at a time here; a
          * body that has listeners tells them once, after the last.
          */
-        default void removeTags(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags) {
-            for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : tags) {
+        default void removeTags(GameplayTagContainer tags) {
+            for (GameplayTag tag : tags) {
                 removeTag(tag, 1);
             }
         }
@@ -128,17 +134,17 @@ public interface EffectComponent {
          * Holds one of an effect's cue tags while it is awake — Unreal's {@code UpdateTagMap(…, None)}
          * ({@code GameplayEffect.cpp:4724}): counted on each copy from what that copy holds, never told to anybody.
          */
-        default void addCueTag(com.lowdragmc.entitystudio.core.tags.GameplayTag tag) {
+        default void addCueTag(GameplayTag tag) {
             addTag(tag, 1);
         }
 
-        default void removeCueTag(com.lowdragmc.entitystudio.core.tags.GameplayTag tag) {
+        default void removeCueTag(GameplayTag tag) {
             removeTag(tag, 1);
         }
 
         /** One cue's tags let go of together ({@code GameplayEffect.cpp:5040}), as {@link #removeTags}. */
-        default void removeCueTags(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags) {
-            for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : tags) {
+        default void removeCueTags(GameplayTagContainer tags) {
+            for (GameplayTag tag : tags) {
                 removeCueTag(tag);
             }
         }
@@ -157,15 +163,14 @@ public interface EffectComponent {
         int removeMatching(EffectQuery query, @Nullable String sparedId);
 
         /** Cancels every running ability whose asset tags match — what Cancel Ability Tags needs. */
-        int cancelAbilities(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags);
+        int cancelAbilities(GameplayTagContainer tags);
 
         /**
          * Stops abilities whose asset tags match from starting — or, with {@code block} false, takes one such stop back
          * — Unreal's {@code BlockAbilitiesWithTags} / {@code UnBlockAbilitiesWithTags}, counted, what Block Ability
          * Tags holds while its effect is awake.
          */
-        default void blockAbilitiesWithTags(
-                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags, boolean block) {}
+        default void blockAbilitiesWithTags(GameplayTagContainer tags, boolean block) {}
 
         /**
          * Grants an ability because an effect is on — Unreal's {@code GiveAbility} of a spec whose
@@ -186,8 +191,8 @@ public interface EffectComponent {
          * {@code FindAbilitySpecsFromGEHandle}, narrowed to one ability: what it looks for before granting again
          * ({@code AbilitiesGameplayEffectComponent.cpp:84-88}) and what a removal policy is applied to.
          */
-        default java.util.List<Integer> abilitiesGrantedBy(String abilityRef, ActiveEffect source) {
-            return java.util.List.of();
+        default List<Integer> abilitiesGrantedBy(String abilityRef, ActiveEffect source) {
+            return List.of();
         }
 
         /** Takes a grant back now, ending it if it runs — Unreal's {@code ClearAbility}. */
@@ -210,11 +215,11 @@ public interface EffectComponent {
         float random();
 
         /** The active effect list, for Immunity and Remove Other Effects to look through. */
-        java.util.List<ActiveEffect> active();
+        List<ActiveEffect> active();
 
         /** Where this is, for a component that needs a world. Null outside one. */
         @Nullable
-        default net.minecraft.world.level.Level level() {
+        default Level level() {
             return null;
         }
 
@@ -226,7 +231,7 @@ public interface EffectComponent {
          * the context names nobody or this body cannot look anyone up, and what the spec it came from captured stands.
          */
         @Nullable
-        default com.lowdragmc.entitystudio.core.tags.GameplayTagContainer instigatorTags(EffectContext context) {
+        default GameplayTagContainer instigatorTags(EffectContext context) {
             return null;
         }
 
@@ -276,7 +281,7 @@ public interface EffectComponent {
 
         /** What {@link #damage} and {@link #heal} come to when nothing knows better. */
         private void moveHealth(float delta) {
-            String id = com.lowdragmc.entitystudio.core.attributes.AttributeSets.HEALTH;
+            String id = AttributeSets.HEALTH;
             if (attributes().has(id)) {
                 writeBase(id, attributes().base(id) + delta);
             }

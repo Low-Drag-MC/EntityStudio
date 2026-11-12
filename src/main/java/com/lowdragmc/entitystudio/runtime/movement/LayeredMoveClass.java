@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.GraphLayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
@@ -73,8 +74,7 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
         if (builtIn != null) {
             return builtIn.create(new Arguments(parameters, builtIn.parameters(), body));
         }
-        MovementComponent mover =
-                body == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(body);
+        MovementComponent mover = body == null ? null : ESEntityRuntime.drivingMover(body);
         CompiledMoveGraph graph = mover == null ? null : mover.compiledMoveGraph(move);
         if (graph == null) {
             graph = MoveGraphAssets.compiled(move);

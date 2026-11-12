@@ -10,6 +10,9 @@ import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphResult;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -81,7 +84,7 @@ public class GraphTurnGenerator extends TurnGenerator {
      * first component and unreachable in the other two, which is the exact failure {@code VarTypeRows}
      * was written to stop happening a fourth time.
      */
-    private final java.util.LinkedHashMap<String, float[]> values = new java.util.LinkedHashMap<>();
+    private final LinkedHashMap<String, float[]> values = new LinkedHashMap<>();
 
     /** One component of the value authored for {@code name}, or {@code fallback} when nothing was. */
     public float value(String name, int component, float fallback) {
@@ -103,7 +106,7 @@ public class GraphTurnGenerator extends TurnGenerator {
         }
         float[] held = values.computeIfAbsent(name, key -> new float[width]);
         if (held.length < width) {
-            held = java.util.Arrays.copyOf(held, width);
+            held = Arrays.copyOf(held, width);
             values.put(name, held);
         }
         held[component] = authored;
@@ -169,7 +172,7 @@ public class GraphTurnGenerator extends TurnGenerator {
         System.arraycopy(parameters, 0, combined, 0, parameters.length);
         // ⚠️ Deliberately NOT copied back out afterwards. See the class note: a generator that
         // remembered something would be state the rollback does not restore.
-        java.util.Arrays.fill(combined, parameters.length, combined.length, 0f);
+        Arrays.fill(combined, parameters.length, combined.length, 0f);
         return combined;
     }
 
@@ -241,7 +244,7 @@ public class GraphTurnGenerator extends TurnGenerator {
     @Override
     protected String writeFields() {
         StringBuilder out = new StringBuilder().append(values.size());
-        for (java.util.Map.Entry<String, float[]> entry : values.entrySet()) {
+        for (Map.Entry<String, float[]> entry : values.entrySet()) {
             float[] held = entry.getValue();
             out.append(' ').append(escape(entry.getKey())).append(' ').append(held.length);
             for (float component : held) {
@@ -293,9 +296,7 @@ public class GraphTurnGenerator extends TurnGenerator {
             values.put(name, held);
             read += 2 + width;
         }
-        graphRef = read >= fields.length
-                ? ""
-                : String.join(" ", java.util.Arrays.copyOfRange(fields, read, fields.length));
+        graphRef = read >= fields.length ? "" : String.join(" ", Arrays.copyOfRange(fields, read, fields.length));
     }
 
     @Override

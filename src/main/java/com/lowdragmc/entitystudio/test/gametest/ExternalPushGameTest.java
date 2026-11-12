@@ -4,11 +4,24 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MoveIntent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
+import com.lowdragmc.entitystudio.runtime.movement.MoveBatch;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BubbleColumnBlock;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -162,10 +175,8 @@ public final class ExternalPushGameTest {
     @PrefixGameTestTemplate(false)
     public static void aShoveDoesNotCancelTheStride(GameTestHelper helper) {
         Pig[] pigs = twoDrivenPigs(helper);
-        CharacterMovementComponent runner = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(pigs[0])
-                        instanceof CharacterMovementComponent m
-                ? m
-                : null;
+        CharacterMovementComponent runner =
+                ESEntityRuntime.mover(pigs[0]) instanceof CharacterMovementComponent m ? m : null;
         assertTrue(helper, "the runner has a mover", runner != null);
 
         double startX = pigs[0].getX();
@@ -239,8 +250,7 @@ public final class ExternalPushGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         pig.setNoAi(true);
-        CharacterMovementComponent watcher =
-                MoverPrefabs.give(pig, com.lowdragmc.entitystudio.runtime.entity.ESMountFlags.NONE, mover -> {});
+        CharacterMovementComponent watcher = MoverPrefabs.give(pig, ESMountFlags.NONE, mover -> {});
         for (int i = 0; i < 3; i++) {
             ESGameTestHelpers.tick(pig);
         }
@@ -253,11 +263,7 @@ public final class ExternalPushGameTest {
         assertTrue(helper, "it really is only watching", !watcher.ownsTarget());
         // and the mechanism by which it is protected, stated rather than implied: a mover that does
         // not own what it is attached to is demoted to a proxy on the tick before the absorb runs
-        assertEq(
-                helper,
-                "which makes it a proxy",
-                com.lowdragmc.entitystudio.runtime.movement.MovementRole.SIMULATED,
-                watcher.role());
+        assertEq(helper, "which makes it a proxy", MovementRole.SIMULATED, watcher.role());
         assertEq(helper, "so it queued nothing", 0, watcher.state().layered.size());
         helper.succeed();
     }
@@ -281,8 +287,8 @@ public final class ExternalPushGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPredictingCopyLeavesAShoveFromAnotherBodyToTheServer(GameTestHelper helper) {
         Pig[] pigs = twoDrivenPigs(helper);
-        var predicting = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(pigs[0]);
-        predicting.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        var predicting = ESEntityRuntime.mover(pigs[0]);
+        predicting.assumeRole(MovementRole.AUTONOMOUS);
         double startZ = pigs[0].getZ();
         double controlZ = pigs[1].getZ();
 
@@ -316,16 +322,13 @@ public final class ExternalPushGameTest {
         int[] lanes = {1, 5};
         for (int x : lanes) {
             for (int z = -1; z <= 7; z++) {
-                helper.setBlock(new BlockPos(x - 1, 2, z), net.minecraft.world.level.block.Blocks.STONE);
-                helper.setBlock(new BlockPos(x + 1, 2, z), net.minecraft.world.level.block.Blocks.STONE);
+                helper.setBlock(new BlockPos(x - 1, 2, z), Blocks.STONE);
+                helper.setBlock(new BlockPos(x + 1, 2, z), Blocks.STONE);
             }
-            helper.setBlock(new BlockPos(x, 2, -1), net.minecraft.world.level.block.Blocks.STONE);
+            helper.setBlock(new BlockPos(x, 2, -1), Blocks.STONE);
             for (int z = 0; z <= 7; z++) {
                 helper.setBlock(
-                        new BlockPos(x, 2, z),
-                        net.minecraft.world.level.block.Blocks.WATER
-                                .defaultBlockState()
-                                .setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, z));
+                        new BlockPos(x, 2, z), Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, z));
             }
         }
         Pig[] pigs = new Pig[lanes.length];
@@ -336,8 +339,8 @@ public final class ExternalPushGameTest {
         }
         // ⚠️ Predicting from the first tick: a copy settled as the server's takes the current while it settles, and
         // the way that leaves it with reads afterwards as carried by its own reading (measured: 0.129).
-        var predicting = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(pigs[0]);
-        predicting.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        var predicting = ESEntityRuntime.mover(pigs[0]);
+        predicting.assumeRole(MovementRole.AUTONOMOUS);
         double predictingZ = pigs[0].getZ();
         tickBoth(pigs, 3);
         double serverZ = pigs[1].getZ();
@@ -366,11 +369,10 @@ public final class ExternalPushGameTest {
         ESGameTestHelpers.buildFloor(helper);
         var player = helper.makeMockServerPlayerInLevel();
         try {
-            net.minecraft.world.phys.Vec3 at =
-                    net.minecraft.world.phys.Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
+            Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
             player.setPos(at.x, at.y, at.z);
             CharacterMovementComponent mover = new CharacterMovementComponent();
-            mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(player));
+            mover.setTarget(new EntityMovementTarget(player));
             var stream = mover.prediction();
             for (int seq = 1; seq <= 3; seq++) {
                 stream.receive(request(seq, player, mover));
@@ -415,11 +417,10 @@ public final class ExternalPushGameTest {
         ESGameTestHelpers.buildFloor(helper);
         var player = helper.makeMockServerPlayerInLevel();
         try {
-            net.minecraft.world.phys.Vec3 at =
-                    net.minecraft.world.phys.Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
+            Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
             player.setPos(at.x, at.y, at.z);
             CharacterMovementComponent mover = new CharacterMovementComponent();
-            mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(player));
+            mover.setTarget(new EntityMovementTarget(player));
             var stream = mover.prediction();
             for (int seq = 1; seq <= 3; seq++) {
                 stream.receive(request(seq, player, mover));
@@ -466,11 +467,10 @@ public final class ExternalPushGameTest {
         ESGameTestHelpers.buildFloor(helper);
         var player = helper.makeMockServerPlayerInLevel();
         try {
-            net.minecraft.world.phys.Vec3 at =
-                    net.minecraft.world.phys.Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
+            Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
             player.setPos(at.x, at.y, at.z);
             CharacterMovementComponent mover = new CharacterMovementComponent();
-            mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(player));
+            mover.setTarget(new EntityMovementTarget(player));
             var stream = mover.prediction();
             for (int seq = 1; seq <= 3; seq++) {
                 stream.receive(request(seq, player, mover));
@@ -519,11 +519,10 @@ public final class ExternalPushGameTest {
         ESGameTestHelpers.buildFloor(helper);
         var player = helper.makeMockServerPlayerInLevel();
         try {
-            net.minecraft.world.phys.Vec3 at =
-                    net.minecraft.world.phys.Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
+            Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
             player.setPos(at.x, at.y, at.z);
             CharacterMovementComponent mover = new CharacterMovementComponent();
-            mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(player));
+            mover.setTarget(new EntityMovementTarget(player));
             var stream = mover.prediction();
             for (int seq = 1; seq <= 3; seq++) {
                 stream.receive(request(seq, player, mover));
@@ -574,11 +573,10 @@ public final class ExternalPushGameTest {
         ESGameTestHelpers.buildFloor(helper);
         var player = helper.makeMockServerPlayerInLevel();
         try {
-            net.minecraft.world.phys.Vec3 at =
-                    net.minecraft.world.phys.Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
+            Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
             player.setPos(at.x, at.y, at.z);
             CharacterMovementComponent mover = new CharacterMovementComponent();
-            mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(player));
+            mover.setTarget(new EntityMovementTarget(player));
             var stream = mover.prediction();
             for (int seq = 1; seq <= 3; seq++) {
                 stream.receive(request(seq, player, mover));
@@ -608,19 +606,18 @@ public final class ExternalPushGameTest {
     }
 
     /** A request that asks for nothing, with a claim that agrees with the server: nothing here is about correcting. */
-    private static com.lowdragmc.entitystudio.runtime.movement.MoveBatch request(
-            int seq, net.minecraft.world.entity.Entity body, CharacterMovementComponent mover) {
+    private static MoveBatch request(int seq, Entity body, CharacterMovementComponent mover) {
         var state = mover.state();
-        return new com.lowdragmc.entitystudio.runtime.movement.MoveBatch(
+        return new MoveBatch(
                 1,
-                java.util.List.of(new com.lowdragmc.entitystudio.core.movement.MoveIntent(seq)),
+                List.of(new MoveIntent(seq)),
                 body.getX(),
                 body.getY(),
                 body.getZ(),
                 state.yaw,
                 state.modeId,
-                com.lowdragmc.entitystudio.runtime.movement.MoveBatch.trackOf(state),
-                com.lowdragmc.entitystudio.runtime.movement.MoveBatch.modifiersOf(state));
+                MoveBatch.trackOf(state),
+                MoveBatch.modifiersOf(state));
     }
 
     /**
@@ -646,16 +643,16 @@ public final class ExternalPushGameTest {
         for (int i = 0; i < 3; i++) {
             ESGameTestHelpers.tick(pig);
         }
-        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.SIMULATED);
+        mover.assumeRole(MovementRole.SIMULATED);
         ESGameTestHelpers.tick(pig);
         assertTrue(helper, "a proxy of the body it drives is drawn from the server's frames", mover.isInterpolating());
 
         // what the server says, frame after frame: standing where it is, moving at a walk — every
         // one of those frames writes the walk into deltaMovement, which is what a proxy that
         // absorbed its own readings would take for a shove and add again
-        net.minecraft.world.phys.Vec3 at = pig.position();
+        Vec3 at = pig.position();
         long base = ESGameTestHelpers.clearFrame(pig.level());
-        com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline timeline = null;
+        ProxyTimeline timeline = null;
         for (int n = 0; n < 8; n++) {
             timeline = ESGameTestHelpers.tellProxy(mover, pig.level(), base + n, said -> {
                 said.setLocationWorld(at.x, at.y, at.z);
@@ -708,13 +705,11 @@ public final class ExternalPushGameTest {
         // BubbleColumnBlock.updateColumn on a neighbour update, and a structure built with setBlock
         // does not run that path — the water simply stayed water and the first version of this test
         // measured a pig sinking in a pond. What is under test is the push, not the formation.
-        helper.setBlock(soul, net.minecraft.world.level.block.Blocks.SOUL_SAND);
+        helper.setBlock(soul, Blocks.SOUL_SAND);
         for (int y = 1; y <= 4; y++) {
             helper.setBlock(
                     soul.above(y),
-                    net.minecraft.world.level.block.Blocks.BUBBLE_COLUMN
-                            .defaultBlockState()
-                            .setValue(net.minecraft.world.level.block.BubbleColumnBlock.DRAG_DOWN, false));
+                    Blocks.BUBBLE_COLUMN.defaultBlockState().setValue(BubbleColumnBlock.DRAG_DOWN, false));
         }
         Pig pig = ESGameTestHelpers.pig(helper, soul.above(2));
         pig.setNoAi(true);

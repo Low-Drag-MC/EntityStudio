@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
@@ -13,6 +14,7 @@ import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -120,14 +122,12 @@ public final class EsAbilityGraphNodes {
         public ExecutionFlow next;
         /** The spec — Unreal's {@code SpecHandle}. */
         @OutputPort
-        public com.lowdragmc.entitystudio.core.effects.EffectSpec specHandle;
+        public EffectSpec specHandle;
 
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            ctx.setOutput(
-                    "specHandle",
-                    context == null ? null : context.extra(com.lowdragmc.entitystudio.core.effects.EffectSpec.class));
+            ctx.setOutput("specHandle", context == null ? null : context.extra(EffectSpec.class));
             ctx.flow("next");
         }
     }
@@ -424,7 +424,7 @@ public final class EsAbilityGraphNodes {
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             // no build(): an input builder is registered as it is made — see SetScriptVariable
             ctx.addInputPort(RELEVANT_TAGS, EsTagTypeHandles.TAG_CONTAINER)
-                    .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin." + RELEVANT_TAGS));
+                    .withDisplayName(Component.translatable("kg.pin." + RELEVANT_TAGS));
         }
 
         @Override

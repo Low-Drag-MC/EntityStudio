@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
 import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
@@ -16,6 +17,7 @@ import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.mc.entity.EntityAuthority;
 import com.lowdragmc.minebox3d.mc.entity.EntityBases;
 import com.lowdragmc.minebox3d.mc.entity.EntityCollisions;
+import com.lowdragmc.minebox3d.mc.sync.SyncedBodies;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
 import com.lowdragmc.minebox3d.physics.BodyType;
@@ -26,12 +28,15 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * <b>An EntityStudio body standing on a MineBox3D rigid body</b> (doc 58-3a): found through what MineBox3D knows of the
@@ -143,7 +148,7 @@ public final class RigidBaseGameTest {
         });
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(onDeck(helper, rider, mover), "the body stands on the deck"))
-                .thenExecute(() -> mover.setUpDirectionOverride(true, new org.joml.Vector3f(0.17f, 0.985f, 0f)))
+                .thenExecute(() -> mover.setUpDirectionOverride(true, new Vector3f(0.17f, 0.985f, 0f)))
                 .thenExecuteAfter(
                         3,
                         () -> helper.assertTrue(
@@ -158,7 +163,7 @@ public final class RigidBaseGameTest {
                         mover.isGrounded() && !mover.state().hasMovementBase(),
                         "down on the floor and on nothing: " + mover.state().movementBase()))
                 .thenExecute(() -> {
-                    mover.setUpDirectionOverride(false, new org.joml.Vector3f(0f, 1f, 0f));
+                    mover.setUpDirectionOverride(false, new Vector3f(0f, 1f, 0f));
                     finish(helper, deck, rider, 9, 5);
                 });
     }
@@ -185,7 +190,7 @@ public final class RigidBaseGameTest {
                     Vec3 now = offset(rider, deck);
                     helper.assertTrue(
                             Math.abs(now.x) < 0.1 && Math.abs(now.z + 1) < 0.1, "swung round a quarter: " + now);
-                    float turned = net.minecraft.util.Mth.wrapDegrees(mover.state().yaw - yaw[0]);
+                    float turned = Mth.wrapDegrees(mover.state().yaw - yaw[0]);
                     helper.assertTrue(
                             Math.abs(turned + 90) < 5, "and turned with it (yaw turns the other way): " + turned);
                     finish(helper, deck, rider, 7, 7);
@@ -366,8 +371,7 @@ public final class RigidBaseGameTest {
         Body deck = deck(helper, 2.5, 4.0, 3.5, 0.25f, 1.5f, 1.5f, new Quaternionf());
         StudioEntity rider = rider(helper, 4.2, 3.7, 3.5);
         CharacterMovementComponent mover = rider.movement();
-        mover.setGravityOverride(
-                true, new org.joml.Vector3f(-com.lowdragmc.entitystudio.core.movement.MoveEnv.VANILLA_GRAVITY, 0f, 0f));
+        mover.setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));
         double face = helper.absoluteVec(new Vec3(2.75, 0, 0)).x;
         Vec3[] start = new Vec3[1];
         double[] worst = new double[1];
@@ -405,7 +409,7 @@ public final class RigidBaseGameTest {
                             worst[0] < 0.02, "carried along the wall with it every tick: off by at most " + worst[0]);
                     helper.assertTrue(deepest[0] < 1e-3, "and never into it: " + deepest[0]);
                     helper.assertTrue(mover.state().isCarriedByBase(), "on it all along");
-                    mover.setGravityOverride(false, new org.joml.Vector3f());
+                    mover.setGravityOverride(false, new Vector3f());
                     finish(helper, deck, rider, 9, 12);
                 });
     }
@@ -433,8 +437,7 @@ public final class RigidBaseGameTest {
         StudioEntity rider = rider(helper, 4.2, 3.7, 3.5);
         CharacterMovementComponent mover = rider.movement();
         mover.setSupportsBasedMovement(basedMovement);
-        mover.setGravityOverride(
-                true, new org.joml.Vector3f(-com.lowdragmc.entitystudio.core.movement.MoveEnv.VANILLA_GRAVITY, 0f, 0f));
+        mover.setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));
         double[] above = {Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}; // the feet's least and most off the face
         boolean[] lifting = new boolean[1];
         helper.onEachTick(() -> {
@@ -474,7 +477,7 @@ public final class RigidBaseGameTest {
                     helper.assertTrue(
                             Math.abs(rider.getBoundingBox().minX - face) < 1e-3,
                             "back on its face once it stops: " + (rider.getBoundingBox().minX - face));
-                    mover.setGravityOverride(false, new org.joml.Vector3f());
+                    mover.setGravityOverride(false, new Vector3f());
                     finish(helper, deck, rider, 9, 9);
                 });
     }
@@ -499,8 +502,7 @@ public final class RigidBaseGameTest {
         block.createShape(new ShapeDef(), Geometry.Box.of(0.5f, 1.0f, 0.5f));
         StudioEntity walker = rider(helper, 2.0, 3.7, 3.0);
         CharacterMovementComponent mover = walker.movement();
-        mover.setGravityOverride(
-                true, new org.joml.Vector3f(-com.lowdragmc.entitystudio.core.movement.MoveEnv.VANILLA_GRAVITY, 0f, 0f));
+        mover.setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));
         double near = helper.absoluteVec(new Vec3(0, 0, 7.0)).z;
         double[] furthest = {Double.NEGATIVE_INFINITY};
         boolean[] walking = new boolean[1];
@@ -523,7 +525,7 @@ public final class RigidBaseGameTest {
                             "stopped at the body: its front reached " + furthest[0] + " against the body's face at "
                                     + near);
                     helper.assertTrue(furthest[0] > near - 0.05, "and walked right up to it: " + furthest[0]);
-                    mover.setGravityOverride(false, new org.joml.Vector3f());
+                    mover.setGravityOverride(false, new Vector3f());
                     block.destroy();
                     walker.discard();
                     forceChunks(helper, 7, 12, false);
@@ -612,11 +614,11 @@ public final class RigidBaseGameTest {
                             found != null && found.equals(mover.getMovementBase()),
                             "and found again from the name: " + found);
                     Vector3d at = new Vector3d();
-                    found.pose(at, new org.joml.Quaterniond());
+                    found.pose(at, new Quaterniond());
                     helper.assertTrue(at.distance(lid.currentBody().position(new Vector3d())) < 1e-9, "the lid itself");
                     RigidBodyComponent barrel = bodies.getFirst();
                     helper.assertTrue(
-                            com.lowdragmc.minebox3d.mc.sync.SyncedBodies.networkId(barrel.currentBody()) >= 0,
+                            SyncedBodies.networkId(barrel.currentBody()) >= 0,
                             "while the barrel's body is synced, named by its network number");
                     crate.discard();
                     rider.discard();

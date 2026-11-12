@@ -6,9 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
-import com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition;
-import com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe;
-import com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition;
+import com.lowdragmc.entitystudio.core.animgraph.control.*;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.FootPlacementNode;
@@ -22,8 +20,10 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.DoubleUnaryOperator;
@@ -783,9 +783,8 @@ class FootPlacementNodeTest {
     @Test
     void aStepUpOfTheBodyIsHeldInTheWorldAndSprungBack() {
         assertEquals(
-                com.lowdragmc.entitystudio.core.animgraph.control.ActorMovementCompensationMode.ComponentSpace,
-                new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementPelvisSettings()
-                        .actorMovementCompensationMode,
+                ActorMovementCompensationMode.ComponentSpace,
+                new FootPlacementPelvisSettings().actorMovementCompensationMode,
                 "the default follows the body");
         Graph g = new Graph(Rig.ankle(), 0.8f);
         g.ground.height = 0f;
@@ -867,7 +866,7 @@ class FootPlacementNodeTest {
 
     @Test
     void aFrameOfFootPlacementAllocatesNothing() {
-        com.sun.management.ThreadMXBean threads = threadBean();
+        ThreadMXBean threads = threadBean();
         Assumptions.assumeTrue(
                 threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
@@ -894,7 +893,7 @@ class FootPlacementNodeTest {
         assertTrue(extra < 8_000, "a thousand frames allocated " + extra + " bytes over the baseline");
     }
 
-    private static long measure(com.sun.management.ThreadMXBean threads, long thread, Graph g) {
+    private static long measure(ThreadMXBean threads, long thread, Graph g) {
         for (int i = 0; i < 500; i++) {
             g.frame();
         }
@@ -905,9 +904,9 @@ class FootPlacementNodeTest {
         return threads.getThreadAllocatedBytes(thread) - before;
     }
 
-    private static com.sun.management.ThreadMXBean threadBean() {
+    private static ThreadMXBean threadBean() {
         java.lang.management.ThreadMXBean bean = ManagementFactory.getThreadMXBean();
-        return bean instanceof com.sun.management.ThreadMXBean sun ? sun : null;
+        return bean instanceof ThreadMXBean sun ? sun : null;
     }
 
     // ------------------------------------------------------------------ fixtures
@@ -1189,7 +1188,7 @@ class FootPlacementNodeTest {
                 }
                 rows.append(FootPlacementLegDefinition.write(leg));
             }
-            Map<String, Object> all = new java.util.LinkedHashMap<>();
+            Map<String, Object> all = new LinkedHashMap<>();
             all.put("pelvisBone", "hips");
             all.putAll(options);
             all.put("legs", rows.toString());
@@ -1243,7 +1242,7 @@ class FootPlacementNodeTest {
     }
 
     private static Map<String, Object> with(Map<String, Object> base, Object... kv) {
-        Map<String, Object> all = new java.util.LinkedHashMap<>(base);
+        Map<String, Object> all = new LinkedHashMap<>(base);
         for (int i = 0; i < kv.length; i += 2) {
             all.put((String) kv[i], kv[i + 1]);
         }

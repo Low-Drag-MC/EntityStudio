@@ -398,7 +398,7 @@ public final class EsInputNodes {
      */
     static void defineActionOption(IOptionDefinitionContext ctx) {
         ctx.addOption(ACTION_OPTION, TypeHandles.STRING)
-                .withDisplayName(net.minecraft.network.chat.Component.empty())
+                .withDisplayName(Component.empty())
                 .withDefaultValue("")
                 .withConfigurable(
                         (value, type) -> IConfigurable.create(group -> group.addConfigurator(InspectorFields.assetRef(

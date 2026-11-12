@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsChain;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysAngularConstraintType;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode;
@@ -510,9 +511,7 @@ public class SkirtPhysicsScenario implements UIScenario {
                             // Cone is the default, so "the type arrived" and "nothing was set" are
                             // the two answers this has to tell apart — and under a cone the twist is
                             // free, which is the defect this setting exists to prevent
-                            || waist.angularConstraintType
-                                    != com.lowdragmc.entitystudio.core.animdynamics.AnimPhysAngularConstraintType
-                                            .Angular) {
+                            || waist.angularConstraintType != AnimPhysAngularConstraintType.Angular) {
                         ctx.log(chain.root() + " rows = " + waist.angularConstraintType + " waist "
                                 + waist.angularLimitsMax.x + "° hem " + hem.angularLimitsMax.x
                                 + "° thickness " + waist.sphereCollisionRadius);

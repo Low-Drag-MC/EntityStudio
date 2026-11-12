@@ -4,9 +4,16 @@ import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
+import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -15,11 +22,18 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>Geometry with no skeleton, drawn properly.</b>
@@ -102,15 +116,15 @@ public class StaticMeshScenario implements UIScenario {
         // survives the whole path: library, cache, prefab, renderer.
         s.settleMs(600)
                 .step("drop an obj into the source library", ctx -> {
-                    var dir = com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.sourcesDir();
+                    var dir = SourceCache.sourcesDir();
                     try {
-                        java.nio.file.Files.writeString(new java.io.File(dir, "es_prop.obj").toPath(), PROP_OBJ);
-                        java.nio.file.Files.writeString(new java.io.File(dir, "es_prop.mtl").toPath(), PROP_MTL);
-                    } catch (java.io.IOException e) {
+                        Files.writeString(new File(dir, "es_prop.obj").toPath(), PROP_OBJ);
+                        Files.writeString(new File(dir, "es_prop.mtl").toPath(), PROP_MTL);
+                    } catch (IOException e) {
                         throw new IllegalStateException("could not write the obj into " + dir, e);
                     }
-                    var source = com.lowdragmc.entitystudio.gui.editor.importer.SourceModel.create("es_prop.obj");
-                    var issues = com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.ensureParsed(source);
+                    var source = SourceModel.create("es_prop.obj");
+                    var issues = SourceCache.ensureParsed(source);
                     ctx.log("import issues: " + issues);
                     ctx.put(OBJ_SOURCE, source);
                 })
@@ -118,25 +132,19 @@ public class StaticMeshScenario implements UIScenario {
 
         s.group("an obj imports as static geometry, and the prefab says so", g -> g.check(
                                 "it imported without an error", ctx -> {
-                                    var source = (com.lowdragmc.entitystudio.gui.editor.importer.SourceModel)
-                                            ctx.get(OBJ_SOURCE);
-                                    var dir = com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.cacheDir(
-                                            source.uuid());
-                                    var meshes = new java.io.File(dir, "mesh").list();
-                                    ctx.log("cached meshes: " + java.util.Arrays.toString(meshes));
+                                    var source = (SourceModel) ctx.get(OBJ_SOURCE);
+                                    var dir = SourceCache.cacheDir(source.uuid());
+                                    var meshes = new File(dir, "mesh").list();
+                                    ctx.log("cached meshes: " + Arrays.toString(meshes));
                                     return meshes != null && meshes.length == 1;
                                 })
                         .check("the prefab it built carries a plain mesh renderer, not a skinned one", ctx -> {
-                            var source =
-                                    (com.lowdragmc.entitystudio.gui.editor.importer.SourceModel) ctx.get(OBJ_SOURCE);
-                            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("probe");
-                            var model = com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder.instantiate(
-                                    root, source);
+                            var source = (SourceModel) ctx.get(OBJ_SOURCE);
+                            var root = new ESObject("probe");
+                            var model = PrefabBuilder.instantiate(root, source);
                             ctx.require("the builder produced a tree", model != null);
-                            var rigid = model.getComponentInChildren(
-                                    com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent.class);
-                            var skinned = model.getComponentInChildren(
-                                    com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class);
+                            var rigid = model.getComponentInChildren(MeshRendererComponent.class);
+                            var skinned = model.getComponentInChildren(SkinnedMeshRendererComponent.class);
                             ctx.log("rigid renderer = " + (rigid != null) + ", skinned = " + (skinned != null));
                             // ⚠️ Both halves. Before this, EVERY import produced a skinned renderer — a
                             // static model then bound no bones, said so once in the log, and drew its bind
@@ -144,17 +152,12 @@ public class StaticMeshScenario implements UIScenario {
                             return rigid != null && skinned == null;
                         })
                         .check("with a material slot per usemtl", ctx -> {
-                            var source =
-                                    (com.lowdragmc.entitystudio.gui.editor.importer.SourceModel) ctx.get(OBJ_SOURCE);
-                            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("probe");
-                            var model = com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder.instantiate(
-                                    root, source);
-                            var rigid = model == null
-                                    ? null
-                                    : model.getComponentInChildren(
-                                            com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent.class);
-                            ctx.log("materials: "
-                                    + (rigid == null ? null : java.util.Arrays.toString(rigid.materials())));
+                            var source = (SourceModel) ctx.get(OBJ_SOURCE);
+                            var root = new ESObject("probe");
+                            var model = PrefabBuilder.instantiate(root, source);
+                            var rigid =
+                                    model == null ? null : model.getComponentInChildren(MeshRendererComponent.class);
+                            ctx.log("materials: " + (rigid == null ? null : Arrays.toString(rigid.materials())));
                             return rigid != null && rigid.materials().length == 2;
                         }))
                 // ⚠️ And take it out again. This scenario writes into the shared source library, and
@@ -162,12 +165,9 @@ public class StaticMeshScenario implements UIScenario {
                 // is the shape of failure this suite has already spent an evening on
                 // ({@code entitystudio-env-traps}: do not leave things in runs/client).
                 .step("take the obj back out of the library", ctx -> {
-                    var source = (com.lowdragmc.entitystudio.gui.editor.importer.SourceModel) ctx.get(OBJ_SOURCE);
-                    com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.remove(source);
-                    new java.io.File(
-                                    com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.sourcesDir(),
-                                    "es_prop.mtl")
-                            .delete();
+                    var source = (SourceModel) ctx.get(OBJ_SOURCE);
+                    SourceCache.remove(source);
+                    new File(SourceCache.sourcesDir(), "es_prop.mtl").delete();
                 });
 
         s.settleMs(400)
@@ -366,7 +366,7 @@ public class StaticMeshScenario implements UIScenario {
         // of this step did.
         s.server("back the camera away from it", sc -> {
                     var player = sc.player();
-                    var facing = net.minecraft.world.phys.Vec3.directionFromRotation(0f, player.getYRot());
+                    var facing = Vec3.directionFromRotation(0f, player.getYRot());
                     player.connection.teleport(
                             player.getX() - facing.x * 5,
                             player.getY(),
@@ -394,9 +394,8 @@ public class StaticMeshScenario implements UIScenario {
         // red on an assertion about physics, in a shard it was running alone in. The OBJ source
         // above is removed for exactly this reason; the mesh and material need it just as much.
         s.teardown("take the see-through prop back out of the library", ctx -> {
-            removeAsset(ctx, com.lowdragmc.entitystudio.gui.editor.resource.MeshResource.INSTANCE, "GlassPropCube");
-            removeAsset(
-                    ctx, com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource.INSTANCE, "GlassPropMaterial");
+            removeAsset(ctx, MeshResource.INSTANCE, "GlassPropCube");
+            removeAsset(ctx, MaterialResource.INSTANCE, "GlassPropMaterial");
         });
     }
 
@@ -417,8 +416,8 @@ public class StaticMeshScenario implements UIScenario {
     }
 
     /** Where any spawned prop was last sorted from, in its own model space. */
-    @org.jetbrains.annotations.Nullable
-    private static org.joml.Vector3f sortedFromAnyProp(TestContext ctx) {
+    @Nullable
+    private static Vector3f sortedFromAnyProp(TestContext ctx) {
         for (var entity : EsUiTest.studioEntities(ctx)) {
             var runtime = ESEntityRuntime.of(entity);
             if (runtime == null) {

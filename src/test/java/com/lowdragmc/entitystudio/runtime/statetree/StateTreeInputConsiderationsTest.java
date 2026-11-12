@@ -8,26 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.curve.RichCurveExtrapolation;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
+import com.lowdragmc.entitystudio.core.statetree.*;
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.Constant;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.EnumInput;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.FloatInput;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeConsiderationBase;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeFloatInterval;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeInstanceData;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
@@ -388,7 +375,7 @@ class StateTreeInputConsiderationsTest {
     void aCopiedNodeHasItsOwnCurve() {
         FloatInput node = new FloatInput();
         node.responseCurve.curveInfo.addKey(0.0f, 0.5f);
-        FloatInput copy = com.lowdragmc.entitystudio.core.statetree.StateTreeStructs.copy(node);
+        FloatInput copy = StateTreeStructs.copy(node);
         copy.responseCurve.curveInfo.key(0).value = 0.9f;
         assertEquals(0.5f, node.responseCurve.curveInfo.key(0).value);
         assertFalse(node.responseCurve == copy.responseCurve);

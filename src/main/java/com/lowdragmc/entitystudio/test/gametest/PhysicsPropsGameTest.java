@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
 import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
@@ -22,6 +23,7 @@ import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -189,12 +191,12 @@ public final class PhysicsPropsGameTest {
         ESGameTestHelpers.buildFloor(helper);
         // a corner its arms sweep through a few degrees on
         BlockPos post = new BlockPos(5, 3, 5);
-        helper.setBlock(post, net.minecraft.world.level.block.Blocks.STONE);
+        helper.setBlock(post, Blocks.STONE);
         StudioEntity turnstile =
                 carrying(helper, new BlockPos(4, 2, 4), () -> PhysicsAssetExample.turnstile("Turnstile"));
         helper.runAfterDelay(40, () -> {
             float spin = body(turnstile, null).getPhysicsAngularVelocityInDegrees().y;
-            helper.setBlock(post, net.minecraft.world.level.block.Blocks.AIR);
+            helper.setBlock(post, Blocks.AIR);
             assertTrue(helper, "held by the block: " + spin, Math.abs(spin) < 1);
         });
         helper.runAfterDelay(70, () -> {
@@ -277,9 +279,7 @@ public final class PhysicsPropsGameTest {
         MoverPrefabs.give(
                 walker,
                 mover -> mover.setRigidBodies(
-                        physicsBackend
-                                ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
-                                : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS));
+                        physicsBackend ? RigidBodyInteraction.PHYSICS : RigidBodyInteraction.WALLS));
         return walker;
     }
 

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.skeleton;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -73,7 +74,7 @@ public record BlendProfile(String name, BlendProfileMode mode, List<Entry> entri
     public float[] expand(Skeleton skeleton, Consumer<String> diagnostics) {
         int n = skeleton.jointCount();
         float[] weights = new float[n];
-        java.util.Arrays.fill(weights, mode.defaultScale());
+        Arrays.fill(weights, mode.defaultScale());
         boolean[] mark = null;
         for (Entry entry : entries) {
             int bone = skeleton.indexOf(entry.bone());
@@ -93,7 +94,7 @@ public record BlendProfile(String name, BlendProfileMode mode, List<Entry> entri
             if (mark == null) {
                 mark = new boolean[n];
             }
-            java.util.Arrays.fill(mark, false);
+            Arrays.fill(mark, false);
             mark[bone] = true;
             for (int i = bone + 1; i < n; i++) {
                 int parent = skeleton.joint(i).parent();

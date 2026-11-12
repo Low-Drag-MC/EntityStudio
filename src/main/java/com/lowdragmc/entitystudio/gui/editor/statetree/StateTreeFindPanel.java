@@ -19,6 +19,7 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -134,7 +135,7 @@ final class StateTreeFindPanel extends UIElement {
 
     private UIElement rowUi(StateTreeFindSearch.Row row) {
         Label label = new Label();
-        label.setId("es_st_find_" + row.kind.name().toLowerCase(java.util.Locale.ROOT) + "_" + row.getKey());
+        label.setId("es_st_find_" + row.kind.name().toLowerCase(Locale.ROOT) + "_" + row.getKey());
         label.addClass("es-st-find-row");
         MutableComponent text = Component.empty();
         switch (row.kind) {

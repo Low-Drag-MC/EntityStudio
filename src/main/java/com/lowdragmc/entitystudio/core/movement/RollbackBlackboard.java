@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
@@ -170,7 +171,7 @@ public final class RollbackBlackboard {
             int slots = settings.slots();
             this.values = new Object[slots];
             this.frames = new int[slots];
-            java.util.Arrays.fill(frames, NO_FRAME);
+            Arrays.fill(frames, NO_FRAME);
             this.mask = slots - 1;
         }
 
@@ -223,8 +224,8 @@ public final class RollbackBlackboard {
         }
 
         void clear() {
-            java.util.Arrays.fill(values, null);
-            java.util.Arrays.fill(frames, NO_FRAME);
+            Arrays.fill(values, null);
+            Arrays.fill(frames, NO_FRAME);
             externalIdx = internalIdx = 0;
             clearPrediction();
         }

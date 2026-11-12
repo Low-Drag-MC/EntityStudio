@@ -45,9 +45,7 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilityActorInfo;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitAbilityActivateTask;
-import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
-import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
-import com.lowdragmc.entitystudio.runtime.combat.Hit;
+import com.lowdragmc.entitystudio.runtime.combat.*;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -70,7 +68,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -776,7 +777,7 @@ public final class AbilitySurfaceGameTest {
         b.pig.discard();
 
         // a body a player steers: its controller is the player's — Unreal's pawn with a PlayerController
-        Body boat = body(helper.spawn(net.minecraft.world.entity.EntityType.BOAT, new BlockPos(3, 2, 3)));
+        Body boat = body(helper.spawn(EntityType.BOAT, new BlockPos(3, 2, 3)));
         int steered = boat.system.grantAbility(idle, 1);
         AbilityActivation asked = AbilitySystemLibrary.getGameplayAbilityFromSpecHandle(boat.system, steered)
                 .ability();
@@ -784,7 +785,7 @@ public final class AbilitySurfaceGameTest {
                 helper,
                 "nobody aboard: no player controller",
                 asked != null && asked.getActorInfo().playerController() == null);
-        net.minecraft.server.level.ServerPlayer driver = helper.makeMockServerPlayerInLevel();
+        ServerPlayer driver = helper.makeMockServerPlayerInLevel();
         try {
             assertTrue(helper, "the player got aboard", driver.startRiding(boat.pig, true));
             assertTrue(
@@ -1068,20 +1069,17 @@ public final class AbilitySurfaceGameTest {
         var other = pig(helper, new BlockPos(3, 2, 1));
         EffectSpec own =
                 new EffectSpec(STAIN, 1, EffectContext.from(pig, pig).withAbility("estest:surface_own", 1), null);
-        com.lowdragmc.entitystudio.runtime.combat.EsDamageSource itself =
-                com.lowdragmc.entitystudio.runtime.combat.EsDamage.effectSource(pig, own, null);
+        EsDamageSource itself = EsDamage.effectSource(pig, own, null);
         assertTrue(
                 helper,
                 "⭐ a body's own effect is no attack by it",
                 itself.getEntity() == null && itself.getDirectEntity() == null);
-        assertTrue(helper, "but plain damage", itself.is(net.minecraft.world.damagesource.DamageTypes.GENERIC));
+        assertTrue(helper, "but plain damage", itself.is(DamageTypes.GENERIC));
         EffectSpec theirs = new EffectSpec(STAIN, 1, EffectContext.from(other, other), null);
         assertTrue(
                 helper,
                 "somebody else's is theirs",
-                com.lowdragmc.entitystudio.runtime.combat.EsDamage.effectSource(pig, theirs, null)
-                                .getEntity()
-                        == other);
+                EsDamage.effectSource(pig, theirs, null).getEntity() == other);
         pig.discard();
         other.discard();
         helper.succeed();

@@ -10,8 +10,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import java.util.List;
+import java.util.Random;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -463,7 +465,7 @@ class MoveStateLocationTest {
         state.updateCurrentMovementBase();
         assertEquals(11.0, state.locationX(), EPS, "carried from it by the new object");
 
-        org.junit.jupiter.api.Assertions.assertThrows(
+        Assertions.assertThrows(
                 IllegalArgumentException.class, () -> state.rebindMovementBase(new Platform(2, 8L, 1, 0, 0, 0)));
     }
 
@@ -502,7 +504,7 @@ class MoveStateLocationTest {
      */
     @Test
     void aCopyAndTheWireKeepTheCapturedRotationToTheBit() {
-        java.util.Random random = new java.util.Random(58);
+        Random random = new Random(58);
         for (int i = 0; i < 2000; i++) {
             Platform boat = new Platform(7, random.nextDouble() * 100, 64.0, random.nextDouble() * 100);
             boat.rotation.set(

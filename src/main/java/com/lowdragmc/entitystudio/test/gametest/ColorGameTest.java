@@ -6,6 +6,8 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionLibrary;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
 import com.lowdragmc.entitystudio.runtime.rpc.RpcArgHandles;
@@ -16,11 +18,13 @@ import com.lowdragmc.entitystudio.runtime.script.MathLibrary;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.PinTypes;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -214,8 +218,7 @@ public final class ColorGameTest {
                 "it lands as its four floats, the intensity folded in",
                 new Vector4f(2f, 1f, 0f, 1f),
                 material.params().get(1).pin().java(ColorLibrary.makeColor(2f, 1f, 0f, 1f)));
-        var trace = ScriptMembers.of(com.lowdragmc.entitystudio.runtime.collision.CollisionLibrary.class)
-                .function("lineTraceByChannel");
+        var trace = ScriptMembers.of(CollisionLibrary.class).function("lineTraceByChannel");
         var traceColor = trace.params().stream()
                 .filter(p -> p.name().equals("traceColor"))
                 .findFirst()
@@ -246,9 +249,7 @@ public final class ColorGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aVectorOrANumberWiresStraightIntoAColour(GameTestHelper helper) {
-        for (CustomGraphModelImpl model : java.util.List.of(
-                new EsScriptGraph().graphModel,
-                new com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph().graphModel)) {
+        for (CustomGraphModelImpl model : List.of(new EsScriptGraph().graphModel, new EsEventGraph().graphModel)) {
             String graph = model.getClass().getSimpleName();
             NodeModel vector = GraphAuthoring.addFunction(model, MathLibrary.class, "vInterpTo", new Vector2f(0, 0));
             NodeModel number = GraphAuthoring.addFunction(model, MathLibrary.class, "fInterpTo", new Vector2f(0, 300));
@@ -307,10 +308,7 @@ public final class ColorGameTest {
             // a colour, straight into KilaGraph's own vector node: its red green blue
             NodeModel red =
                     GraphAuthoring.addFunction(chain.model, ColorLibrary.class, "linearColorRed", new Vector2f(0, 900));
-            NodeModel length = GraphAuthoring.addNode(
-                    chain.model,
-                    com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
-                    new Vector2f(300, 900));
+            NodeModel length = GraphAuthoring.addNode(chain.model, VectorNodes.Length.class, new Vector2f(300, 900));
             GraphAuthoring.wire(chain.model, red, MemberNodes.RESULT, length, "in");
             chain.keep("length", length, "out");
         });

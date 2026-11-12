@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.gui.editor.blendspace;
 import com.google.common.util.concurrent.Runnables;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimPreviewPanel;
@@ -15,7 +17,10 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -27,10 +32,13 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
@@ -39,15 +47,19 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * The blend space editor — Persona's blend space asset window: the layout on the left of the
@@ -84,8 +96,7 @@ public class BlendSpaceEditorView extends View {
     /** Persona's "Asset Details": axis settings and the blend sample list, all in one pane. */
     private final Inspector details = new Inspector();
 
-    private final com.lowdragmc.lowdraglib2.gui.ui.elements.Button saveButton =
-            new com.lowdragmc.lowdraglib2.gui.ui.elements.Button();
+    private final Button saveButton = new Button();
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
 
     @Nullable
@@ -162,13 +173,13 @@ public class BlendSpaceEditorView extends View {
         UIElement container = new UIElement().layout(l -> {
             l.widthPercent(100);
             l.heightPercent(100);
-            l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.COLUMN);
+            l.flexDirection(FlexDirection.COLUMN);
         });
         UIElement toolbar = new UIElement().layout(l -> {
             l.widthPercent(100);
             l.height(14);
-            l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
-            l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
+            l.flexDirection(FlexDirection.ROW);
+            l.alignItems(AlignItems.CENTER);
             l.gapAll(2);
             l.paddingAll(1);
         });
@@ -184,15 +195,14 @@ public class BlendSpaceEditorView extends View {
     }
 
     /** Ctrl+S saves, matching every other document editor in the app. */
-    private void onKeyDown(com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent event) {
-        if (event.keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_S
-                && net.minecraft.client.gui.screens.Screen.hasControlDown()) {
+    private void onKeyDown(UIEvent event) {
+        if (event.keyCode == GLFW.GLFW_KEY_S && Screen.hasControlDown()) {
             save();
             event.stopPropagation();
         }
     }
 
-    private static View pane(String name, com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture icon, UIElement content) {
+    private static View pane(String name, IGuiTexture icon, UIElement content) {
         View view = new View(name, icon);
         view.addChild(content);
         return view;
@@ -204,7 +214,7 @@ public class BlendSpaceEditorView extends View {
             container.addView(view);
             panes.add(view);
             // and tell the shell to refuse it, so confinement holds in both directions
-            com.lowdragmc.entitystudio.gui.editor.DocumentPanes.confine(view);
+            DocumentPanes.confine(view);
         }
     }
 
@@ -213,7 +223,7 @@ public class BlendSpaceEditorView extends View {
         // the viewport's own object tree, told rather than dropped — see AnimPreviewPanel.dispose
         preview.dispose();
         for (View pane : panes) {
-            com.lowdragmc.entitystudio.gui.editor.DocumentPanes.release(pane);
+            DocumentPanes.release(pane);
         }
     }
 
@@ -225,7 +235,7 @@ public class BlendSpaceEditorView extends View {
         CustomGraphModelImpl model = (CustomGraphModelImpl) graph.graphModel;
         var data = new GraphNodeCreationData(model, new Vector2f(0, 0), SpawnFlags.DEFAULT, null);
         NodeModel node = (NodeModel) CustomGraphModelImpl.createNodeFromData(data, BlendSpacePlayerEditorNode.class);
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(node, "blendSpace", LIVE_REF);
+        GraphAuthoring.setOption(node, "blendSpace", LIVE_REF);
 
         AnimationBlueprint blueprint = new AnimationBlueprint(graph);
         blueprint.setPreviewSubject(document.previewSubject());
@@ -550,7 +560,7 @@ public class BlendSpaceEditorView extends View {
     }
 
     private ConfiguratorGroup sampleGroup(BlendSpaceDocument.Sample sample, int index) {
-        String label = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(sample.clipRef);
+        String label = AssetLookup.displayName(sample.clipRef);
         ConfiguratorGroup group = new ConfiguratorGroup("es.blendspace.sample", false);
         group.setLabel(Component.literal((label.isEmpty() ? "<clip>" : label) + " (" + index + ")"));
         group.setCollapse(sample != selectedSample);
@@ -562,8 +572,8 @@ public class BlendSpaceEditorView extends View {
                     onLayoutEdited();
                     rebuildDetails();
                 },
-                com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE,
-                com.lowdragmc.entitystudio.core.clip.Clip.class,
+                ClipResource.INSTANCE,
+                Clip.class,
                 name -> Icons.FILE));
         group.addConfigurator(new NumberConfigurator(
                         "es.blendspace.sample_x",
@@ -664,9 +674,7 @@ public class BlendSpaceEditorView extends View {
     }
 
     private Component tabName() {
-        String name = assetPath == null
-                ? document.name()
-                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
+        String name = assetPath == null ? document.name() : AssetLookup.displayName(assetPath);
         return Component.literal(dirty ? name + " *" : name);
     }
 }

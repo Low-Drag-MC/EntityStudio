@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
@@ -107,15 +109,13 @@ public final class JavaAbilityBody implements AbilityBody {
     }
 
     @Override
-    public void editSpecValues(AbilityActivation run, com.lowdragmc.entitystudio.core.effects.EffectSpec spec) {
+    public void editSpecValues(AbilityActivation run, EffectSpec spec) {
         ability.editSpecValues(run, spec);
     }
 
     @Override
     public void applyAbilityTagsToGameplayEffectSpec(
-            AbilityActivation run,
-            com.lowdragmc.entitystudio.core.effects.EffectSpec spec,
-            @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
+            AbilityActivation run, EffectSpec spec, @Nullable AbilitySpec grant) {
         ability.applyAbilityTagsToGameplayEffectSpec(run, spec, grant);
     }
 

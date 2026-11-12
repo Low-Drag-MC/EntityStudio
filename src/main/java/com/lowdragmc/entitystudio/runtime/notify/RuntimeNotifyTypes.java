@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.notify;
 
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifies;
 
 /**
  * The notify types both sides have, registered at mod construction.
@@ -39,6 +40,6 @@ public final class RuntimeNotifyTypes {
         NotifyTypes.register(ComboWindowNotify.TYPE);
         NotifyTypes.register(ComboCancelPointNotify.TYPE);
         NotifyTypes.register(InputContextWindowNotify.TYPE);
-        com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifies.bootstrap();
+        GameplayCueNotifies.bootstrap();
     }
 }

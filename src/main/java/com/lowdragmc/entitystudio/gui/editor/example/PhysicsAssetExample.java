@@ -43,6 +43,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import net.minecraft.world.level.block.Block;
@@ -485,7 +486,7 @@ public final class PhysicsAssetExample {
             character[1] = "";
             return assetRef;
         }
-        String prefab = CHARACTER_FOLDER + "/" + name.toLowerCase(java.util.Locale.ROOT);
+        String prefab = CHARACTER_FOLDER + "/" + name.toLowerCase(Locale.ROOT);
         var built = SnowSwordExample.install(
                 SnowSwordExample.SOURCE,
                 name,

@@ -4,8 +4,10 @@ import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -26,7 +28,7 @@ public interface RigidBodySolver extends AutoCloseable {
         @Nullable
         private static volatile Supplier<RigidBodySolver> factory;
         /** Unreal's {@code p.RigidBodyNode}: whether Rigid Body nodes simulate at all here (a client's setting) */
-        private static volatile java.util.function.BooleanSupplier enabled = () -> true;
+        private static volatile BooleanSupplier enabled = () -> true;
 
         private Provider() {}
 
@@ -34,7 +36,7 @@ public interface RigidBodySolver extends AutoCloseable {
             factory = made;
         }
 
-        public static void installSwitch(java.util.function.BooleanSupplier on) {
+        public static void installSwitch(BooleanSupplier on) {
             enabled = on;
         }
 
@@ -115,7 +117,7 @@ public interface RigidBodySolver extends AutoCloseable {
          * which a node applies to its own bodies too. ⚠️ Kept to the step, not the frame: a frame that does not step (a reset,
          * a node not reached) would lose an impulse
          */
-        public final List<RadialForce> radialForces = new java.util.ArrayList<>();
+        public final List<RadialForce> radialForces = new ArrayList<>();
 
         /**
          * The rig's place once a tick (a preview's once a frame), newest last — what the space's speed and change of speed

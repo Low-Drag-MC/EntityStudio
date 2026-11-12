@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.camera.GravityView;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.SetUpDirectionEffect;
@@ -232,7 +233,7 @@ public class GravityScenario implements UIScenario {
                         + (mover == null ? "none" : mover.upDirection(new Vector3f()) + " " + mover.role()));
                 return mover != null
                         && mover.upDirection(new Vector3f()).dot(NEXT_WALL) > 0.999f
-                        && com.lowdragmc.entitystudio.client.camera.GravityView.isSettled();
+                        && GravityView.isSettled();
             });
             g.check("the look took the twist between the two frames", ctx -> {
                 float before = ctx.get(YAW_BEFORE);
@@ -259,9 +260,7 @@ public class GravityScenario implements UIScenario {
             });
             g.timeoutMs(10_000).waitUntil("the view has come back upright", ctx -> {
                 MovementComponent mover = clientMover(ctx);
-                return mover != null
-                        && mover.upDirection(new Vector3f()).y > 0.999f
-                        && com.lowdragmc.entitystudio.client.camera.GravityView.isSettled();
+                return mover != null && mover.upDirection(new Vector3f()).y > 0.999f && GravityView.isSettled();
             });
             g.check("and the camera with it: its up is the world's, pitched as the look is", ctx -> {
                 Vector3f up = camera(ctx).getUpVector();

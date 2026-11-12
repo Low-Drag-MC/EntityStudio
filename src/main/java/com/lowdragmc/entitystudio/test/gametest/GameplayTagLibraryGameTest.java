@@ -20,6 +20,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -56,7 +57,7 @@ public final class GameplayTagLibraryGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel[] last = {GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f())};
         float[] x = {300};
-        java.util.function.BiConsumer<String, NodeModel> keep = (variable, from) -> {
+        BiConsumer<String, NodeModel> keep = (variable, from) -> {
             NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x[0], 0));
             x[0] += 300;
             GraphAuthoring.setOption(set, "varName", variable);

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
+import com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.SetUpDirectionEffect;
 import java.util.ArrayList;
 import java.util.List;
@@ -162,15 +163,13 @@ class GravityFrameTest {
     @Test
     void gravityTurningTheUpTurnsTheBodyToo() {
         MoveState state = new MoveState();
-        com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect.of(0f, 0f, 20f)
-                .apply(state, null);
+        SetGravityEffect.of(0f, 0f, 20f).apply(state, null);
         assertVec(0f, 0f, -1f, state.up(new Vector3f()), "gravity's up");
         assertVec(0f, 1f, 0f, forwardOf(state), "and facing up the wall it fell onto");
 
         state.yaw = 30f;
         Vector3f before = forwardOf(state);
-        com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect.of(20f, 0f, 0f)
-                .apply(state, null);
+        SetGravityEffect.of(20f, 0f, 0f).apply(state, null);
         Vector3f carried = MovementUtils.shortestArc(
                         new Vector3f(0f, 0f, -1f), new Vector3f(-1f, 0f, 0f), new Vector3f(), new Quaternionf())
                 .transform(new Vector3f(before));

@@ -4,9 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonParser;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -150,16 +155,15 @@ class ESCommonComponentsTest {
      */
     @Test
     void everyShippedTypeHasALabelSomebodyCanRead() throws Exception {
-        java.util.Set<String> known = new java.util.HashSet<>();
+        Set<String> known = new HashSet<>();
         for (String resource : List.of("/assets/entitystudio/lang/en_us.json", "/assets/ldlib2/lang/en_us.json")) {
             try (var stream = ESCommonComponentsTest.class.getResourceAsStream(resource)) {
                 if (stream == null) {
                     continue;
                 }
-                try (var reader = new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8)) {
-                    known.addAll(com.google.gson.JsonParser.parseReader(reader)
-                            .getAsJsonObject()
-                            .keySet());
+                try (var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                    known.addAll(
+                            JsonParser.parseReader(reader).getAsJsonObject().keySet());
                 }
             }
         }

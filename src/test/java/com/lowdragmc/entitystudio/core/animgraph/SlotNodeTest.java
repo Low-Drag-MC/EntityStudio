@@ -29,6 +29,8 @@ import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
+import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import java.util.ArrayList;
 import java.util.List;
@@ -352,9 +354,8 @@ class SlotNodeTest {
                 swing,
                 INSTANT,
                 INSTANT,
-                com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.1f, "Queued"),
-                com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.2f, "Branch")
-                        .withTickType(NotifyTickType.BRANCHING_POINT));
+                TestNotifies.point(0.1f, "Queued"),
+                TestNotifies.point(0.2f, "Branch").withTickType(NotifyTickType.BRANCHING_POINT));
 
         int id = player.play(montage);
         player.advance(0.25f);
@@ -383,7 +384,7 @@ class SlotNodeTest {
                 "",
                 0,
                 Clip.NO_NOTIFIES,
-                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
+                new NotifyTrack[0],
                 curves);
     }
 
@@ -454,7 +455,7 @@ class SlotNodeTest {
                 "",
                 0,
                 Clip.NO_NOTIFIES,
-                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
+                new NotifyTrack[0],
                 new ClipCurve[] {flat("Hit", 3f)});
         player.play(montage);
 
@@ -485,7 +486,7 @@ class SlotNodeTest {
                 "",
                 0,
                 Clip.NO_NOTIFIES,
-                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
+                new NotifyTrack[0],
                 new ClipCurve[] {flat("Hit", 2f)});
         player.play(montage);
 

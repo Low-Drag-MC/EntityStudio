@@ -6,6 +6,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -54,8 +55,8 @@ public final class FramePassGameTest {
     }
 
     private static FrameCounter give(Pig pig) {
-        ESComponents.register(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.of(TYPE, FrameCounter::new)
-                .frameVisibility(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.FrameVisibility.ALWAYS));
+        ESComponents.register(
+                ESComponentType.of(TYPE, FrameCounter::new).frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
         var mover = MoverPrefabs.give(pig);
         var owner = mover.owner();
         if (owner == null) {
@@ -121,8 +122,7 @@ public final class FramePassGameTest {
 
         // … while the default does not. The mover's tree carries one of each by then.
         var owner = always.owner();
-        ESComponents.register(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.of(
-                "es_test_frame_when_drawn", WhenDrawn::new));
+        ESComponents.register(ESComponentType.of("es_test_frame_when_drawn", WhenDrawn::new));
         WhenDrawn shy = owner.addComponent(new WhenDrawn());
 
         handle.updateFrame(2, 0.1f, false);

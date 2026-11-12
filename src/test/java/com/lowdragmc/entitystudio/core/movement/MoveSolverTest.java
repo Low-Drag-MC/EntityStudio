@@ -9,6 +9,9 @@ import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import java.util.ArrayList;
 import java.util.List;
 import org.joml.Vector3f;
@@ -25,14 +28,9 @@ class MoveSolverTest {
 
     /** A third-party mode's own predicted state — declared, not carved out of a shared buffer. */
     public static final class GlideBlock implements MoveStateBlock {
-        static final com.lowdragmc.entitystudio.core.state.ESStateSchema<GlideBlock> SCHEMA =
-                com.lowdragmc.entitystudio.core.state.ESStateSchema.<GlideBlock>builder()
-                        .f32(
-                                "glideTime",
-                                com.lowdragmc.entitystudio.core.state.ESStateField.NET,
-                                block -> block.glideTime,
-                                (block, v) -> block.glideTime = v)
-                        .build();
+        static final ESStateSchema<GlideBlock> SCHEMA = ESStateSchema.<GlideBlock>builder()
+                .f32("glideTime", ESStateField.NET, block -> block.glideTime, (block, v) -> block.glideTime = v)
+                .build();
         static final MoveStateBlockType<GlideBlock> TYPE =
                 MoveStateBlocks.register("test:glide", GlideBlock::new, SCHEMA);
 
@@ -56,14 +54,9 @@ class MoveSolverTest {
 
     /** A second, independently written one. The point is that it cannot disturb the first. */
     public static final class WallRunBlock implements MoveStateBlock {
-        static final com.lowdragmc.entitystudio.core.state.ESStateSchema<WallRunBlock> SCHEMA =
-                com.lowdragmc.entitystudio.core.state.ESStateSchema.<WallRunBlock>builder()
-                        .f32(
-                                "charge",
-                                com.lowdragmc.entitystudio.core.state.ESStateField.NET,
-                                block -> block.charge,
-                                (block, v) -> block.charge = v)
-                        .build();
+        static final ESStateSchema<WallRunBlock> SCHEMA = ESStateSchema.<WallRunBlock>builder()
+                .f32("charge", ESStateField.NET, block -> block.charge, (block, v) -> block.charge = v)
+                .build();
         static final MoveStateBlockType<WallRunBlock> TYPE =
                 MoveStateBlocks.register("test:wallrun", WallRunBlock::new, SCHEMA);
 
@@ -699,8 +692,8 @@ class MoveSolverTest {
             }
 
             @Override
-            public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer gameplayTags() {
-                return com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.of(MoverTags.IS_FLYING);
+            public GameplayTagContainer gameplayTags() {
+                return GameplayTagContainer.of(MoverTags.IS_FLYING);
             }
 
             @Override

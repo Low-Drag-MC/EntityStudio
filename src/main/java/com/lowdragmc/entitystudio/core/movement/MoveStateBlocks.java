@@ -1,11 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.function.Supplier;
 
 /**
@@ -125,9 +121,9 @@ public final class MoveStateBlocks {
     }
 
     /** The ids {@link #bootstrap()} touched — what its test compares against the compiled classes. */
-    public static synchronized java.util.Set<String> bootstrapped() {
-        return java.util.Set.copyOf(bootstrapped);
+    public static synchronized Set<String> bootstrapped() {
+        return Set.copyOf(bootstrapped);
     }
 
-    private static final java.util.Set<String> bootstrapped = new java.util.LinkedHashSet<>();
+    private static final Set<String> bootstrapped = new LinkedHashSet<>();
 }

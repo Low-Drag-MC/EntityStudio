@@ -1,10 +1,15 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.fx.ClientFrames;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.client.notify.PlaysPhotonFx;
+import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.combo.ComboWindows;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
@@ -16,10 +21,10 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
-import com.lowdragmc.entitystudio.gui.editor.example.AresMoves;
-import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
-import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenInput;
-import com.lowdragmc.entitystudio.gui.editor.example.GroundReticle;
+import com.lowdragmc.entitystudio.core.tags.GameplayTags;
+import com.lowdragmc.entitystudio.core.warp.WarpModifier;
+import com.lowdragmc.entitystudio.gui.editor.example.*;
+import com.lowdragmc.entitystudio.gui.editor.montage.MontageProviderContainer;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
@@ -37,26 +42,32 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.target.TraceTargetActor;
+import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
+import com.lowdragmc.entitystudio.runtime.combat.EsDamageSource;
 import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifies;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
+import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -64,25 +75,51 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.sound.PlaySoundEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -354,7 +391,7 @@ public class AresWitherQueenScenario implements UIScenario {
                             .filter(ref -> !ref.replace('\\', '/').contains(marker))
                             .toList();
                     List<String> unlisted = new ArrayList<>();
-                    for (var type : List.<com.lowdragmc.lowdraglib2.editor.resource.Resource<?>>of(
+                    for (var type : List.<Resource<?>>of(
                             MontageResource.INSTANCE,
                             ClipResource.INSTANCE,
                             BlendSpaceResource.INSTANCE,
@@ -380,15 +417,15 @@ public class AresWitherQueenScenario implements UIScenario {
                     return outside.isEmpty() && unlisted.isEmpty();
                 })
                 .check("and none of hers is left in the library's own folder", ctx -> {
-                    java.io.File[] left = new java.io.File(ResourceFolders.root(), ResourceFolders.LIBRARY)
+                    File[] left = new File(ResourceFolders.root(), ResourceFolders.LIBRARY)
                             .listFiles((dir, name) -> name.startsWith(AresWitherQueenExample.PREFIX));
-                    ctx.log("left in global: " + (left == null ? "[]" : java.util.Arrays.toString(left)));
+                    ctx.log("left in global: " + (left == null ? "[]" : Arrays.toString(left)));
                     return left == null || left.length == 0;
                 })
                 .check("her tags are declared, each with what it means", ctx -> {
                     List<String> undeclared = new ArrayList<>();
                     for (var entry : AresMoves.tagTable()) {
-                        GameplayTag tag = com.lowdragmc.entitystudio.core.tags.GameplayTags.lookup(entry.name());
+                        GameplayTag tag = GameplayTags.lookup(entry.name());
                         if (tag == null || tag.comment().isEmpty()) {
                             undeclared.add(entry.name());
                         }
@@ -430,8 +467,8 @@ public class AresWitherQueenScenario implements UIScenario {
                             if (motion == null) {
                                 continue;
                             }
-                            float travel = motion.samplePosition(clip.duration(), new org.joml.Vector3f())
-                                    .distance(motion.samplePosition(0f, new org.joml.Vector3f()));
+                            float travel = motion.samplePosition(clip.duration(), new Vector3f())
+                                    .distance(motion.samplePosition(0f, new Vector3f()));
                             float turn = motion.rotation() == null
                                     ? 0f
                                     : Math.abs(motion.deltaYawBetween(0f, clip.duration(), false));
@@ -476,8 +513,7 @@ public class AresWitherQueenScenario implements UIScenario {
                         if (event.instance() instanceof AttackNotify attack
                                 && attack.sourceMode() == AttackNotify.SourceMode.SHAPE) {
                             beam = event;
-                        } else if (event.instance()
-                                instanceof com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify) {
+                        } else if (event.instance() instanceof TimedPhotonFxNotify) {
                             fx = event;
                         }
                     }
@@ -486,10 +522,9 @@ public class AresWitherQueenScenario implements UIScenario {
                         return false;
                     }
                     AttackNotify attack = (AttackNotify) beam.instance();
-                    var shown = (com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify) fx.instance();
+                    var shown = (TimedPhotonFxNotify) fx.instance();
                     float worth = attack.actions().setByCaller.stream()
-                            .filter(row -> row.tag.equals(
-                                    com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DAMAGE_TAG))
+                            .filter(row -> row.tag.equals(CharacterExample.DAMAGE_TAG))
                             .map(row -> row.value)
                             .findFirst()
                             .orElse(-1f);
@@ -520,8 +555,7 @@ public class AresWitherQueenScenario implements UIScenario {
                     }
                     for (int i = 0; i < montage.notifyCount(); i++) {
                         NotifyEvent event = montage.notify(i);
-                        if (event.instance()
-                                instanceof com.lowdragmc.entitystudio.runtime.notify.MontageNotify notify) {
+                        if (event.instance() instanceof MontageNotify notify) {
                             ctx.log(notify.name() + " at " + event.time() + " on '"
                                     + montage.notifyTracks()[event.track()].name() + "'");
                             return AresMoves.HEAL.equals(notify.name())
@@ -556,10 +590,9 @@ public class AresWitherQueenScenario implements UIScenario {
                             for (int i = 0; i < montage.notifyCount(); i++) {
                                 NotifyEvent event = montage.notify(i);
                                 String track = montage.notifyTracks()[event.track()].name();
-                                if (event.instance()
-                                        instanceof com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify warp) {
+                                if (event.instance() instanceof MotionWarpNotify warp) {
                                     windows++;
-                                    var bent = (com.lowdragmc.entitystudio.core.warp.WarpModifier) warp.warpModifier();
+                                    var bent = (WarpModifier) warp.warpModifier();
                                     seen.add(track + " " + event.time() + "–" + event.endTime()
                                             + (bent.warpTranslation ? " carries" : "")
                                             + (bent.warpRotation ? " turns" : ""));
@@ -579,8 +612,7 @@ public class AresWitherQueenScenario implements UIScenario {
                                     if (!row || !wantedTrack.equals(track) || bent.ignoreVertical) {
                                         wrong.add(track + " " + event.time());
                                     }
-                                } else if (event.instance()
-                                        instanceof com.lowdragmc.entitystudio.runtime.notify.MontageNotify notify) {
+                                } else if (event.instance() instanceof MontageNotify notify) {
                                     seen.add(track + " " + notify.name() + " at " + event.time());
                                     // the pull, and nothing else: the vortex bursts by itself
                                     float wanted = AresMoves.PULL.equals(notify.name())
@@ -599,18 +631,9 @@ public class AresWitherQueenScenario implements UIScenario {
                                             .get(
                                                     ESAssetKinds.PREFAB,
                                                     built(ctx).vortexRef().toString());
-                            var force = vortex == null
-                                    ? null
-                                    : vortex.getComponent(
-                                            com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.class);
-                            var look = vortex == null
-                                    ? null
-                                    : vortex.getComponent(
-                                            com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent.class);
-                            var own = vortex == null
-                                    ? null
-                                    : vortex.getComponent(
-                                            com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+                            var force = vortex == null ? null : vortex.getComponent(RadialForceComponent.class);
+                            var look = vortex == null ? null : vortex.getComponent(PhotonFxPlayerComponent.class);
+                            var own = vortex == null ? null : vortex.getComponent(ScriptComponent.class);
                             AresMoves.Vortex table = aimed.vortex();
                             ctx.log("seen " + seen + "; wrong " + wrong + "; vortex "
                                     + (force == null
@@ -648,8 +671,7 @@ public class AresWitherQueenScenario implements UIScenario {
                         }
                         List<NotifyEvent> shown = new ArrayList<>();
                         for (int i = 0; i < montage.notifyCount(); i++) {
-                            if (montage.notify(i).instance()
-                                    instanceof com.lowdragmc.entitystudio.client.notify.PlaysPhotonFx) {
+                            if (montage.notify(i).instance() instanceof PlaysPhotonFx) {
                                 shown.add(montage.notify(i));
                             }
                         }
@@ -662,9 +684,8 @@ public class AresWitherQueenScenario implements UIScenario {
                         for (int i = 0; i < shown.size(); i++) {
                             NotifyEvent event = shown.get(i);
                             AresMoves.Fx fx = move.fx().get(i);
-                            var plays = (com.lowdragmc.entitystudio.client.notify.PlaysPhotonFx) event.instance();
-                            boolean window =
-                                    plays instanceof com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
+                            var plays = (PlaysPhotonFx) event.instance();
+                            boolean window = plays instanceof TimedPhotonFxNotify;
                             if (!fx.fx().equals(plays.fx())
                                     || window != fx.window()
                                     || Math.abs(event.time() - fx.at()) > 1e-4f
@@ -745,7 +766,7 @@ public class AresWitherQueenScenario implements UIScenario {
                         var def = AssetPickers.find(
                                 ESAssetKinds.ABILITY, built(ctx).abilities().get(reaction));
                         var policy = def == null ? null : def.settings().net().executionPolicy();
-                        if (policy != com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED) {
+                        if (policy != NetExecutionPolicy.SERVER_INITIATED) {
                             wrong.add(reaction + ": " + policy);
                         }
                     }
@@ -778,14 +799,11 @@ public class AresWitherQueenScenario implements UIScenario {
                         "her montage panel is there",
                         EsUiTest.openResourceType(ctx, MontageResource.INSTANCE, provider));
                 var panel = EsUiTest.providerContainer(ctx, MontageResource.INSTANCE, provider);
-                ctx.require(
-                        "and on screen",
-                        panel instanceof com.lowdragmc.entitystudio.gui.editor.montage.MontageProviderContainer);
+                ctx.require("and on screen", panel instanceof MontageProviderContainer);
                 long started = System.nanoTime();
                 ctx.put(OPEN_STARTED, started);
-                ((com.lowdragmc.entitystudio.gui.editor.montage.MontageProviderContainer) panel)
-                        .openForEdit(com.lowdragmc.lowdraglib2.editor.resource.IResourcePath.parse(
-                                built(ctx).montages().get("BigLaser")));
+                ((MontageProviderContainer) panel)
+                        .openForEdit(IResourcePath.parse(built(ctx).montages().get("BigLaser")));
                 ctx.put(OPEN_MS, (System.nanoTime() - started) / 1_000_000L);
             });
             g.timeoutMs(30_000).waitUntil("its editor is up, previewing on her rig", ctx -> {
@@ -841,8 +859,7 @@ public class AresWitherQueenScenario implements UIScenario {
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     // ⚠️ the chunk first: an unloaded chunk's heightmap answers the world's floor
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level()
-                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 0f);
                     player.setDeltaMovement(0, 0, 0);
                 })
@@ -1033,7 +1050,7 @@ public class AresWitherQueenScenario implements UIScenario {
     }
 
     /** {@code /es ability ignorecooldowns}, the server's cheat. */
-    private static void ignoreCooldowns(com.lowdragmc.lowdraglib2.uitest.ServerContext sc, boolean ignore) {
+    private static void ignoreCooldowns(ServerContext sc, boolean ignore) {
         sc.server()
                 .getCommands()
                 .performPrefixedCommand(
@@ -1450,7 +1467,7 @@ public class AresWitherQueenScenario implements UIScenario {
                         float[] after = facings(ctx);
                         boolean ok = true;
                         for (int side = 0; side < 2; side++) {
-                            float turned = Math.abs(net.minecraft.util.Mth.wrapDegrees(after[side] - before[side]));
+                            float turned = Math.abs(Mth.wrapDegrees(after[side] - before[side]));
                             ctx.log((side == 0 ? "client" : "server") + " turned " + turned
                                     + "° in a second of the laser");
                             ok &= turned > AresMoves.LASER_STEER_RATE * 0.5f
@@ -1741,10 +1758,9 @@ public class AresWitherQueenScenario implements UIScenario {
             watch(g, "its script coloured it green, as drawn", ctx -> tinted(ctx, GroundReticle.VALID_TINT));
             g.check("and sized it to the vortex, from the parameters it was handed", ctx -> {
                 var reticle = reticle(ctx);
-                org.joml.Vector3f scale = reticle == null || reticle.owner() == null
-                        ? new org.joml.Vector3f()
-                        : new org.joml.Vector3f(
-                                reticle.owner().root().transform().localScale());
+                Vector3f scale = reticle == null || reticle.owner() == null
+                        ? new Vector3f()
+                        : new Vector3f(reticle.owner().root().transform().localScale());
                 ctx.log("circle scale " + scale);
                 return Math.abs(scale.x - AresMoves.VORTEX_RADIUS) < 1e-3f;
             });
@@ -1772,16 +1788,14 @@ public class AresWitherQueenScenario implements UIScenario {
      * Whether her circle's ring was last drawn in {@code expected} — the Tint its script set, as it reached the draw
      * ({@code MeshDrawing}'s recording), not as the renderer would answer if asked.
      */
-    private static boolean tinted(TestContext ctx, org.joml.Vector4f expected) {
+    private static boolean tinted(TestContext ctx, Vector4f expected) {
         var reticle = reticle(ctx);
         var ring = reticle == null || reticle.owner() == null
                 ? null
-                : reticle.owner()
-                        .root()
-                        .getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
+                : reticle.owner().root().getComponentInChildren(MeshRendererBase.class);
         var material = ring == null ? null : ring.materialForSlot(0);
         float[] tint = material == null ? null : MeshDrawing.recordedTintForMaterial(material.name());
-        ctx.log("drawn tint " + (tint == null ? null : java.util.Arrays.toString(tint)));
+        ctx.log("drawn tint " + (tint == null ? null : Arrays.toString(tint)));
         return tint != null
                 && Math.abs(tint[0] - expected.x) < 1e-3f
                 && Math.abs(tint[1] - expected.y) < 1e-3f
@@ -1832,8 +1846,7 @@ public class AresWitherQueenScenario implements UIScenario {
         });
     }
 
-    private static void ultimateWith(
-            ScenarioBuilder s, String title, java.util.function.Consumer<ScenarioBuilder> during) {
+    private static void ultimateWith(ScenarioBuilder s, String title, Consumer<ScenarioBuilder> during) {
         s.group("the ultimate, " + title + ": she comes down", g -> {
             startRecording(g);
             castUltimate(g);
@@ -1898,21 +1911,19 @@ public class AresWitherQueenScenario implements UIScenario {
                 g -> {
                     startRecording(g);
                     g.server("two pigs inside the vortex's reach round a spot ahead of her, one outside it", sc -> {
-                        net.minecraft.server.level.ServerPlayer player = sc.player();
+                        ServerPlayer player = sc.player();
                         MovementComponent mover = ESEntityRuntime.drivingMover(player);
                         double yaw = Math.toRadians(mover == null ? player.yBodyRot : mover.yaw());
-                        net.minecraft.world.phys.Vec3 ahead =
-                                new net.minecraft.world.phys.Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
-                        net.minecraft.world.phys.Vec3 side = new net.minecraft.world.phys.Vec3(-ahead.z, 0, ahead.x);
-                        net.minecraft.world.phys.Vec3 centre =
-                                ground(sc, player.position().add(ahead.scale(VORTEX_AHEAD)));
-                        List<net.minecraft.world.phys.Vec3> spots = List.of(
+                        Vec3 ahead = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
+                        Vec3 side = new Vec3(-ahead.z, 0, ahead.x);
+                        Vec3 centre = ground(sc, player.position().add(ahead.scale(VORTEX_AHEAD)));
+                        List<Vec3> spots = List.of(
                                 ground(sc, centre.add(side.scale(VORTEX_ASIDE))),
                                 ground(sc, centre.add(side.scale(-VORTEX_ASIDE))),
                                 ground(sc, centre.add(ahead.scale(AresMoves.BLAST_RADIUS + 1.5))));
                         List<Integer> pigs = new ArrayList<>();
-                        for (net.minecraft.world.phys.Vec3 spot : spots) {
-                            var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                        for (Vec3 spot : spots) {
+                            var pig = EntityType.PIG.create(sc.level());
                             if (pig == null) {
                                 throw new IllegalStateException("no pig");
                             }
@@ -1925,24 +1936,15 @@ public class AresWitherQueenScenario implements UIScenario {
                         }
                         // every blow anything takes, and whether it was a burst's (radial) — for her too
                         Map<Integer, List<Float>> blasted = new ConcurrentHashMap<>();
-                        java.util.function.Consumer<
-                                        net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent>
-                                ear = event -> {
-                                    boolean radial = event.getSource()
-                                                    instanceof
-                                                    com.lowdragmc.entitystudio.runtime.combat.EsDamageSource es
-                                            && es.radial() != null;
-                                    // a blow that is not the burst's goes in as a negative, so one of those is never
-                                    // missed
-                                    blasted.computeIfAbsent(
-                                                    event.getEntity().getId(), id -> new CopyOnWriteArrayList<>())
-                                            .add(radial ? event.getAmount() : -event.getAmount());
-                                };
+                        Consumer<LivingIncomingDamageEvent> ear = event -> {
+                            boolean radial = event.getSource() instanceof EsDamageSource es && es.radial() != null;
+                            // a blow that is not the burst's goes in as a negative, so one of those is never
+                            // missed
+                            blasted.computeIfAbsent(event.getEntity().getId(), id -> new CopyOnWriteArrayList<>())
+                                    .add(radial ? event.getAmount() : -event.getAmount());
+                        };
                         NeoForge.EVENT_BUS.addListener(
-                                net.neoforged.bus.api.EventPriority.LOWEST,
-                                true,
-                                net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent.class,
-                                ear);
+                                EventPriority.LOWEST, true, LivingIncomingDamageEvent.class, ear);
                         sc.put(VORTEX_PIGS, pigs);
                         sc.put(VORTEX_CENTRE, centre);
                         sc.put(VORTEX_STARTS, spots);
@@ -1960,8 +1962,8 @@ public class AresWitherQueenScenario implements UIScenario {
                     g.step("look at the spot", ctx -> lookAt(ctx, ctx.get(AIMED)));
                     aimUltimate(g);
                     g.check("the circle was put down on the spot", ctx -> {
-                        net.minecraft.world.phys.Vec3 circle = ctx.get(CIRCLE);
-                        net.minecraft.world.phys.Vec3 centre = ctx.get(VORTEX_CENTRE);
+                        Vec3 circle = ctx.get(CIRCLE);
+                        Vec3 centre = ctx.get(VORTEX_CENTRE);
                         ctx.log("the circle at " + circle + ", the spot " + centre);
                         return horizontal(circle, centre) < 0.8;
                     });
@@ -1977,8 +1979,8 @@ public class AresWitherQueenScenario implements UIScenario {
                             10_000);
                     watch(g, "into the hover", ctx -> position(ctx, "Ultimate") > 2.6f, 10_000);
                     g.checkServer("⭐ she was carried there: above the circle, high", sc -> {
-                        net.minecraft.world.phys.Vec3 circle = sc.get(CIRCLE);
-                        net.minecraft.world.phys.Vec3 at = sc.player().position();
+                        Vec3 circle = sc.get(CIRCLE);
+                        Vec3 at = sc.player().position();
                         sc.log("she is at " + at + ", the circle at " + circle + ": " + horizontal(at, circle)
                                 + " off it, " + (at.y - circle.y) + " above");
                         // ⚠️ the height is the one that went: warped across the ground alone, her rise was sheared away
@@ -1996,8 +1998,8 @@ public class AresWitherQueenScenario implements UIScenario {
                     });
                     g.checkServer(
                             "⭐ the two inside are drawn in to the middle, and the one outside is where it was", sc -> {
-                                net.minecraft.world.phys.Vec3 centre = sc.get(CIRCLE);
-                                List<net.minecraft.world.phys.Vec3> starts = sc.get(VORTEX_STARTS);
+                                Vec3 centre = sc.get(CIRCLE);
+                                List<Vec3> starts = sc.get(VORTEX_STARTS);
                                 List<Integer> ids = sc.get(VORTEX_PIGS);
                                 boolean ok = true;
                                 for (int i = 0; i < ids.size(); i++) {
@@ -2041,8 +2043,8 @@ public class AresWitherQueenScenario implements UIScenario {
                     // ⚠️ across the ground too: the clip drifts 2.4 back as it falls, which the last warp window takes
                     // out
                     g.checkServer("⭐ and the slam brought her down onto it", sc -> {
-                        net.minecraft.world.phys.Vec3 circle = sc.get(CIRCLE);
-                        net.minecraft.world.phys.Vec3 at = sc.player().position();
+                        Vec3 circle = sc.get(CIRCLE);
+                        Vec3 at = sc.player().position();
                         sc.log("she is at " + at + ": " + (at.y - circle.y) + " over the circle's ground, "
                                 + horizontal(at, circle) + " off it");
                         return Math.abs(at.y - circle.y) < 0.5 && horizontal(at, circle) < 1.0;
@@ -2084,21 +2086,15 @@ public class AresWitherQueenScenario implements UIScenario {
 
     /** The body in {@code level} whose prefab has a Radial Force on it — the vortex's tree — or null. */
     @Nullable
-    private static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance vortexOn(
-            @Nullable net.minecraft.world.level.Level level) {
-        Iterable<Entity> bodies = level instanceof net.minecraft.server.level.ServerLevel server
+    private static PrefabInstance vortexOn(@Nullable Level level) {
+        Iterable<Entity> bodies = level instanceof ServerLevel server
                 ? server.getAllEntities()
-                : level instanceof net.minecraft.client.multiplayer.ClientLevel client
-                        ? client.entitiesForRendering()
-                        : List.of();
+                : level instanceof ClientLevel client ? client.entitiesForRendering() : List.of();
         for (Entity entity : bodies) {
-            var tree =
-                    entity instanceof com.lowdragmc.entitystudio.runtime.entity.StudioEntity body && !body.isRemoved()
-                            ? ESEntityRuntime.instance(body, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY)
-                            : null;
-            if (tree != null
-                    && tree.root().getComponent(com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.class)
-                            != null) {
+            var tree = entity instanceof StudioEntity body && !body.isRemoved()
+                    ? ESEntityRuntime.instance(body, ESMount.BODY)
+                    : null;
+            if (tree != null && tree.root().getComponent(RadialForceComponent.class) != null) {
                 return tree;
             }
         }
@@ -2106,26 +2102,26 @@ public class AresWitherQueenScenario implements UIScenario {
     }
 
     /** {@code at} put down on the ground there — the world here is not flat. */
-    private static net.minecraft.world.phys.Vec3 ground(ServerContext sc, net.minecraft.world.phys.Vec3 at) {
+    private static Vec3 ground(ServerContext sc, Vec3 at) {
         int bx = (int) Math.floor(at.x), bz = (int) Math.floor(at.z);
         sc.level().getChunk(bx >> 4, bz >> 4);
-        int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
-        return new net.minecraft.world.phys.Vec3(at.x, y, at.z);
+        int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+        return new Vec3(at.x, y, at.z);
     }
 
-    private static double horizontal(net.minecraft.world.phys.Vec3 a, net.minecraft.world.phys.Vec3 b) {
+    private static double horizontal(Vec3 a, Vec3 b) {
         return Math.hypot(a.x - b.x, a.z - b.z);
     }
 
     /** The circle this client has up, or null — read off her own ability system, where its actor is listed. */
     @Nullable
-    private static com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent reticle(TestContext ctx) {
+    private static WorldReticleComponent reticle(TestContext ctx) {
         AbilitySystemComponent system = clientSystem(ctx);
         if (system == null) {
             return null;
         }
         for (var actor : system.spawnedTargetActors()) {
-            if (actor instanceof com.lowdragmc.entitystudio.runtime.ability.target.TraceTargetActor trace
+            if (actor instanceof TraceTargetActor trace
                     && trace.reticle() != null
                     && !trace.reticle().isDestroyed()) {
                 return trace.reticle();
@@ -2142,9 +2138,9 @@ public class AresWitherQueenScenario implements UIScenario {
     }
 
     /** The camera turned to look at {@code target} from her eyes. */
-    private static void lookAt(TestContext ctx, net.minecraft.world.phys.Vec3 target) {
+    private static void lookAt(TestContext ctx, Vec3 target) {
         LocalPlayer player = ctx.mc().player;
-        net.minecraft.world.phys.Vec3 d = target.subtract(player.getEyePosition());
+        Vec3 d = target.subtract(player.getEyePosition());
         float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z));
         float pitch = (float) -Math.toDegrees(Math.atan2(d.y, Math.sqrt(d.x * d.x + d.z * d.z)));
         player.setYRot(yaw);
@@ -2194,7 +2190,7 @@ public class AresWitherQueenScenario implements UIScenario {
                 float[] after = facings(ctx);
                 boolean ok = true;
                 for (int side = 0; side < 2; side++) {
-                    float turned = Math.abs(net.minecraft.util.Mth.wrapDegrees(after[side] - before[side]));
+                    float turned = Math.abs(Mth.wrapDegrees(after[side] - before[side]));
                     ctx.log((side == 0 ? "client" : "server") + " turned " + turned + "° under " + move);
                     ok &= turns ? turned > 20f : turned < 1f;
                 }
@@ -2217,8 +2213,7 @@ public class AresWitherQueenScenario implements UIScenario {
             settle(g);
             g.check("and on her feet again, facing the camera", ctx -> {
                 float[] now = facings(ctx);
-                float off = Math.abs(net.minecraft.util.Mth.wrapDegrees(
-                        now[0] - ctx.mc().player.getYRot()));
+                float off = Math.abs(Mth.wrapDegrees(now[0] - ctx.mc().player.getYRot()));
                 ctx.log("her facing is " + off + "° off the camera");
                 return onFoot(ctx) && off < 10f;
             });
@@ -2240,13 +2235,12 @@ public class AresWitherQueenScenario implements UIScenario {
         s.group("her first swing takes a blow's worth of health off a pig, blamed on the player she is", g -> {
             startRecording(g);
             g.server("put a pig where the blade comes down", sc -> {
-                net.minecraft.server.level.ServerPlayer player = sc.player();
+                ServerPlayer player = sc.player();
                 MovementComponent mover = ESEntityRuntime.drivingMover(player);
                 float yaw = mover == null ? player.getYRot() : mover.yaw();
                 double radians = Math.toRadians(yaw);
-                net.minecraft.world.phys.Vec3 at =
-                        player.position().add(-Math.sin(radians) * PIG_AHEAD, 0, Math.cos(radians) * PIG_AHEAD);
-                var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                Vec3 at = player.position().add(-Math.sin(radians) * PIG_AHEAD, 0, Math.cos(radians) * PIG_AHEAD);
+                var pig = EntityType.PIG.create(sc.level());
                 if (pig == null) {
                     throw new IllegalStateException("no pig");
                 }
@@ -2265,7 +2259,7 @@ public class AresWitherQueenScenario implements UIScenario {
             // the health is a replicated field, so the hit is watched on this client — a check reading the
             // server's own number could not tell a hit from a value that never left the server
             g.timeoutMs(10_000).waitUntil("it lost health where everybody can see it", ctx -> {
-                net.minecraft.world.entity.LivingEntity pig = pig(ctx);
+                LivingEntity pig = pig(ctx);
                 if (pig == null) {
                     return false;
                 }
@@ -2276,7 +2270,7 @@ public class AresWitherQueenScenario implements UIScenario {
             // .getLastDamageSource), and her swing takes longer than that to finish
             g.server("read what hurt it", sc -> {
                 var entity = sc.level().getEntity(sc.<Integer>get(PIG));
-                if (!(entity instanceof net.minecraft.world.entity.LivingEntity pig)) {
+                if (!(entity instanceof LivingEntity pig)) {
                     throw new IllegalStateException("the pig is gone");
                 }
                 var source = pig.getLastDamageSource();
@@ -2351,11 +2345,11 @@ public class AresWitherQueenScenario implements UIScenario {
 
     /** The pig {@link #blows} put down, as this client has it — null until it arrives. */
     @Nullable
-    private static net.minecraft.world.entity.LivingEntity pig(TestContext ctx) {
+    private static LivingEntity pig(TestContext ctx) {
         Integer id = ctx.get(PIG);
         var entity =
                 id == null || ctx.mc().level == null ? null : ctx.mc().level.getEntity(id);
-        return entity instanceof net.minecraft.world.entity.LivingEntity living ? living : null;
+        return entity instanceof LivingEntity living ? living : null;
     }
 
     /** Her facing on the client and on the server, in that order. */
@@ -2488,8 +2482,8 @@ public class AresWitherQueenScenario implements UIScenario {
                         where = log.get(i - 1) + " → " + log.get(i);
                     }
                 }
-                ctx.log(log.size() + " frames; the fastest pair: "
-                        + String.format(java.util.Locale.ROOT, "%.1f", fastest) + "/s at " + where);
+                ctx.log(log.size() + " frames; the fastest pair: " + String.format(Locale.ROOT, "%.1f", fastest)
+                        + "/s at " + where);
                 return log.size() >= 60 && fastest < 20;
             });
             g.step("let go", ctx -> release(ctx));
@@ -2538,13 +2532,12 @@ public class AresWitherQueenScenario implements UIScenario {
                 }
             }
             // and the body, as drawn: how fast it travels across the ground this frame
-            net.minecraft.world.phys.Vec3 drawn =
-                    ctx.mc().player.getPosition(com.lowdragmc.entitystudio.client.fx.ClientFrames.partialTicks());
-            net.minecraft.world.phys.Vec3 was = ctx.get(SEAM_BODY);
+            Vec3 drawn = ctx.mc().player.getPosition(ClientFrames.partialTicks());
+            Vec3 was = ctx.get(SEAM_BODY);
             double travel = was == null ? 0 : Math.hypot(drawn.x - was.x, drawn.z - was.z) / Math.max(dt, 1e-4f);
             ctx.<List<String>>get(SEAM_LOG)
                     .add(String.format(
-                            java.util.Locale.ROOT,
+                            Locale.ROOT,
                             "%.3f %.1f/s %.4fs j%d b%.2f %s",
                             jump,
                             jump / Math.max(dt, 1e-4f),
@@ -2554,9 +2547,7 @@ public class AresWitherQueenScenario implements UIScenario {
                             playing(ctx)));
         }
         ctx.put(SEAM_AT, now);
-        ctx.put(
-                SEAM_BODY,
-                ctx.mc().player.getPosition(com.lowdragmc.entitystudio.client.fx.ClientFrames.partialTicks()));
+        ctx.put(SEAM_BODY, ctx.mc().player.getPosition(ClientFrames.partialTicks()));
     }
 
     /** The joints that swing furthest, in the drawn pose, model space — x, y, z each, or nothing. */
@@ -2576,7 +2567,7 @@ public class AresWitherQueenScenario implements UIScenario {
             if (joint < 0 || joint >= pose.size()) {
                 return new float[0];
             }
-            org.joml.Vector3f p = pose.matrix(joint).getTranslation(new org.joml.Vector3f());
+            Vector3f p = pose.matrix(joint).getTranslation(new Vector3f());
             out[i++] = p.x;
             out[i++] = p.y;
             out[i++] = p.z;
@@ -2640,7 +2631,7 @@ public class AresWitherQueenScenario implements UIScenario {
             if (joint < 0 || joint >= pose.size()) {
                 return new float[0];
             }
-            org.joml.Vector3f p = pose.matrix(joint).getTranslation(new org.joml.Vector3f());
+            Vector3f p = pose.matrix(joint).getTranslation(new Vector3f());
             out[i++] = p.x;
             out[i++] = p.y;
             out[i++] = p.z;
@@ -2842,7 +2833,7 @@ public class AresWitherQueenScenario implements UIScenario {
         // what her client's sound engine is asked to play: the guard's sounds are the server's, and reaching
         // her ears is the whole of what they are for
         List<String> heard = new CopyOnWriteArrayList<>();
-        java.util.function.Consumer<PlaySoundEvent> ear = event -> {
+        Consumer<PlaySoundEvent> ear = event -> {
             if (event.getSound() != null) {
                 heard.add(event.getSound().getLocation().toString());
             }
@@ -2851,7 +2842,7 @@ public class AresWitherQueenScenario implements UIScenario {
         s.teardown("stop listening to it", ctx -> NeoForge.EVENT_BUS.unregister(ear));
         s.server("make the world able to hurt her — and nothing else able to", sc -> {
             sc.put(DIFFICULTY, sc.level().getDifficulty());
-            sc.server().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+            sc.server().setDifficulty(Difficulty.NORMAL, true);
             // a zombie wandering in would be a blow nobody here struck
             sc.put(SPAWNING, sc.level().getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING));
             sc.level().getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, sc.server());
@@ -3104,27 +3095,21 @@ public class AresWitherQueenScenario implements UIScenario {
             heal(g);
             raiseTheBlock(g);
             g.server("a skeleton ten blocks in front of her, with a bow and a helmet, drawing on her", sc -> {
-                net.minecraft.server.level.ServerPlayer player = sc.player();
+                ServerPlayer player = sc.player();
                 List<String> arrows = new CopyOnWriteArrayList<>();
-                java.util.function.Consumer<net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent>
-                        counter = event -> {
-                            if (event.getEntity() == player
-                                    && event.getSource().is(net.minecraft.world.damagesource.DamageTypes.ARROW)) {
-                                arrows.add((event.isCanceled() ? "refused" : "landed " + event.getAmount()) + " ("
-                                        + guardSaw(player, event.getSource()) + ")");
-                            }
-                        };
+                Consumer<LivingIncomingDamageEvent> counter = event -> {
+                    if (event.getEntity() == player && event.getSource().is(DamageTypes.ARROW)) {
+                        arrows.add((event.isCanceled() ? "refused" : "landed " + event.getAmount()) + " ("
+                                + guardSaw(player, event.getSource()) + ")");
+                    }
+                };
                 // last, and told of a refusal, so what it counts is how each one ended
-                NeoForge.EVENT_BUS.addListener(
-                        net.neoforged.bus.api.EventPriority.LOWEST,
-                        true,
-                        net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent.class,
-                        counter);
+                NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, true, LivingIncomingDamageEvent.class, counter);
                 sc.put(ARROWS, arrows);
                 sc.put(ARROW_COUNTER, counter);
                 MovementComponent mover = ESEntityRuntime.drivingMover(player);
                 double yaw = Math.toRadians(mover == null ? player.yBodyRot : mover.yaw());
-                var skeleton = net.minecraft.world.entity.EntityType.SKELETON.create(sc.level());
+                var skeleton = EntityType.SKELETON.create(sc.level());
                 if (skeleton == null) {
                     throw new IllegalStateException("no skeleton");
                 }
@@ -3132,25 +3117,16 @@ public class AresWitherQueenScenario implements UIScenario {
                 double x = player.getX() - Math.sin(yaw) * 10, z = player.getZ() + Math.cos(yaw) * 10;
                 int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                 sc.level().getChunk(bx >> 4, bz >> 4);
-                int y = sc.level()
-                        .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                 skeleton.moveTo(x, y, z, (float) Math.toDegrees(yaw) + 180f, 0f);
-                skeleton.setItemSlot(
-                        net.minecraft.world.entity.EquipmentSlot.MAINHAND,
-                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW));
+                skeleton.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
                 // the sun would send it looking for shade instead of shooting
-                skeleton.setItemSlot(
-                        net.minecraft.world.entity.EquipmentSlot.HEAD,
-                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.LEATHER_HELMET));
+                skeleton.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
                 // ⚠️ and kept where it stands: a skeleton circles what it shoots at while it draws — one went from
                 // 14° to 78° off her front in seven seconds — and these are arrows from in front. Too slow to take
                 // a step, it still turns, draws and shoots
-                skeleton.addEffect(new net.minecraft.world.effect.MobEffectInstance(
-                        net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN,
-                        net.minecraft.world.effect.MobEffectInstance.INFINITE_DURATION,
-                        9,
-                        false,
-                        false));
+                skeleton.addEffect(new MobEffectInstance(
+                        MobEffects.MOVEMENT_SLOWDOWN, MobEffectInstance.INFINITE_DURATION, 9, false, false));
                 skeleton.reassessWeaponGoal();
                 sc.level().addFreshEntity(skeleton);
                 skeleton.setTarget(player);
@@ -3265,15 +3241,15 @@ public class AresWitherQueenScenario implements UIScenario {
         s.group("the big laser strikes what stays in its beam, again and again", g -> {
             startRecording(g);
             g.server("a hardy pig four blocks in front of her", sc -> {
-                net.minecraft.server.level.ServerPlayer player = sc.player();
+                ServerPlayer player = sc.player();
                 MovementComponent mover = ESEntityRuntime.drivingMover(player);
                 double yaw = Math.toRadians(mover == null ? player.yBodyRot : mover.yaw());
-                var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                var pig = EntityType.PIG.create(sc.level());
                 if (pig == null) {
                     throw new IllegalStateException("no pig");
                 }
                 pig.goalSelector.removeAllGoals(goal -> true);
-                var maxHealth = pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+                var maxHealth = pig.getAttribute(Attributes.MAX_HEALTH);
                 if (maxHealth != null) {
                     maxHealth.setBaseValue(60d);
                 }
@@ -3290,7 +3266,7 @@ public class AresWitherQueenScenario implements UIScenario {
             watch(g, "the big laser plays past its beam", ctx -> position(ctx, "BigLaser") > 4.3f, 15_000);
             g.server("read what the beam did to it, and take it away", sc -> {
                 var entity = sc.level().getEntity(sc.<Integer>get(PIG));
-                if (!(entity instanceof net.minecraft.world.entity.LivingEntity pig)) {
+                if (!(entity instanceof LivingEntity pig)) {
                     throw new IllegalStateException("the pig is gone");
                 }
                 sc.put(PIG_LOST, sc.<Float>get(PIG_HEALTH) - pig.getHealth());
@@ -3318,7 +3294,7 @@ public class AresWitherQueenScenario implements UIScenario {
 
     /** The difficulty and the mob spawning {@link #struck} changed, as they were. */
     private static void worldBack(ServerContext sc) {
-        net.minecraft.world.Difficulty was = sc.get(DIFFICULTY);
+        Difficulty was = sc.get(DIFFICULTY);
         if (was != null) {
             sc.server().setDifficulty(was, true);
         }
@@ -3356,13 +3332,13 @@ public class AresWitherQueenScenario implements UIScenario {
      */
     private static void strike(ScenarioBuilder g, String label, double right, double ahead, float amount) {
         g.server(label, sc -> {
-            net.minecraft.server.level.ServerPlayer player = sc.player();
+            ServerPlayer player = sc.player();
             MovementComponent mover = ESEntityRuntime.drivingMover(player);
             double yaw = Math.toRadians(mover == null ? player.yBodyRot : mover.yaw());
             // her forward, and her right — facing +Z it is −X
             double fx = -Math.sin(yaw), fz = Math.cos(yaw);
             double rx = -fz, rz = fx;
-            var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+            var pig = EntityType.PIG.create(sc.level());
             if (pig == null) {
                 throw new IllegalStateException("no pig");
             }
@@ -3384,8 +3360,8 @@ public class AresWitherQueenScenario implements UIScenario {
             Struck struck = new Struck(
                     health - player.getHealth(), stamina - stamina(sc), (push.x * dx + push.z * dz) / length);
             sc.put(STRUCK, struck);
-            sc.log(label + ": " + struck + ", from " + String.format(java.util.Locale.ROOT, "%.2f, %.2f", dx, dz)
-                    + " of her, facing " + String.format(java.util.Locale.ROOT, "%.1f", Math.toDegrees(yaw)));
+            sc.log(label + ": " + struck + ", from " + String.format(Locale.ROOT, "%.2f, %.2f", dx, dz)
+                    + " of her, facing " + String.format(Locale.ROOT, "%.1f", Math.toDegrees(yaw)));
             pig.discard();
         });
     }
@@ -3474,8 +3450,7 @@ public class AresWitherQueenScenario implements UIScenario {
      * What her guard had to go on as a blow arrived — where it came from off her body's facing, what her
      * server copy held, where her block was — so a blow that landed says which of them let it.
      */
-    private static String guardSaw(
-            net.minecraft.server.level.ServerPlayer player, net.minecraft.world.damagesource.DamageSource source) {
+    private static String guardSaw(ServerPlayer player, DamageSource source) {
         AbilitySystemComponent system = AbilitySystems.of(player);
         MovementComponent mover = ESEntityRuntime.drivingMover(player);
         MontageInstance block = serverInstance(player, AresWitherQueenExample.BLOCK);
@@ -3490,7 +3465,7 @@ public class AresWitherQueenScenario implements UIScenario {
             }
         }
         return String.format(
-                java.util.Locale.ROOT,
+                Locale.ROOT,
                 "angle %.1f from %s, body %.1f, mover %.1f, head %.1f, look %.1f, blocking %s, parry %s, block %s,"
                         + " stamina %.1f, running%s",
                 EsDamage.angleFrom(source, player),
@@ -3513,7 +3488,7 @@ public class AresWitherQueenScenario implements UIScenario {
     }
 
     @Nullable
-    private static MontageInstance serverInstance(net.minecraft.server.level.ServerPlayer player, String move) {
+    private static MontageInstance serverInstance(ServerPlayer player, String move) {
         var blueprint = EsUiTest.blueprintOf(player);
         if (blueprint == null) {
             return null;

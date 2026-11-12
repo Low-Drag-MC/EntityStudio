@@ -2,8 +2,12 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
 import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
 
+import com.lowdragmc.entitystudio.core.notify.BoneLocator;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
@@ -26,6 +30,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import com.lowdragmc.lowdraglib2.math.ITransform;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
@@ -965,11 +970,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
 
     /** Every key of a channel as a snap candidate — a clip's curves and corrections, a montage's curves. */
     protected static void considerKeys(
-            float[] best,
-            float raw,
-            float tolerance,
-            com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument.KeyChannel channel,
-            @Nullable Set<?> exclude) {
+            float[] best, float raw, float tolerance, KeyedDocument.KeyChannel channel, @Nullable Set<?> exclude) {
         for (var key : channel.keys()) {
             if (exclude == null || !exclude.contains(key)) {
                 consider(best, raw, tolerance, key.time());
@@ -1315,25 +1316,24 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
 
     @Override
     @Nullable
-    public com.lowdragmc.entitystudio.core.notify.BoneLocator previewBones() {
+    public BoneLocator previewBones() {
         return host.preview().bones();
     }
 
     @Override
     @Nullable
-    public com.lowdragmc.entitystudio.runtime.prefab.ESObject previewBody() {
+    public ESObject previewBody() {
         return host.preview().body();
     }
 
     @Override
     @Nullable
-    public com.lowdragmc.entitystudio.core.skeleton.Skeleton previewSkeleton() {
+    public Skeleton previewSkeleton() {
         return host.preview().skeleton();
     }
 
     @Override
-    public void focusTransform(
-            @Nullable com.lowdragmc.lowdraglib2.math.ITransform target, @Nullable TimelineHost.GizmoDrag drag) {
+    public void focusTransform(@Nullable ITransform target, @Nullable TimelineHost.GizmoDrag drag) {
         host.preview().focusTransform(target, drag);
     }
 

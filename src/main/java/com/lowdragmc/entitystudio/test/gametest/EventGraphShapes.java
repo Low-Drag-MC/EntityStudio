@@ -4,8 +4,10 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
@@ -16,6 +18,11 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.MathLibrary;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,14 +55,10 @@ public final class EventGraphShapes {
     static Shape shape(String label, int nodes, Consumer<AnimationBlueprint> wiring) {
         AnimationBlueprint blueprint = bareBlueprint();
         wiring.accept(blueprint);
-        CompiledAnimGraph compiled = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(
-                        com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend.translate(blueprint))
+        CompiledAnimGraph compiled = AnimGraphCompiler.compile(AnimGraphFrontend.translate(blueprint))
                 .graph();
         return new Shape(
-                label,
-                nodes,
-                compiled,
-                blueprint.eventGraph().graphModel.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry()));
+                label, nodes, compiled, blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry()));
     }
 
     /** Builds {@code count} instances, each with its own executor over one shared graph. */
@@ -102,11 +105,9 @@ public final class EventGraphShapes {
 
         NodeModel getVel = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-900, 0));
         setOption(getVel, "var", "Velocity");
-        NodeModel flatten = addNode(
-                event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Flatten.class, new Vector2f(-700, 0));
+        NodeModel flatten = addNode(event, VectorNodes.Flatten.class, new Vector2f(-700, 0));
         wire(event, getVel, "out", flatten, "in");
-        NodeModel length = addNode(
-                event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class, new Vector2f(-520, 0));
+        NodeModel length = addNode(event, VectorNodes.Length.class, new Vector2f(-520, 0));
         wire(event, flatten, "out", length, "in");
         NodeModel interp = addNode(event, EsEventNodes.InterpTo.class, new Vector2f(-340, 0));
         wire(event, length, "out", interp, "target");
@@ -121,14 +122,10 @@ public final class EventGraphShapes {
         wire(event, getFacing, "out", sin, "degrees");
         NodeModel cos = GraphAuthoring.addFunction(event, MathLibrary.class, "degCos", new Vector2f(-980, 360));
         wire(event, getFacing, "out", cos, "degrees");
-        NodeModel make = addNode(
-                event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Make.class, new Vector2f(-900, 220));
+        NodeModel make = addNode(event, VectorNodes.Make.class, new Vector2f(-900, 220));
         wire(event, sin, MemberNodes.RESULT, make, "x");
         wire(event, cos, MemberNodes.RESULT, make, "z");
-        NodeModel yaw = addNode(
-                event,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.YawBetween.class,
-                new Vector2f(-700, 220));
+        NodeModel yaw = addNode(event, VectorNodes.YawBetween.class, new Vector2f(-700, 220));
         wire(event, make, "out", yaw, "from");
         wire(event, flatten, "out", yaw, "to");
         NodeModel wrap = GraphAuthoring.addFunction(event, MathLibrary.class, "normalizeAxis", new Vector2f(-520, 220));
@@ -140,8 +137,7 @@ public final class EventGraphShapes {
 
         NodeModel getGround = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-520, 440));
         setOption(getGround, "var", "Grounded");
-        NodeModel branch =
-                addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(-340, 440));
+        NodeModel branch = addNode(event, BranchNode.class, new Vector2f(-340, 440));
         wire(event, getGround, "out", branch, "cond");
         wire(event, setDir, "next", branch, "in");
         NodeModel lean = addNode(event, EsEventNodes.InterpTo.class, new Vector2f(-140, 400));
@@ -155,10 +151,10 @@ public final class EventGraphShapes {
         wire(event, branch, "falseExec", setLeanAir, "trigger");
     }
 
-    private static NodeModel findOutput(com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model) {
+    private static NodeModel findOutput(GraphModel model) {
         for (var node : model.getNodeModels()) {
             if (node instanceof NodeModel nodeModel
-                    && node instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel custom
+                    && node instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof OutputPoseEditorNode) {
                 return nodeModel;
             }

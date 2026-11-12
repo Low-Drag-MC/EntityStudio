@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
@@ -228,7 +229,7 @@ class TwoWayBlendTest {
                             null));
             inst.update(0.3f);
             assertEquals(
-                    always ? 2f * com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode.RELEVANCY_EPS : 0f,
+                    always ? 2f * AnimNode.RELEVANCY_EPS : 0f,
                     inst.curveValue("Hidden"),
                     1e-7f,
                     "always = " + always + ": the hidden pose's share");

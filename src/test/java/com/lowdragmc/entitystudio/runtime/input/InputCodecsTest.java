@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.util.EnumSet;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -180,7 +181,7 @@ class InputCodecsTest {
     @Test
     void anUnknownSuppressionNameIsDroppedAndTheRestSurvives() {
         CompoundTag tag = InputCodecs.writeContext(new InputContextDef().suppressing(VanillaInteraction.USE_BLOCK));
-        tag.getList("suppress", Tag.TAG_STRING).add(net.minecraft.nbt.StringTag.valueOf("RIDE_A_DRAGON"));
+        tag.getList("suppress", Tag.TAG_STRING).add(StringTag.valueOf("RIDE_A_DRAGON"));
 
         InputContextDef read = InputCodecs.readContext(tag);
         assertEquals(EnumSet.of(VanillaInteraction.USE_BLOCK), read.suppressed());

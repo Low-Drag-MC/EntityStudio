@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -183,8 +185,8 @@ class InspectorRefreshTest {
      */
     @Test
     void aLoadOnAnotherThreadDoesNotSilenceThisOne() throws Exception {
-        var inScope = new java.util.concurrent.CountDownLatch(1);
-        var release = new java.util.concurrent.CountDownLatch(1);
+        var inScope = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
         var other = new Thread(
                 () -> {
                     try (var ignored = InspectorRefresh.whileLoading()) {
@@ -196,9 +198,7 @@ class InspectorRefreshTest {
                 },
                 "es-test-loader");
         other.start();
-        assertTrue(
-                inScope.await(5, java.util.concurrent.TimeUnit.SECONDS),
-                "the other thread never got into its load scope");
+        assertTrue(inScope.await(5, TimeUnit.SECONDS), "the other thread never got into its load scope");
 
         assertFalse(InspectorRefresh.isLoading(), "the other thread's load is not this thread's");
         InspectorRefresh.request();

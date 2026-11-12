@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import java.util.function.BiConsumer;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -106,7 +107,7 @@ class OrientedMoverTest {
     }
 
     /** The case in every frame, each answer checked by {@code check}. */
-    private static void everyWayUp(Case c, java.util.function.BiConsumer<String, Answer> check) {
+    private static void everyWayUp(Case c, BiConsumer<String, Answer> check) {
         for (Vector3f up : UPS) {
             check.accept("up " + up, run(c, up));
         }

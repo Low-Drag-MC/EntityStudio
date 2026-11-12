@@ -6,10 +6,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.TypeConstant;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
+import java.io.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
@@ -83,14 +80,14 @@ public final class EsVariableCodec {
         }
     }
 
-    private static byte[] toBytes(CompoundTag tag) throws java.io.IOException {
+    private static byte[] toBytes(CompoundTag tag) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         NbtIo.write(tag, new DataOutputStream(out));
         return out.toByteArray();
     }
 
     @Nullable
-    private static CompoundTag fromBytes(byte[] bytes) throws java.io.IOException {
+    private static CompoundTag fromBytes(byte[] bytes) throws IOException {
         return NbtIo.read(new DataInputStream(new ByteArrayInputStream(bytes)));
     }
 }

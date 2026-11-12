@@ -1,14 +1,20 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.UnknownComponent;
+import com.lowdragmc.entitystudio.runtime.script.*;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
+import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -21,6 +27,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
@@ -57,32 +64,19 @@ public class FxPlayerWorldScenario implements UIScenario {
      */
     @Nullable
     private static Object swap(TestContext ctx, PhotonFxPlayerComponent player, String fx) {
-        var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
+        var graph = new EsScriptGraph();
         var model = graph.graphModel;
-        var begin = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
-                model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class,
-                new org.joml.Vector2f());
-        var set = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.fx.FxPlayer.class,
-                "setFXAsset",
-                new org.joml.Vector2f(200, 0));
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(set, "fx", fx);
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, begin, "next", set, "trigger");
-        var get = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.fx.FxPlayer.class,
-                "getFXAsset",
-                new org.joml.Vector2f(400, 200));
-        var kept = com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setFrom(
-                model, "fx", get, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, 400, 0);
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, set, "next", kept, "trigger");
-        var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(
-                model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry()));
+        var begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f());
+        var set = GraphAuthoring.addFunction(model, FxPlayer.class, "setFXAsset", new Vector2f(200, 0));
+        GraphAuthoring.setInputConstant(set, "fx", fx);
+        GraphAuthoring.wire(model, begin, "next", set, "trigger");
+        var get = GraphAuthoring.addFunction(model, FxPlayer.class, "getFXAsset", new Vector2f(400, 200));
+        var kept = ESGameTestHelpers.setFrom(model, "fx", get, MemberNodes.RESULT, 400, 0);
+        GraphAuthoring.wire(model, set, "next", kept, "trigger");
+        var runner = EsScriptRunner.of(model.serializeNBT(Platform.getFrozenRegistry()));
         runner.execute(
-                com.lowdragmc.entitystudio.runtime.script.ScriptContext.of(player.owner(), null, 0.05f, null),
-                runner.graph().entriesOf(com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class));
+                ScriptContext.of(player.owner(), null, 0.05f, null),
+                runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
         ctx.require("the graph ran", !runner.hasFailed());
         return runner.variable("fx");
     }
@@ -185,7 +179,7 @@ public class FxPlayerWorldScenario implements UIScenario {
                 })
                 .check("it plays the new FX, in a playback of its own, and the old one is gone", ctx -> {
                     PhotonFxPlayerComponent player = clientPlayer(ctx);
-                    var first = ctx.<com.lowdragmc.entitystudio.client.fx.PhotonFxInstance>get(FIRST_PLAYBACK);
+                    var first = ctx.<PhotonFxInstance>get(FIRST_PLAYBACK);
                     var now = player.fxInstance();
                     ctx.log("fx " + player.fx() + ", playing " + player.isPlaying() + ", " + first + " -> " + now);
                     return OTHER_FX.equals(player.fx())
@@ -215,7 +209,7 @@ public class FxPlayerWorldScenario implements UIScenario {
                 })
                 .check("stops what played, and is not playing", ctx -> {
                     PhotonFxPlayerComponent player = clientPlayer(ctx);
-                    var first = ctx.<com.lowdragmc.entitystudio.client.fx.PhotonFxInstance>get(FIRST_PLAYBACK);
+                    var first = ctx.<PhotonFxInstance>get(FIRST_PLAYBACK);
                     ctx.log("fx '" + player.fx() + "', playing " + player.isPlaying() + ", instance "
                             + player.fxInstance());
                     return !player.isPlaying() && player.fxInstance() == null && (first == null || !first.isAlive());

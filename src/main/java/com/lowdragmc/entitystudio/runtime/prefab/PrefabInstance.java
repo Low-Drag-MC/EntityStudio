@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
 import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
@@ -134,7 +135,7 @@ public final class PrefabInstance {
      */
     private static void demoteClientOnly(ESObject root) {
         root.forEachInSubtree(object -> {
-            for (ESComponent component : java.util.List.copyOf(object.components())) {
+            for (ESComponent component : List.copyOf(object.components())) {
                 if (component instanceof UnknownComponent
                         || !component.componentType().isClientOnly()) {
                     continue;
@@ -435,7 +436,7 @@ public final class PrefabInstance {
             dest.rotate(placedRotation);
             return dest.rotateY((float) Math.toRadians(MODEL_HALF_TURN));
         }
-        net.minecraft.world.phys.Vec3 at = host.getPosition(partialTicks);
+        Vec3 at = host.getPosition(partialTicks);
         dest.translation((float) (at.x - originX), (float) (at.y - originY), (float) (at.z - originZ));
         dest.rotate(IESEntity.of(host).esOrientation(partialTicks, new Quaternionf()));
         dest.rotateY((float) Math.toRadians(MODEL_HALF_TURN));
@@ -467,8 +468,7 @@ public final class PrefabInstance {
      * they agree on the right answer is settled by looking at the screenshots, and that has not
      * changed with the camera layer arriving.
      */
-    public static final float MODEL_HALF_TURN =
-            com.lowdragmc.entitystudio.core.montage.MontageRootMotion.MODEL_HALF_TURN;
+    public static final float MODEL_HALF_TURN = MontageRootMotion.MODEL_HALF_TURN;
 
     // ---- environment ----
 
@@ -696,7 +696,7 @@ public final class PrefabInstance {
     }
 
     /** @param workers see {@link ESUpdateList#runFrame(float, boolean, java.util.List)} */
-    public int updateFrame(float deltaSeconds, boolean ownerSeen, @Nullable java.util.List<ESComponent> workers) {
+    public int updateFrame(float deltaSeconds, boolean ownerSeen, @Nullable List<ESComponent> workers) {
         return ensure(framing).runFrame(deltaSeconds, ownerSeen, workers);
     }
 

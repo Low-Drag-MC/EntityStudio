@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -471,7 +472,7 @@ class ActiveEffectEventsTest {
         EffectDef strike = EffectDef.builder("es:strike")
                 .lasting(5f)
                 .modifier(new EffectModifier(
-                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.ARMOR),
+                        AttributeRef.of(AttributeSets.ARMOR),
                         ModOp.ADD_BASE,
                         EffectMagnitude.constant(3f),
                         GameplayTagContainer.of(List.of(enraged)),

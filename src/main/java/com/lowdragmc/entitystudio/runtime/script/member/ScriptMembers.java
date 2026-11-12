@@ -1,11 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.script.ScriptCallable;
-import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
-import com.lowdragmc.entitystudio.core.script.ScriptGetter;
-import com.lowdragmc.entitystudio.core.script.ScriptInvoker;
-import com.lowdragmc.entitystudio.core.script.ScriptMemberSink;
+import com.lowdragmc.entitystudio.core.script.*;
 import com.lowdragmc.entitystudio.core.script.ScriptMemberSink.Function;
 import com.lowdragmc.entitystudio.core.script.ScriptMemberSink.Property;
 import com.lowdragmc.entitystudio.core.script.ScriptMemberTable;
@@ -626,7 +622,7 @@ public final class ScriptMembers {
         }
 
         @Override
-        public void binder(com.lowdragmc.entitystudio.core.script.ScriptDelegateBinder binder) {
+        public void binder(ScriptDelegateBinder binder) {
             sink.delegates.add(new MemberDelegate(sink.owner, name, doc, payload, binder));
         }
     }

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import java.util.Locale;
 import java.util.Objects;
 import org.joml.Vector3f;
 
@@ -393,7 +394,7 @@ public record WarpTarget(
                 .append('@')
                 // ⚠️ ROOT: this text is compared between a server and a client (the debugger), which need not
                 // share a locale — one with a decimal comma would disagree with every target
-                .append(String.format(java.util.Locale.ROOT, "(%.2f, %.2f, %.2f) yaw %.1f", x, y, z, yaw));
+                .append(String.format(Locale.ROOT, "(%.2f, %.2f, %.2f) yaw %.1f", x, y, z, yaw));
         if (entityId > 0) {
             text.append(follow ? " following " : " from ").append('#').append(entityId);
             if (!bone.isEmpty()) {

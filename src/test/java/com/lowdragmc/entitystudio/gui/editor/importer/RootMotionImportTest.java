@@ -8,12 +8,15 @@ import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.List;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -229,7 +232,7 @@ class RootMotionImportTest {
 
         for (float t = 0f; t <= 1f; t += 0.25f) {
             LocalPose original = poseAt(untouched, untouched.clips().get(0), t);
-            for (ImportResult split : java.util.List.of(level, lifted)) {
+            for (ImportResult split : List.of(level, lifted)) {
                 Clip clip = split.clips().get(0);
                 ClipBinding binding = ClipBinding.bind(clip, split.skeleton());
                 LocalPose pose = poseAt(split, clip, t);
@@ -630,8 +633,7 @@ class RootMotionImportTest {
     }
 
     private static Quaternionf modelRotation(ImportResult result, LocalPose pose, int joint) {
-        var model = new com.lowdragmc.entitystudio.core.skeleton.ModelPose(
-                result.skeleton().jointCount());
+        var model = new ModelPose(result.skeleton().jointCount());
         model.computeFrom(result.skeleton(), pose);
         return model.matrix(joint).getUnnormalizedRotation(new Quaternionf());
     }
@@ -657,11 +659,11 @@ class RootMotionImportTest {
         // indices @96 (+2 bytes padding)
         buffer.putShort((short) 0).putShort((short) 1).putShort((short) 2).putShort((short) 0);
         // inverse binds @104
-        org.joml.Matrix4f armature =
-                new org.joml.Matrix4f().rotationX((float) Math.toRadians(-90)).scale(0.01f);
-        org.joml.Matrix4f hips = new org.joml.Matrix4f(armature).translate(0, 0, 100);
-        for (org.joml.Matrix4f bind : new org.joml.Matrix4f[] {armature, hips}) {
-            for (float value : bind.invert(new org.joml.Matrix4f()).get(new float[16])) {
+        Matrix4f armature =
+                new Matrix4f().rotationX((float) Math.toRadians(-90)).scale(0.01f);
+        Matrix4f hips = new Matrix4f(armature).translate(0, 0, 100);
+        for (Matrix4f bind : new Matrix4f[] {armature, hips}) {
+            for (float value : bind.invert(new Matrix4f()).get(new float[16])) {
                 buffer.putFloat(value);
             }
         }

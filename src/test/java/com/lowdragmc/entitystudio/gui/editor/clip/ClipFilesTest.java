@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.testsupport.AssetsDir;
 import java.io.File;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The path rules a clip copy has to obey. All of it is pure {@link File} arithmetic on purpose —
@@ -64,15 +67,15 @@ class ClipFilesTest {
 
     /** And the public check asks about that folder, wherever the game's assets are. */
     @Test
-    void theCheckIsAboutTheGamesOwnCacheFolder(@org.junit.jupiter.api.io.TempDir java.nio.file.Path assets) {
-        com.lowdragmc.entitystudio.testsupport.AssetsDir.pointAt(assets);
+    void theCheckIsAboutTheGamesOwnCacheFolder(@TempDir Path assets) {
+        AssetsDir.pointAt(assets);
         try {
             assertTrue(ClipFiles.isInsideCache(assets.resolve("entitystudio/cache/abcd/animation/Walk.es_animation.nbt")
                     .toFile()));
             assertFalse(ClipFiles.isInsideCache(assets.resolve("ldlib2/resources/cache/Walk.es_animation.nbt")
                     .toFile()));
         } finally {
-            com.lowdragmc.entitystudio.testsupport.AssetsDir.restore();
+            AssetsDir.restore();
         }
     }
 

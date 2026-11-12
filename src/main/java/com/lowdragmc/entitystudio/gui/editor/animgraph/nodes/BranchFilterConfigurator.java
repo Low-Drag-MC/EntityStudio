@@ -6,6 +6,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -70,7 +71,7 @@ public class BranchFilterConfigurator extends ArrayConfiguratorGroup<BranchFilte
             String dropped = event.dragHandler == null ? null : RigDrop.boneOf(event.dragHandler.getDraggingObject());
             // not into a read-only graph's Details, which are inactive — as LDLib2's own drop targets refuse
             if (dropped != null && isActiveInHierarchy()) {
-                var entries = new java.util.ArrayList<>(get.get());
+                var entries = new ArrayList<>(get.get());
                 entries.add(new BranchFilters.Entry(dropped, BranchFilters.INCLUDE));
                 set.accept(entries);
             }

@@ -11,10 +11,8 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriori
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.UpdatePhase;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import java.util.ArrayList;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -138,7 +136,7 @@ public class StateTreeExecutionContext {
     /** The property functions' data of the batches being copied, the latest last — Unreal's evaluation scope stack. */
     private final List<EvaluationScope> evaluationScopes = new ArrayList<>();
     /** Where a copy's source is now ({@link #resolveDataHandle}), made once. */
-    private final java.util.function.Function<StateTreeDataHandle, Object> resolver = this::resolveDataHandle;
+    private final Function<StateTreeDataHandle, Object> resolver = this::resolveDataHandle;
 
     public StateTreeExecutionContext(Object owner, StateTree tree, StateTreeInstanceData instanceData) {
         this.owner = owner;
@@ -3012,7 +3010,7 @@ public class StateTreeExecutionContext {
         }
         ExpressionOperand[] operands = new ExpressionOperand[5];
         float[] values = new float[5];
-        java.util.Arrays.fill(operands, ExpressionOperand.COPY);
+        Arrays.fill(operands, ExpressionOperand.COPY);
         int level = 0;
         StateTreeExecutionFrame savedFrame = currentFrame;
         int savedState = currentState;
@@ -3077,7 +3075,7 @@ public class StateTreeExecutionContext {
         tracePhasePush(phase, null, StateTreeStateHandle.INVALID);
         ExpressionOperand[] operands = new ExpressionOperand[5];
         boolean[] values = new boolean[5];
-        java.util.Arrays.fill(operands, ExpressionOperand.COPY);
+        Arrays.fill(operands, ExpressionOperand.COPY);
         int level = 0;
         StateTreeExecutionFrame savedFrame = currentFrame;
         int savedState = currentState;
@@ -3733,7 +3731,7 @@ public class StateTreeExecutionContext {
      * Unreal's {@code ForEachEvent}: the events waiting, in order; {@link StateTreeEventQueue.Visit#CONSUME} takes the one
      * visited away and goes on, {@link StateTreeEventQueue.Visit#BREAK} stops.
      */
-    public void forEachEvent(java.util.function.Function<StateTreeEvent.Shared, StateTreeEventQueue.Visit> visitor) {
+    public void forEachEvent(Function<StateTreeEvent.Shared, StateTreeEventQueue.Visit> visitor) {
         storage.eventQueue.forEachEvent(visitor);
     }
 

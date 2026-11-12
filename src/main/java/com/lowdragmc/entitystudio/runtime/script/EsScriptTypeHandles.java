@@ -1,17 +1,28 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
-import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.warp.SwitchOffCondition;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
+import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.HeaderConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.ITypeConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -51,52 +62,44 @@ public final class EsScriptTypeHandles {
      */
     public static final TypeHandle EVENT_REF = TypeHandleHelpers.fromType(ScriptEventRef.class, "Event");
     /** One thing a trace or a sweep met — Unreal's {@code FHitResult} (doc 41 §5.2). */
-    public static final TypeHandle HIT_RESULT =
-            TypeHandleHelpers.fromType(com.lowdragmc.entitystudio.runtime.collision.HitResult.class, "Hit Result");
+    public static final TypeHandle HIT_RESULT = TypeHandleHelpers.fromType(HitResult.class, "Hit Result");
     /** One thing an overlap found — Unreal's {@code FOverlapResult}. */
-    public static final TypeHandle OVERLAP_RESULT = TypeHandleHelpers.fromType(
-            com.lowdragmc.entitystudio.runtime.collision.OverlapResult.class, "Overlap Result");
+    public static final TypeHandle OVERLAP_RESULT = TypeHandleHelpers.fromType(OverlapResult.class, "Overlap Result");
     /**
      * A rigid body of the level's physics — what a hit on a crate names and {@code Add Impulse At Location} pushes; the
      * physics half of Unreal's primitive component pin (doc 56 §19).
      */
-    public static final TypeHandle PHYSICS_BODY =
-            TypeHandleHelpers.fromType(com.lowdragmc.entitystudio.runtime.physics.PhysicsBody.class, "Physics Body");
+    public static final TypeHandle PHYSICS_BODY = TypeHandleHelpers.fromType(PhysicsBody.class, "Physics Body");
     /** A borrowed collision switch — what {@code Borrow Collision} hands back and {@code Return Collision} takes (doc 41 §4.3). */
-    public static final TypeHandle COLLISION_LEASE = TypeHandleHelpers.fromType(
-            com.lowdragmc.entitystudio.runtime.collision.CollisionLease.class, "Collision Lease");
+    public static final TypeHandle COLLISION_LEASE =
+            TypeHandleHelpers.fromType(CollisionLease.class, "Collision Lease");
     /** One playing FX — what {@code Spawn FX} returns and {@code Stop FX Instance} takes; null on a server. */
-    public static final TypeHandle FX =
-            TypeHandleHelpers.fromType(com.lowdragmc.entitystudio.runtime.fx.FxHandle.class, "FX Instance");
+    public static final TypeHandle FX = TypeHandleHelpers.fromType(FxHandle.class, "FX Instance");
     /** A motion warping switch-off condition — what the {@code Switch Off … Condition} nodes make and {@code Add Switch Off Condition} takes. */
-    public static final TypeHandle SWITCH_OFF_CONDITION = TypeHandleHelpers.fromType(
-            com.lowdragmc.entitystudio.core.warp.SwitchOffCondition.class, "Switch Off Condition");
+    public static final TypeHandle SWITCH_OFF_CONDITION =
+            TypeHandleHelpers.fromType(SwitchOffCondition.class, "Switch Off Condition");
     /** Who an ability is aimed at — Unreal's {@code FGameplayAbilityTargetDataHandle} (doc 41 §10.1). */
-    public static final TypeHandle TARGET_DATA = TypeHandleHelpers.fromType(
-            com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.class, "Target Data");
+    public static final TypeHandle TARGET_DATA = TypeHandleHelpers.fromType(TargetDataHandle.class, "Target Data");
     /** Which bodies of a target data to keep — Unreal's {@code FGameplayTargetDataFilterHandle}. */
-    public static final TypeHandle TARGET_DATA_FILTER = TypeHandleHelpers.fromType(
-            com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter.class, "Target Data Filter");
+    public static final TypeHandle TARGET_DATA_FILTER =
+            TypeHandleHelpers.fromType(TargetDataFilter.class, "Target Data Filter");
     /** A point, a body or an object to aim from — Unreal's {@code FGameplayAbilityTargetingLocationInfo}. */
-    public static final TypeHandle TARGETING_LOCATION = TypeHandleHelpers.fromType(
-            com.lowdragmc.entitystudio.runtime.ability.TargetingLocation.class, "Targeting Location");
+    public static final TypeHandle TARGETING_LOCATION =
+            TypeHandleHelpers.fromType(TargetingLocation.class, "Targeting Location");
     /** How a target actor is confirmed — Unreal's {@code EGameplayTargetingConfirmation}. */
-    public static final TypeHandle TARGETING_CONFIRMATION = TypeHandleHelpers.fromType(
-            com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType.class,
-            "Targeting Confirmation");
+    public static final TypeHandle TARGETING_CONFIRMATION =
+            TypeHandleHelpers.fromType(WaitTargetDataTask.ConfirmationType.class, "Targeting Confirmation");
     /** What a gameplay event carries — Unreal's {@code FGameplayEventData}. */
-    public static final TypeHandle GAMEPLAY_EVENT_DATA = TypeHandleHelpers.fromType(
-            com.lowdragmc.entitystudio.core.ability.GameplayEventData.class, "Gameplay Event Data");
+    public static final TypeHandle GAMEPLAY_EVENT_DATA =
+            TypeHandleHelpers.fromType(GameplayEventData.class, "Gameplay Event Data");
     /** Where an effect came from — Unreal's {@code FGameplayEffectContextHandle}. */
-    public static final TypeHandle EFFECT_CONTEXT =
-            TypeHandleHelpers.fromType(com.lowdragmc.entitystudio.core.effects.EffectContext.class, "Effect Context");
+    public static final TypeHandle EFFECT_CONTEXT = TypeHandleHelpers.fromType(EffectContext.class, "Effect Context");
     /**
      * An effect made ready to apply, with the numbers only its caller knows — Unreal's
      * {@code FGameplayEffectSpecHandle}: what {@code Make Outgoing Spec} makes, {@code Assign Set By Caller
      * Magnitude} fills in and {@code Apply Effect Spec} applies.
      */
-    public static final TypeHandle EFFECT_SPEC =
-            TypeHandleHelpers.fromType(com.lowdragmc.entitystudio.core.effects.EffectSpec.class, "Effect Spec");
+    public static final TypeHandle EFFECT_SPEC = TypeHandleHelpers.fromType(EffectSpec.class, "Effect Spec");
 
     /** What one {@code Bind Event} bound — what it returns and {@code Unbind Event} takes, as a timer's handle is. */
     public static final TypeHandle EVENT_BINDING =
@@ -140,18 +143,16 @@ public final class EsScriptTypeHandles {
             group -> group.addConfigurator(new HeaderConfigurator(Component.translatable("es.node.target.owner"), 0)));
 
     /** A World UI's tick mode — the pin of {@code Set Tick Mode}, Unreal's {@code ETickMode}. */
-    public static final TypeHandle WORLD_UI_TICK_MODE = TypeHandleHelpers.fromType(
-            com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode.class, "World UI Tick Mode");
+    public static final TypeHandle WORLD_UI_TICK_MODE =
+            TypeHandleHelpers.fromType(WorldUITickMode.class, "World UI Tick Mode");
 
     static {
         // ⚠️ A default for the enum, or an unwired pin's constant is null: KilaGraph's own note on
         // DIRECTION — an enum constant with no default shows its first choice in the editor while
         // emitting null, so a "Set Tick Mode" left at what it displays would set nothing.
+        TypeHandleHelpers.setCustomDefaultValue(WORLD_UI_TICK_MODE, () -> WorldUITickMode.AUTOMATIC);
         TypeHandleHelpers.setCustomDefaultValue(
-                WORLD_UI_TICK_MODE, () -> com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode.AUTOMATIC);
-        TypeHandleHelpers.setCustomDefaultValue(
-                TARGETING_CONFIRMATION,
-                () -> com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType.INSTANT);
+                TARGETING_CONFIRMATION, () -> WaitTargetDataTask.ConfirmationType.INSTANT);
         TypeHandleHelpers.setCustomColor(OBJECT, 0xFF6FB3E8);
         TypeHandleHelpers.setCustomColor(COMPONENT, COMPONENT_COLOR);
         // between the two it accepts, so a target pin reads as the family it belongs to
@@ -163,9 +164,7 @@ public final class EsScriptTypeHandles {
         // a colour's handle is LDLib2's own: asked by class — an rpc argument, a variable — an HDRColor is that one,
         // not
         // a bare handle no colour pin wires to (doc 49)
-        com.lowdragmc.kilagraph.graph.type.KGTypeHandles.registerOverride(
-                com.lowdragmc.lowdraglib2.math.HDRColor.class,
-                com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.HDR_COLOR);
+        KGTypeHandles.registerOverride(HDRColor.class, TypeHandles.HDR_COLOR);
         TypeHandleHelpers.setCustomColor(HIT_RESULT, 0xFF6FD1C8);
         TypeHandleHelpers.setCustomColor(OVERLAP_RESULT, 0xFF6FC0D1);
         TypeHandleHelpers.setCustomColor(PHYSICS_BODY, 0xFFE0C06F);

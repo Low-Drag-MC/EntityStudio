@@ -16,6 +16,7 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
@@ -23,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -178,7 +180,7 @@ public final class PhysicsAssetGenerator {
             Skeleton skeleton,
             List<Mesh> meshes,
             GeneratorSettings settings,
-            java.util.Collection<String> bones) {
+            Collection<String> bones) {
         SkinnedGeometry g = new SkinnedGeometry(skeleton, meshes);
         PhysicsAsset result = existing.copy();
         int n = skeleton.jointCount();
@@ -190,7 +192,7 @@ public final class PhysicsAssetGenerator {
             }
         }
         // the rig's order: a parent is fitted and joined before what hangs from it
-        java.util.TreeSet<Integer> asked = new java.util.TreeSet<>();
+        TreeSet<Integer> asked = new TreeSet<>();
         for (String bone : bones) {
             int joint = skeleton.indexOf(bone);
             if (joint >= 0) {

@@ -7,6 +7,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.List;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.neoforged.neoforge.client.ClientCommandHandler;
 
 /**
@@ -76,7 +77,7 @@ public class ExampleLibraryScenario implements UIScenario {
             });
         }
         s.settleMs(500).step("open the chat, to see the last example's lines", ctx -> ctx.mc()
-                .setScreen(new net.minecraft.client.gui.screens.ChatScreen("")));
+                .setScreen(new ChatScreen("")));
         s.screenshot("example_lines");
         s.step("close the chat", ctx -> ctx.mc().setScreen(null));
     }

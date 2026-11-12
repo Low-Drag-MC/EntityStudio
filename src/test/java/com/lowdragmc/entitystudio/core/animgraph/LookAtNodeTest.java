@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
@@ -17,7 +18,9 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -69,7 +72,7 @@ class LookAtNodeTest {
     void aWiredClampIsReadByEachInstanceFromItsOwnVariable() {
         Rig rig = new Rig();
         GB g = new GB(IRGraph.ANIMGRAPH);
-        g.var("Clamp", com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT, 0f);
+        g.var("Clamp", VarType.FLOAT, 0f);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
         IRNode play = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
         // the option says 120 — what the node would use if the wire were ignored
@@ -255,7 +258,7 @@ class LookAtNodeTest {
 
     @Test
     void aFrameOfLookAtAllocatesNothing() {
-        com.sun.management.ThreadMXBean threads = threadBean();
+        ThreadMXBean threads = threadBean();
         Assumptions.assumeTrue(
                 threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
@@ -282,7 +285,7 @@ class LookAtNodeTest {
         assertTrue(extra < 8_000, "a thousand frames allocated " + extra + " bytes over the baseline");
     }
 
-    private static long measure(com.sun.management.ThreadMXBean threads, long thread, Graph g) {
+    private static long measure(ThreadMXBean threads, long thread, Graph g) {
         for (int i = 0; i < 500; i++) {
             g.frame();
         }
@@ -293,9 +296,9 @@ class LookAtNodeTest {
         return threads.getThreadAllocatedBytes(thread) - before;
     }
 
-    private static com.sun.management.ThreadMXBean threadBean() {
+    private static ThreadMXBean threadBean() {
         java.lang.management.ThreadMXBean bean = ManagementFactory.getThreadMXBean();
-        return bean instanceof com.sun.management.ThreadMXBean sun ? sun : null;
+        return bean instanceof ThreadMXBean sun ? sun : null;
     }
 
     // ------------------------------------------------------------------ fixtures
@@ -361,7 +364,7 @@ class LookAtNodeTest {
         }
 
         IRNode lookAt(Map<String, Object> options) {
-            Map<String, Object> all = new java.util.LinkedHashMap<>();
+            Map<String, Object> all = new LinkedHashMap<>();
             all.put("bone", "head");
             all.putAll(options);
             IRNode node = g.add(NodeTypeIds.LOOK_AT, all);

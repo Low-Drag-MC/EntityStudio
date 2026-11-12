@@ -16,6 +16,7 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -240,7 +241,7 @@ public class SkeletonTreePanel extends UIElement {
             return;
         }
         TreeBuilder.Menu items = TreeBuilder.Menu.start();
-        items.leaf(Icons.COPY, "es.skeleton.copy_bone", () -> net.minecraft.client.Minecraft.getInstance()
+        items.leaf(Icons.COPY, "es.skeleton.copy_bone", () -> Minecraft.getInstance()
                 .keyboardHandler
                 .setClipboard(bone));
         editor.openMenu(this, x, y, items);

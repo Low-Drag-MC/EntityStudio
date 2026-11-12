@@ -11,11 +11,13 @@ import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.util.ArrayList;
 import java.util.List;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -346,10 +348,7 @@ class MoverGameplayTagsTest {
     void aRunningFeatureIsGoneTheMomentItIsCancelled() {
         CharacterMovementComponent mover = standing();
         mover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f).tagged(DASH));
-        mover.queueLayeredMove(LinearVelocityMove.push(
-                        new org.joml.Vector3f(1f, 0f, 0f),
-                        -1f,
-                        com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY)
+        mover.queueLayeredMove(LinearVelocityMove.push(new Vector3f(1f, 0f, 0f), -1f, MoveMixMode.ADDITIVE_VELOCITY)
                 .tagged(DASH));
         mover.solve(tick(), FLOOR);
         assertTrue(mover.hasGameplayTag(DASH, true), "both running, so the body holds the tag");

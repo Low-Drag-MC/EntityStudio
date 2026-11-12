@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberPar
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.kilagraph.graph.util.NodeTooltipHelper;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
@@ -361,7 +362,7 @@ public final class MemberNodes {
          * This node's call state for the run in hand: its own, in a graph one runner has; the running executor's, in
          * a graph a crowd shares — an Animation Blueprint's — so two entities on two workers never write one object.
          */
-        final MemberCall callFor(com.lowdragmc.kilagraph.graph.exec.GraphExecutor executor) {
+        final MemberCall callFor(GraphExecutor executor) {
             return executor.getEnvironment() instanceof MemberCallScope.Holder holder
                     ? holder.memberCalls().of(this)
                     : call;
@@ -641,12 +642,11 @@ public final class MemberNodes {
      * Numbers the member nodes of a graph a crowd of executors will share — its own and its subgraphs' — so each
      * executor keeps their calls in an array ({@link MemberCallScope}). Before the graph is handed to anyone.
      */
-    public static void numberShared(com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model) {
+    public static void numberShared(GraphModel model) {
         numberShared(model, new int[1]);
     }
 
-    private static void numberShared(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model, int[] next) {
+    private static void numberShared(GraphModel model, int[] next) {
         for (var node : model.getNodeModels()) {
             if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNode<?> member) {
                 member.slot = next[0]++;

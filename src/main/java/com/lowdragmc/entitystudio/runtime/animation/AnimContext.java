@@ -1,8 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -163,11 +164,11 @@ public final class AnimContext {
      * about a variable of the same type with nothing on screen to explain it. A variable reaches the
      * other client because an author said so — see {@code ExposedVariables#replicatedNames}.
      */
-    private java.util.Set<String> replicated = java.util.Set.of();
+    private Set<String> replicated = Set.of();
 
     /** Told by whoever resolved the blueprint. */
-    public void setReplicated(@Nullable java.util.Set<String> names) {
-        this.replicated = names == null ? java.util.Set.of() : names;
+    public void setReplicated(@Nullable Set<String> names) {
+        this.replicated = names == null ? Set.of() : names;
     }
 
     private boolean replicates(String name) {
@@ -215,10 +216,10 @@ public final class AnimContext {
      * <p>⚠️ A width-zero value is skipped: what it holds is an object of this process, and an object
      * id on the wire would name nothing on the other side.
      */
-    public void write(com.lowdragmc.entitystudio.core.state.ESStateOut buf) {
-        java.util.List<String> names = new java.util.ArrayList<>(values.keySet());
+    public void write(ESStateOut buf) {
+        List<String> names = new ArrayList<>(values.keySet());
         names.removeIf(name -> !replicates(name));
-        java.util.Collections.sort(names);
+        Collections.sort(names);
         buf.varInt(names.size());
         for (String name : names) {
             Value value = values.get(name);
@@ -249,7 +250,7 @@ public final class AnimContext {
     }
 
     /** Merges what arrived. Additive: a name the sender did not mention keeps whatever it had. */
-    public void read(com.lowdragmc.entitystudio.core.state.ESStateIn buf) {
+    public void read(ESStateIn buf) {
         int count = buf.varInt();
         for (int i = 0; i < count; i++) {
             String name = buf.utf();

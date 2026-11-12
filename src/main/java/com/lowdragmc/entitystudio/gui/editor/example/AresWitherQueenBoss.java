@@ -148,12 +148,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
@@ -451,9 +454,9 @@ public final class AresWitherQueenBoss {
      * Every move a pick of hers starts: the moves above, the light chain's first stage, her heal — not her ultimate, nor the
      * rest of a light chain. What her tests tell a pick by.
      */
-    public static final Set<String> PICKED = java.util.stream.Stream.concat(
-                    PICKS.stream().map(Pick::move), java.util.stream.Stream.of(LIGHT_FIRST, SKILL_B))
-            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    public static final Set<String> PICKED = Stream.concat(
+                    PICKS.stream().map(Pick::move), Stream.of(LIGHT_FIRST, SKILL_B))
+            .collect(Collectors.toUnmodifiableSet());
 
     /** What {@link #install} produced. */
     public record Installed(
@@ -1674,12 +1677,7 @@ public final class AresWitherQueenBoss {
      * {@code tag}, for whatever is wired into its tag pin.
      */
     private static NodeModel waitRemoved(
-            CustomGraphModelImpl model,
-            @org.jetbrains.annotations.Nullable String tag,
-            NodeModel after,
-            String port,
-            float x,
-            float y) {
+            CustomGraphModelImpl model, @Nullable String tag, NodeModel after, String port, float x, float y) {
         NodeModel wait = addFunction(
                 model, AbilityAsyncWaitGameplayTagRemoved.class, "waitGameplayTagRemoveFromActor", at(x, y));
         if (tag != null) {

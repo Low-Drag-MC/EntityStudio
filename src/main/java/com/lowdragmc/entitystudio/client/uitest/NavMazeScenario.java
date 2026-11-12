@@ -22,10 +22,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.test.gametest.NavMaze;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
-import com.lowdragmc.lowdraglib2.uitest.ServerContext;
-import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.*;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
@@ -534,7 +531,7 @@ public class NavMazeScenario implements UIScenario {
     }
 
     @Nullable
-    private static NavDebugView.Body body(com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {
+    private static NavDebugView.Body body(TestContext ctx) {
         Integer id = ctx.get(WALKER);
         return id == null ? null : NavDebugView.body(id);
     }

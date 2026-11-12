@@ -4,12 +4,16 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -22,6 +26,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
@@ -41,14 +46,14 @@ public final class InstantEffectGameTest {
     private InstantEffectGameTest() {}
 
     /** A studio entity standing on a floor, with a mover of its own. */
-    private static com.lowdragmc.entitystudio.runtime.entity.StudioEntity body(GameTestHelper helper) {
+    private static StudioEntity body(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         var entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 3, 1));
         MoverPrefabs.give(entity);
         return entity;
     }
 
-    private static void tick(net.minecraft.world.entity.Entity entity, int times) {
+    private static void tick(Entity entity, int times) {
         for (int i = 0; i < times; i++) {
             ESGameTestHelpers.tick(entity);
         }
@@ -69,8 +74,7 @@ public final class InstantEffectGameTest {
         assertTrue(
                 helper,
                 "the mover took the effect",
-                mover.queueInstantEffect(ApplyVelocityEffect.of(0f, 12f, 0f)
-                        .forcing(com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING)));
+                mover.queueInstantEffect(ApplyVelocityEffect.of(0f, 12f, 0f).forcing(MovementModes.FALLING)));
 
         tick(entity, 1);
         float afterOne = mover.state().velocity.y;
@@ -103,15 +107,10 @@ public final class InstantEffectGameTest {
         MovementComponent mover = entity.movement();
         tick(entity, 4); // settle onto the floor
 
-        mover.queueInstantEffect(ApplyVelocityEffect.of(0f, 10f, 0f)
-                .forcing(com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING));
+        mover.queueInstantEffect(ApplyVelocityEffect.of(0f, 10f, 0f).forcing(MovementModes.FALLING));
         tick(entity, 1);
 
-        assertEq(
-                helper,
-                "the body is in the mode the effect named",
-                com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING,
-                mover.state().modeId);
+        assertEq(helper, "the body is in the mode the effect named", MovementModes.FALLING, mover.state().modeId);
         assertTrue(
                 helper,
                 "and it kept the speed it was given rather than being ground down, got " + mover.state().velocity.y,
@@ -200,7 +199,7 @@ public final class InstantEffectGameTest {
         ESGameTestHelpers.buildFloor(helper);
         var entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 4, 1));
         HookRecordingMover mover = new HookRecordingMover();
-        mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(entity));
+        mover.setTarget(new EntityMovementTarget(entity));
 
         mover.tickMovement();
         assertEq(helper, "it starts in the first mode", HookRecordingMover.FIRST, mover.modeId());
@@ -237,7 +236,7 @@ public final class InstantEffectGameTest {
         ESGameTestHelpers.buildFloor(helper);
         var entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 4, 1));
         HookRecordingMover mover = new HookRecordingMover();
-        mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(entity));
+        mover.setTarget(new EntityMovementTarget(entity));
         mover.tickMovement();
         ENTERED.setLength(0);
 
@@ -343,58 +342,46 @@ public final class InstantEffectGameTest {
         }
 
         @Override
-        protected com.lowdragmc.entitystudio.core.movement.ModeTable buildModes(
-                com.lowdragmc.entitystudio.core.movement.ModeTable table) {
+        protected ModeTable buildModes(ModeTable table) {
             return table.put(recording(FIRST)).put(recording(SECOND)).starting(FIRST);
         }
     }
 
-    private static com.lowdragmc.entitystudio.core.movement.MovementMode recording(String id) {
-        return new com.lowdragmc.entitystudio.core.movement.MovementMode() {
+    private static MovementMode recording(String id) {
+        return new MovementMode() {
             @Override
             public String id() {
                 return id;
             }
 
             @Override
-            public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer gameplayTags() {
+            public GameplayTagContainer gameplayTags() {
                 // no gravity, no floor: nothing to make a rule want another mode
-                return com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.of(
-                        com.lowdragmc.entitystudio.core.movement.MoverTags.IS_FLYING);
+                return GameplayTagContainer.of(MoverTags.IS_FLYING);
             }
 
             @Override
             public void generateMove(
-                    com.lowdragmc.entitystudio.core.movement.MoveState state,
-                    com.lowdragmc.entitystudio.core.movement.MoveInput input,
-                    com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                    com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                    com.lowdragmc.entitystudio.core.movement.ProposedMove out) {}
+                    MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
             @Override
             public void simulate(
-                    com.lowdragmc.entitystudio.core.movement.MoveState state,
-                    com.lowdragmc.entitystudio.core.movement.MoveInput input,
-                    com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                    com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                    com.lowdragmc.entitystudio.core.movement.ProposedMove proposed,
-                    com.lowdragmc.entitystudio.core.movement.MoveExecutor executor,
-                    com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult sweep) {}
+                    MoveState state,
+                    MoveInput input,
+                    MoveEnv env,
+                    SharedSettings settings,
+                    ProposedMove proposed,
+                    MoveExecutor executor,
+                    MoveExecutor.SweepResult sweep) {}
 
             @Override
-            public void onEnter(
-                    com.lowdragmc.entitystudio.core.movement.MoveState state,
-                    String from,
-                    com.lowdragmc.entitystudio.core.movement.MoveEnv env) {
+            public void onEnter(MoveState state, String from, MoveEnv env) {
                 ENTERED.setLength(0);
                 ENTERED.append(id);
             }
 
             @Override
-            public void onExit(
-                    com.lowdragmc.entitystudio.core.movement.MoveState state,
-                    String to,
-                    com.lowdragmc.entitystudio.core.movement.MoveEnv env) {
+            public void onExit(MoveState state, String to, MoveEnv env) {
                 EXITED.setLength(0);
                 EXITED.append(id);
             }
@@ -442,7 +429,7 @@ public final class InstantEffectGameTest {
     public static void aProxyRefusesToQueueOne(GameTestHelper helper) {
         var entity = body(helper);
         MovementComponent mover = entity.movement();
-        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.SIMULATED);
+        mover.assumeRole(MovementRole.SIMULATED);
         assertTrue(helper, "a proxy queues nothing", !mover.queueInstantEffect(JumpImpulseEffect.of(8f)));
         helper.succeed();
     }

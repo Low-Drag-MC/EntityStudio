@@ -4,37 +4,33 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
-import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
-import com.lowdragmc.entitystudio.core.effects.DamageExecution;
-import com.lowdragmc.entitystudio.core.effects.EffectComponents;
-import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.effects.EffectModifier;
-import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.*;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.combat.AttackAction;
-import com.lowdragmc.entitystudio.runtime.combat.AttackActionTypes;
-import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
-import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
-import com.lowdragmc.entitystudio.runtime.combat.Hit;
-import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
-import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
-import com.lowdragmc.entitystudio.runtime.combat.UnknownAttackAction;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.combat.*;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
@@ -90,8 +86,7 @@ public class HitEffectGameTest {
     private static EffectDef withShove(String id, float shove) {
         return EffectDef.builder(id)
                 .execution(DamageExecution.ID)
-                .modifier(EffectModifier.of(
-                        AttributeSets.KNOCKBACK, com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE, shove))
+                .modifier(EffectModifier.of(AttributeSets.KNOCKBACK, ModOp.ADD_BASE, shove))
                 .build();
     }
 
@@ -100,9 +95,7 @@ public class HitEffectGameTest {
         return EffectDef.builder(CALLED_SHOVE)
                 .execution(DamageExecution.ID)
                 .modifier(EffectModifier.of(
-                        AttributeSets.KNOCKBACK,
-                        com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE,
-                        com.lowdragmc.entitystudio.core.effects.EffectMagnitude.setByCaller(SHOVE_BY)))
+                        AttributeSets.KNOCKBACK, ModOp.ADD_BASE, EffectMagnitude.setByCaller(SHOVE_BY)))
                 .build();
     }
 
@@ -110,9 +103,9 @@ public class HitEffectGameTest {
     private static EffectDef heavyOnly() {
         return EffectDef.builder(HEAVY_ONLY)
                 .modifier(new EffectModifier(
-                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.DAMAGE),
-                        com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE,
-                        com.lowdragmc.entitystudio.core.effects.EffectMagnitude.constant(4f),
+                        AttributeRef.of(AttributeSets.DAMAGE),
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.constant(4f),
                         GameplayTagContainer.of(HEAVY),
                         GameplayTagContainer.EMPTY))
                 .build();
@@ -130,13 +123,11 @@ public class HitEffectGameTest {
         return EffectDef.builder(PLAGUE)
                 .lasting(30f)
                 .every(1f, false)
-                .modifier(EffectModifier.of(
-                        AttributeSets.HEALTH, com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE, -1f))
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
                 .build();
     }
 
-    private record Fixture(
-            Entity pig, AbilitySystemComponent system, com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance tree) {}
+    private record Fixture(Entity pig, AbilitySystemComponent system, PrefabInstance tree) {}
 
     private static Fixture attacker(GameTestHelper helper) {
         buildFloor(helper);
@@ -378,8 +369,7 @@ public class HitEffectGameTest {
         List<GameplayEventData> taken = new ArrayList<>();
         var toVictim = victim.system.addEventListener(HIT_TAKEN, taken::add);
         List<Boolean> told = new ArrayList<>();
-        var defender =
-                com.lowdragmc.entitystudio.runtime.collision.Body.of(victim.pig).onTakeHit(h -> told.add(h.blocked()));
+        var defender = Body.of(victim.pig).onTakeHit(h -> told.add(h.blocked()));
         try {
             land(blocked(attacker, victim.pig, doing(STRIKE, 7f).eventToTarget(HIT_TAKEN)));
         } finally {
@@ -456,8 +446,7 @@ public class HitEffectGameTest {
     public static void aBodyWithNoAbilitySystemTakesTheEffectToo(GameTestHelper helper) {
         Fixture attacker = attacker(helper);
         var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
-        plain.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR)
-                .setBaseValue(3d);
+        plain.getAttribute(Attributes.ARMOR).setBaseValue(3d);
         float before = plain.getHealth();
 
         land(hit(attacker, plain, doing(STRIKE, 9f)));
@@ -691,7 +680,7 @@ public class HitEffectGameTest {
         // ⚠️ An arrow, on purpose: it is an Entity and not a LivingEntity, so it has no health, no
         // attributes and nothing for an effect to be about. A window sweeping through one is
         // ordinary, and the answer is to do nothing rather than to reach for numbers it has not got.
-        var arrow = helper.spawn(net.minecraft.world.entity.EntityType.ARROW, new BlockPos(5, 2, 5));
+        var arrow = helper.spawn(EntityType.ARROW, new BlockPos(5, 2, 5));
 
         land(hit(attacker, arrow, doing(STRIKE, 9f)));
 
@@ -887,13 +876,11 @@ public class HitEffectGameTest {
         float before = body.getHealth();
         List<String> order = new ArrayList<>();
         float[] healthWhenTold = {Float.NaN};
-        var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig)
-                .onHit(h -> order.add("attacker"));
-        var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim.pig)
-                .onTakeHit(h -> {
-                    order.add("defender");
-                    healthWhenTold[0] = body.getHealth();
-                });
+        var dealt = Body.of(attacker.pig).onHit(h -> order.add("attacker"));
+        var taken = Body.of(victim.pig).onTakeHit(h -> {
+            order.add("defender");
+            healthWhenTold[0] = body.getHealth();
+        });
         try {
             land(hit(attacker, victim.pig, doing(STRIKE, 7f)));
         } finally {
@@ -920,10 +907,10 @@ public class HitEffectGameTest {
         Fixture victim = victim(helper);
         victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
         List<String> heard = new ArrayList<>();
-        var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig)
+        var dealt = Body.of(attacker.pig)
                 .onInstigatedAnyDamage(info -> heard.add(
                         "dealt " + info.amount() + " to " + info.victim().getId()));
-        var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim.pig)
+        var taken = Body.of(victim.pig)
                 .onAnyDamage(info -> heard.add("took " + info.amount() + " from "
                         + (info.attacker() == null ? "?" : info.attacker().getId())));
         try {
@@ -954,15 +941,13 @@ public class HitEffectGameTest {
         buildFloor(helper);
         var attacker = pig(helper, new BlockPos(1, 2, 1));
         var victim = pig(helper, new BlockPos(3, 2, 3));
-        var maxAbsorption = victim.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_ABSORPTION);
+        var maxAbsorption = victim.getAttribute(Attributes.MAX_ABSORPTION);
         assertTrue(helper, "a pig can hold absorption hearts", maxAbsorption != null);
         maxAbsorption.setBaseValue(20.0);
         victim.setAbsorptionAmount(10f);
         List<String> heard = new ArrayList<>();
-        var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker)
-                .onInstigatedAnyDamage(info -> heard.add("dealt " + info.amount()));
-        var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim)
-                .onAnyDamage(info -> heard.add("took " + info.amount()));
+        var dealt = Body.of(attacker).onInstigatedAnyDamage(info -> heard.add("dealt " + info.amount()));
+        var taken = Body.of(victim).onAnyDamage(info -> heard.add("took " + info.amount()));
         try {
             float before = victim.getHealth();
             victim.hurt(victim.damageSources().mobAttack(attacker), 3f);
@@ -998,16 +983,16 @@ public class HitEffectGameTest {
         Fixture attacker = attacker(helper);
         Fixture victim = victim(helper);
         float before = ((LivingEntity) victim.pig).getHealth();
-        java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.combat.AttackHitEvent> broken = event -> {
+        Consumer<AttackHitEvent> broken = event -> {
             if (event.hit().attacker() == attacker.pig) {
                 throw new IllegalStateException("another mod's bug");
             }
         };
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(broken);
+        NeoForge.EVENT_BUS.addListener(broken);
         try {
             land(hit(attacker, victim.pig, doing(STRIKE, 7f)));
         } finally {
-            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(broken);
+            NeoForge.EVENT_BUS.unregister(broken);
         }
         assertTrue(helper, "the attack's effect landed all the same", ((LivingEntity) victim.pig).getHealth() < before);
         helper.succeed();

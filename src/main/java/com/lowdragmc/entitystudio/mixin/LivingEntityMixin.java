@@ -1,13 +1,24 @@
 package com.lowdragmc.entitystudio.mixin;
 
+import com.lowdragmc.entitystudio.core.ability.VanillaRule;
+import com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge;
+import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
+import com.lowdragmc.entitystudio.runtime.body.BodyDeaths;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Turns off vanilla's velocity integrator for a body an EntityStudio mover is driving.
@@ -56,7 +67,7 @@ public abstract class LivingEntityMixin {
      * The sound a struck body makes, as loud as its {@link com.lowdragmc.entitystudio.core.ability.VanillaRule#HURT_SOUND}
      * says — Minecraft plays it on each client as the damage event arrives, whatever struck it.
      */
-    @org.spongepowered.asm.mixin.injection.ModifyArg(
+    @ModifyArg(
             method = "handleDamageEvent",
             at =
                     @At(
@@ -65,9 +76,7 @@ public abstract class LivingEntityMixin {
                                     "Lnet/minecraft/world/entity/LivingEntity;playSound(Lnet/minecraft/sounds/SoundEvent;FF)V"),
             index = 1)
     private float entitystudio$hurtSoundAsTheBodySays(float volume) {
-        return volume
-                * com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge.factor(
-                        (LivingEntity) (Object) this, com.lowdragmc.entitystudio.core.ability.VanillaRule.HURT_SOUND);
+        return volume * VanillaDamageBridge.factor((LivingEntity) (Object) this, VanillaRule.HURT_SOUND);
     }
 
     @Inject(method = "travel", at = @At("HEAD"), cancellable = true)
@@ -85,12 +94,9 @@ public abstract class LivingEntityMixin {
      * saw nothing and nothing saw it. Either body turned, both are asked where their eyes are.
      */
     @Inject(method = "hasLineOfSight", at = @At("HEAD"), cancellable = true)
-    private void entitystudio$eyesToEyes(
-            net.minecraft.world.entity.Entity other,
-            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
+    private void entitystudio$eyesToEyes(Entity other, CallbackInfoReturnable<Boolean> callback) {
         LivingEntity self = (LivingEntity) (Object) this;
-        if (com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(self).esTurnedUp() == null
-                && com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(other).esTurnedUp() == null) {
+        if (IESEntity.of(self).esTurnedUp() == null && IESEntity.of(other).esTurnedUp() == null) {
             return;
         }
         if (other.level() != self.level()) {
@@ -101,14 +107,10 @@ public abstract class LivingEntityMixin {
         Vec3 to = other.getEyePosition();
         callback.setReturnValue(to.distanceTo(from) <= 128.0
                 && self.level()
-                                .clip(new net.minecraft.world.level.ClipContext(
-                                        from,
-                                        to,
-                                        net.minecraft.world.level.ClipContext.Block.COLLIDER,
-                                        net.minecraft.world.level.ClipContext.Fluid.NONE,
-                                        self))
+                                .clip(new ClipContext(
+                                        from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self))
                                 .getType()
-                        == net.minecraft.world.phys.HitResult.Type.MISS);
+                        == HitResult.Type.MISS);
     }
 
     /**
@@ -119,11 +121,8 @@ public abstract class LivingEntityMixin {
      * asks this too, ahead of the allies question ({@code TargetingConditions.test}).
      */
     @Inject(method = "canAttack(Lnet/minecraft/world/entity/LivingEntity;)Z", at = @At("HEAD"), cancellable = true)
-    private void entitystudio$noTeammateToAttack(
-            LivingEntity target,
-            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
-        if (com.lowdragmc.entitystudio.runtime.ai.perception.Teams.friendsByTeam(
-                (LivingEntity) (Object) this, target)) {
+    private void entitystudio$noTeammateToAttack(LivingEntity target, CallbackInfoReturnable<Boolean> callback) {
+        if (Teams.friendsByTeam((LivingEntity) (Object) this, target)) {
             callback.setReturnValue(false);
         }
     }
@@ -184,7 +183,7 @@ public abstract class LivingEntityMixin {
     private void entitystudio$moverTakesTheReplicatedPosition(
             double x, double y, double z, float yRot, float xRot, int steps, CallbackInfo callback) {
         LivingEntity self = (LivingEntity) (Object) this;
-        var mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(self);
+        var mover = ESEntityRuntime.drivingMover(self);
         if (mover != null) {
             // the mover decides what of it to take - vanilla gets no say either way
             mover.absorbReplicatedPosition(self, x, y, z, yRot, xRot, steps);
@@ -208,7 +207,7 @@ public abstract class LivingEntityMixin {
     @Inject(method = "tickDeath", at = @At("HEAD"), cancellable = true)
     private void entitystudio$heldBodiesStay(CallbackInfo callback) {
         LivingEntity self = (LivingEntity) (Object) this;
-        if (com.lowdragmc.entitystudio.runtime.body.BodyDeaths.holds(self)) {
+        if (BodyDeaths.holds(self)) {
             self.deathTime++;
             callback.cancel();
         }

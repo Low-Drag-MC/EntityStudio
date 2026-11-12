@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
@@ -218,7 +219,7 @@ public class MpBasedBoatScenario implements MPScenario {
     }
 
     /** The driver's place on the boat as this client draws them, in the boat's frame — null until it has both. */
-    private static Vector3f deckOffset(com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {
+    private static Vector3f deckOffset(TestContext ctx) {
         Player driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
         Integer id = ctx.get(BOAT_ID);
         Entity boat = driver == null || id == null ? null : driver.level().getEntity(id);

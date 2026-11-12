@@ -29,6 +29,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
@@ -594,8 +595,7 @@ public final class EsScriptNodes {
      * Writes onto every call node in {@code model} the declaration it mirrors, before the graph is
      * written out. A caller whose entry cannot be found keeps what it last wrote.
      */
-    public static void mirrorRpcCallers(
-            @Nullable com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model) {
+    public static void mirrorRpcCallers(@Nullable GraphModel model) {
         if (model == null) {
             return;
         }
@@ -618,10 +618,7 @@ public final class EsScriptNodes {
 
     /** The declaration of the entry {@code kind}/{@code name} in {@code model}, or null when there is none. */
     @Nullable
-    private static List<EventParams.Param> declaredRpc(
-            @Nullable com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
-            RpcKind kind,
-            String name) {
+    private static List<EventParams.Param> declaredRpc(@Nullable GraphModel model, RpcKind kind, String name) {
         if (model == null || name.isEmpty()) {
             return null;
         }
@@ -637,10 +634,7 @@ public final class EsScriptNodes {
     }
 
     /** Every node in {@code model} that calls the entry {@code kind}/{@code name}. */
-    static List<NodeModel> rpcCallersOf(
-            @Nullable com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
-            RpcKind kind,
-            String name) {
+    static List<NodeModel> rpcCallersOf(@Nullable GraphModel model, RpcKind kind, String name) {
         List<NodeModel> callers = new ArrayList<>();
         if (model == null || name.isEmpty()) {
             return callers;

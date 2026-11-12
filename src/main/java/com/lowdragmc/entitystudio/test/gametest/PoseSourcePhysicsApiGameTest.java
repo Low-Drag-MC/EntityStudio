@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.PreviewPhysicsScene;
+import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -560,7 +561,7 @@ public final class PoseSourcePhysicsApiGameTest {
             assertTrue(
                     helper,
                     "the weak joint broke and said so: " + rig.broken,
-                    rig.broken.equals(java.util.List.of(index[0] + ":braid_3")));
+                    rig.broken.equals(List.of(index[0] + ":braid_3")));
             assertTrue(helper, "its name by its index", "braid_3".equals(rig.physics.findConstraintBoneName(index[0])));
         }
         helper.succeed();

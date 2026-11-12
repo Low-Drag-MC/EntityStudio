@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -74,7 +76,7 @@ public final class AttributeSets {
      * <p>Granted by default at no cost: every one defaults to "exactly as Minecraft does it", and an effect can then
      * move any of them without the prefab having planned for it.
      */
-    public static final String VANILLA = com.lowdragmc.entitystudio.core.ability.VanillaRule.SET;
+    public static final String VANILLA = VanillaRule.SET;
 
     private static final Map<String, AttributeSetDef> DEFS = new ConcurrentHashMap<>();
 
@@ -176,7 +178,7 @@ public final class AttributeSets {
                 continue;
             }
             if (!container.has(def.maxAttribute())) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "attribute-ceiling-" + id + "-" + def.maxAttribute(),
                         "the attribute '{}' is to stay under '{}', which this body has not got — it is under "
                                 + "nothing but its own bounds",
@@ -203,9 +205,7 @@ public final class AttributeSets {
      *         that was entirely blocked
      */
     public static boolean consumeMeta(
-            AttributeContainer container,
-            @Nullable java.util.function.Consumer<Float> onDamage,
-            @Nullable java.util.function.Consumer<Float> onHealing) {
+            AttributeContainer container, @Nullable Consumer<Float> onDamage, @Nullable Consumer<Float> onHealing) {
         boolean any = false;
         any |= consume(container, DAMAGE, -1f, onDamage);
         any |= consume(container, HEALING, 1f, onHealing);
@@ -237,10 +237,7 @@ public final class AttributeSets {
      * would be applied again by the next effect to touch this body.
      */
     private static boolean consume(
-            AttributeContainer container,
-            String meta,
-            float sign,
-            @Nullable java.util.function.Consumer<Float> handler) {
+            AttributeContainer container, String meta, float sign, @Nullable Consumer<Float> handler) {
         if (!container.has(meta)) {
             return false;
         }

@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -39,7 +40,7 @@ class ComponentTickTest {
         final List<Float> ticks = new ArrayList<>();
         private final String type;
         /** Appended to by every ticker sharing one, so the order they ran in is readable. */
-        @org.jetbrains.annotations.Nullable
+        @Nullable
         List<String> order;
 
         Ticker() {

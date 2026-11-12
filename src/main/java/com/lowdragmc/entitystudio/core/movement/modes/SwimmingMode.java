@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.core.movement.transitions.LeaveFluidTransition
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.List;
+import org.joml.Vector3f;
 
 /**
  * In a fluid, under its own power, with a full three axes of control.
@@ -262,7 +263,7 @@ public class SwimmingMode implements MovementMode {
         if (water == null || water.outOfWaterSpeed <= 0f) {
             return;
         }
-        org.joml.Vector3f probe = new org.joml.Vector3f(state.velocity).mul(input.dt);
+        Vector3f probe = new Vector3f(state.velocity).mul(input.dt);
         probe.y += CLIMB_OUT_ROOM - moved.moved.y;
         if (executor.isFree(probe)) {
             state.velocity.y = water.outOfWaterSpeed;

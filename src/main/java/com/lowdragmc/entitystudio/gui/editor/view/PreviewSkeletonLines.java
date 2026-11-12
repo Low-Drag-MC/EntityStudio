@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
+import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.function.IntFunction;
@@ -85,20 +87,13 @@ public final class PreviewSkeletonLines {
         }
         pass(
                 poseStack,
-                buffers.getBuffer(com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes.noDepthLines()),
+                buffers.getBuffer(LDLibRenderTypes.noDepthLines()),
                 rig,
                 at,
                 placed,
                 colour,
                 name -> !emphasise.test(name));
-        pass(
-                poseStack,
-                buffers.getBuffer(com.lowdragmc.entitystudio.client.render.ESRenderTypes.thickNoDepthLines()),
-                rig,
-                at,
-                placed,
-                colour,
-                emphasise);
+        pass(poseStack, buffers.getBuffer(ESRenderTypes.thickNoDepthLines()), rig, at, placed, colour, emphasise);
     }
 
     /** One width's worth of the rig: every joint {@code include} accepts. */

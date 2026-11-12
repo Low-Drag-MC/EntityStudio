@@ -7,19 +7,19 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileReport;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.GraphLayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.turn.GraphTurnGenerator;
+import com.lowdragmc.entitystudio.core.movement.turn.LeashedTurnGenerator;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.VectorEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.example.KnockUpExample;
+import com.lowdragmc.entitystudio.gui.editor.example.LeashTurnExample;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraphDocument;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveReadingEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
@@ -31,7 +31,10 @@ import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.MoveGraphAssets;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +45,7 @@ import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * <b>A movement graph drawn out of real editor nodes, compiled, and run in a solver.</b>
@@ -70,15 +74,12 @@ public final class MoveGraphAuthoringGameTest {
             MoveEnv env,
             SharedSettings settings,
             ProposedMove out) {
-        return group.generate(
-                        state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out)
-                ? out.mixMode
-                : null;
+        return group.generate(state, input, env, settings, new MovementMixer(), out) ? out.mixMode : null;
     }
 
     private static NodeModel add(CustomGraphModelImpl model, Class<?> type, float x, float y) {
         @SuppressWarnings("unchecked")
-        var node = (Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node>) type;
+        var node = (Class<? extends Node>) type;
         return GraphAuthoring.addNode(model, node, new Vector2f(x, y));
     }
 
@@ -581,9 +582,7 @@ public final class MoveGraphAuthoringGameTest {
         assertTrue(
                 helper,
                 "Is Finished is in the movement graph's node menu",
-                com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(MoveResultEditorNodes.IsFinished.class));
+                MoveGraph.NODE_REGISTRY.getNodeClasses().contains(MoveResultEditorNodes.IsFinished.class));
 
         MoveGraphDocument document = new MoveGraphDocument()
                 .mixMode(MoveMixMode.OVERRIDE_VELOCITY)
@@ -591,7 +590,7 @@ public final class MoveGraphAuthoringGameTest {
                 .declare(MoveGraphDocument.Var.of("stop", VarType.FLOAT, 0f));
 
         CustomGraphModelImpl model = document.graph().graphModel;
-        GraphAuthoring.setInputConstant(proposalOf(model), "velocity", new org.joml.Vector3f());
+        GraphAuthoring.setInputConstant(proposalOf(model), "velocity", new Vector3f());
 
         // finished = stop > 0.5, with `stop` a parameter the caller sets
         NodeModel stop = add(model, GetVariableEditorNodes.GetFloat.class, -200, 0);
@@ -652,7 +651,7 @@ public final class MoveGraphAuthoringGameTest {
         ESAssets previous = ESAssets.server();
         ESAssets.installServer(handover(graph));
         try {
-            var declared = com.lowdragmc.entitystudio.runtime.script.MoveGraphAssets.parameters(HANDOVER_REF, "");
+            var declared = MoveGraphAssets.parameters(HANDOVER_REF, "");
             assertEq(helper, "both parameters are mirrored", 2, declared.size());
             for (var param : declared) {
                 assertTrue(
@@ -697,7 +696,7 @@ public final class MoveGraphAuthoringGameTest {
                 .duration(1f)
                 .declare(MoveGraphDocument.Var.of("enabled", VarType.BOOL, 1f))
                 .declare(MoveGraphDocument.Var.of("push", VarType.VECTOR, 1f, 2f, 3f));
-        GraphAuthoring.setInputConstant(proposalOf(document.graph().graphModel), "velocity", new org.joml.Vector3f());
+        GraphAuthoring.setInputConstant(proposalOf(document.graph().graphModel), "velocity", new Vector3f());
 
         CompileReport report = new CompileReport();
         CompiledMoveGraph graph = document.compile(HANDOVER_REF, report);
@@ -706,7 +705,7 @@ public final class MoveGraphAuthoringGameTest {
         ESAssets previous = ESAssets.server();
         ESAssets.installServer(handover(graph));
         try {
-            var declared = com.lowdragmc.entitystudio.runtime.script.MoveGraphAssets.parameters(HANDOVER_REF, "");
+            var declared = MoveGraphAssets.parameters(HANDOVER_REF, "");
             assertEq(helper, "both are mirrored", 2, declared.size());
             assertTrue(
                     helper,
@@ -717,7 +716,7 @@ public final class MoveGraphAuthoringGameTest {
                     helper,
                     "and a vec3 default is the whole vector, got "
                             + declared.get(1).declaredDefault(),
-                    declared.get(1).declaredDefault() instanceof org.joml.Vector3f v
+                    declared.get(1).declaredDefault() instanceof Vector3f v
                             && Math.abs(v.x - 1f) < 1e-4f
                             && Math.abs(v.y - 2f) < 1e-4f
                             && Math.abs(v.z - 3f) < 1e-4f);
@@ -881,7 +880,7 @@ public final class MoveGraphAuthoringGameTest {
             }
             previousStep = step;
         }
-        com.lowdragmc.entitystudio.EntityStudio.LOGGER.info(
+        EntityStudio.LOGGER.info(
                 "[es] descent per tick = {}, carrying = {}",
                 heights.subList(peak, heights.size()),
                 carrying.subList(peak, carrying.size()));
@@ -914,9 +913,8 @@ public final class MoveGraphAuthoringGameTest {
     public static void aFreshGraphAlreadyHasItsProposal(GameTestHelper helper) {
         MoveGraphDocument document = new MoveGraphDocument();
         long proposals = document.graph().graphModel.getNodeModels().stream()
-                .filter(model ->
-                        model instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel custom
-                                && custom.getNode() instanceof MoveResultEditorNodes.Proposed)
+                .filter(model -> model instanceof ICustomNodeModel custom
+                        && custom.getNode() instanceof MoveResultEditorNodes.Proposed)
                 .count();
         assertEq(helper, "exactly one Proposed Move, placed for the author", 1L, proposals);
         helper.succeed();
@@ -942,15 +940,14 @@ public final class MoveGraphAuthoringGameTest {
     @PrefixGameTestTemplate(false)
     public static void theDrawnLeashAgreesWithTheWrittenOne(GameTestHelper helper) {
         CompileReport report = new CompileReport();
-        CompiledMoveGraph drawn = com.lowdragmc.entitystudio.gui.editor.example.LeashTurnExample.graph(50f, 500f)
-                .compile("es:test/leash", report);
+        CompiledMoveGraph drawn = LeashTurnExample.graph(50f, 500f).compile("es:test/leash", report);
         assertTrue(helper, "the drawing compiled: " + report.errors(), drawn != null);
         assertEq(helper, "its two variables are exposed", 2, drawn.parameterCount());
 
-        var byHand = new com.lowdragmc.entitystudio.core.movement.turn.LeashedTurnGenerator();
+        var byHand = new LeashedTurnGenerator();
         byHand.leashDegrees = 50f;
         byHand.headingRate = 500f;
-        var graphed = new com.lowdragmc.entitystudio.core.movement.turn.GraphTurnGenerator();
+        var graphed = new GraphTurnGenerator();
         graphed.graphRef = "es:test/leash";
 
         MoveEnv env = new MoveEnv();
@@ -972,13 +969,13 @@ public final class MoveGraphAuthoringGameTest {
             MoveInput input = new MoveInput();
             input.dt = 0.05f;
             input.controlYaw = sample[1];
-            input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+            input.flags |= MoveFlags.LOOK;
 
             float written = byHand.getTurn(
-                            sample[2], 0f, 0f, state, input, env, settings, input.dt, proposed, new org.joml.Vector3f())
+                            sample[2], 0f, 0f, state, input, env, settings, input.dt, proposed, new Vector3f())
                     .y;
             float graphedTurn = graphed.getTurn(
-                            sample[2], 0f, 0f, state, input, env, settings, input.dt, proposed, new org.joml.Vector3f())
+                            sample[2], 0f, 0f, state, input, env, settings, input.dt, proposed, new Vector3f())
                     .y;
             assertEq(
                     helper,
@@ -993,29 +990,18 @@ public final class MoveGraphAuthoringGameTest {
         MoveInput look = new MoveInput();
         look.dt = 0.05f;
         look.controlYaw = 90f;
-        look.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+        look.flags |= MoveFlags.LOOK;
         assertTrue(
                 helper,
                 "a body past the leash is really dragged",
-                Math.abs(graphed.getTurn(
-                                        0f,
-                                        0f,
-                                        0f,
-                                        still,
-                                        look,
-                                        env,
-                                        settings,
-                                        look.dt,
-                                        proposed,
-                                        new org.joml.Vector3f())
-                                .y)
+                Math.abs(graphed.getTurn(0f, 0f, 0f, still, look, env, settings, look.dt, proposed, new Vector3f()).y)
                         > 100f);
         look.controlYaw = 40f;
         assertEq(
                 helper,
                 "and one inside it is not",
                 0f,
-                graphed.getTurn(0f, 0f, 0f, still, look, env, settings, look.dt, proposed, new org.joml.Vector3f()).y,
+                graphed.getTurn(0f, 0f, 0f, still, look, env, settings, look.dt, proposed, new Vector3f()).y,
                 1e-2f);
 
         // ⭐⭐⭐ And the values an AUTHOR typed on the generator's own rows beat the graph's
@@ -1024,8 +1010,7 @@ public final class MoveGraphAuthoringGameTest {
         graphed.setValue("leash", 0, 1, 10f);
         byHand.leashDegrees = 10f;
         look.controlYaw = 40f;
-        float tightened =
-                graphed.getTurn(0f, 0f, 0f, still, look, env, settings, look.dt, proposed, new org.joml.Vector3f()).y;
+        float tightened = graphed.getTurn(0f, 0f, 0f, still, look, env, settings, look.dt, proposed, new Vector3f()).y;
         assertTrue(
                 helper,
                 "the author's 10 is in force, not the drawing's 50; got " + tightened,
@@ -1033,7 +1018,7 @@ public final class MoveGraphAuthoringGameTest {
         assertEq(
                 helper,
                 "and it still agrees with the written one at the new setting",
-                byHand.getTurn(0f, 0f, 0f, still, look, env, settings, look.dt, proposed, new org.joml.Vector3f()).y,
+                byHand.getTurn(0f, 0f, 0f, still, look, env, settings, look.dt, proposed, new Vector3f()).y,
                 tightened,
                 1e-2f);
         helper.succeed();

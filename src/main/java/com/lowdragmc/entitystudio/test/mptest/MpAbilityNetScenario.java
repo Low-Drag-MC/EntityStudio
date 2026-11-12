@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
-import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
-import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
-import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
-import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
+import com.lowdragmc.entitystudio.core.ability.*;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
@@ -85,7 +84,7 @@ public class MpAbilityNetScenario implements MPScenario {
     private static final class RestartsOnCancel implements GameplayAbility {
         /** This run's listener — taken back as the run ends, so the one instance does not pile them up. */
         @Nullable
-        private com.lowdragmc.entitystudio.core.util.Subscription heard;
+        private Subscription heard;
 
         @Override
         public void onActivate(AbilityActivation run) {
@@ -125,7 +124,7 @@ public class MpAbilityNetScenario implements MPScenario {
     private static final class Confirmer implements GameplayAbility {
         @Override
         public void onActivate(AbilityActivation run) {
-            var task = com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask.waitConfirmCancel(run);
+            var task = WaitConfirmCancelTask.waitConfirmCancel(run);
             task.onConfirm.add(confirmed -> {
                 CONFIRMS.incrementAndGet();
                 run.end(false);
@@ -173,8 +172,8 @@ public class MpAbilityNetScenario implements MPScenario {
         GameplayAbilities.define(CONFIRMER, Confirmer::new);
         GameplayAbilities.define(
                 RESTARTER,
-                AbilitySettings.NONE.withNet(AbilityNetSettings.DEFAULT.withInstancingPolicy(
-                        com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_ACTOR)),
+                AbilitySettings.NONE.withNet(
+                        AbilityNetSettings.DEFAULT.withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR)),
                 RestartsOnCancel::new);
         GameplayAbilities.define(
                 BREAKS_ON_OWNER,

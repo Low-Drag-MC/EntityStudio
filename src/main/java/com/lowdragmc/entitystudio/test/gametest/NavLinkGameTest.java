@@ -15,13 +15,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.navigation.NavBlockLinks;
-import com.lowdragmc.entitystudio.runtime.navigation.NavInvoker;
-import com.lowdragmc.entitystudio.runtime.navigation.NavLinkComponent;
-import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
-import com.lowdragmc.entitystudio.runtime.navigation.NavPointLink;
-import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
-import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.*;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +27,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -328,18 +323,14 @@ public final class NavLinkGameTest {
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void aBlockThatMakesALinkHasItWhileItIsThere(GameTestHelper helper) {
-        NavBlockLinks.register(LODESTONE_LINK, new com.lowdragmc.entitystudio.runtime.navigation.NavBlockLink() {
+        NavBlockLinks.register(LODESTONE_LINK, new NavBlockLink() {
             @Override
-            public boolean matches(net.minecraft.world.level.block.state.BlockState state) {
+            public boolean matches(BlockState state) {
                 return state.is(Blocks.LODESTONE);
             }
 
             @Override
-            public void links(
-                    ServerLevel level,
-                    BlockPos pos,
-                    net.minecraft.world.level.block.state.BlockState state,
-                    Consumer<NavLink> out) {
+            public void links(ServerLevel level, BlockPos pos, BlockState state, Consumer<NavLink> out) {
                 out.accept(NavLink.between(
                                 pos.getX() + 0.5,
                                 pos.getY() + 1,

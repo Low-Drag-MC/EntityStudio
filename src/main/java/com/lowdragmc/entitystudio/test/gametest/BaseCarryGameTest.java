@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
@@ -32,6 +33,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3d;
 
 /**
  * <b>How a body on a base is carried</b> (doc 58-2): the base settled at the end of the tick along the body's down,
@@ -129,7 +131,7 @@ public final class BaseCarryGameTest {
         try {
             Platform platform = PLATFORMS.standOn(body, body.getX(), body.getY(), body.getZ(), 0.0);
             float deck = 0.2f * helper.getLevel().tickRateManager().tickrate();
-            platform.velocity = new org.joml.Vector3d(deck, 0, 0);
+            platform.velocity = new Vector3d(deck, 0, 0);
             ESGameTestHelpers.tick(body);
             for (int i = 0; i < 4; i++) {
                 platform.x += 0.2;
@@ -754,7 +756,7 @@ public final class BaseCarryGameTest {
             double z = body.getZ();
             double serverX = platform.x;
             long frame = ESGameTestHelpers.clearFrame(body.level());
-            com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline timeline = null;
+            ProxyTimeline timeline = null;
             for (int n = 0; n < 8; n++) {
                 timeline = ESGameTestHelpers.tellProxy(mover, body.level(), frame + n, said -> {
                     said.setLocationWorld(serverX + 1.0, y, z);

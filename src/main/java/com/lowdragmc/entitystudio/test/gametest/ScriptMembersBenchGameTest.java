@@ -23,8 +23,11 @@ import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import net.minecraft.gametest.framework.GameTest;
@@ -125,9 +128,8 @@ public final class ScriptMembersBenchGameTest {
         }
 
         // last, since a wait left pending keeps the run's outputs for as long as it is (KilaGraph CONVENTIONS §10)
-        java.util.List<com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel> waits =
-                run.runner().graph().entriesOf(MemberNodes.CallLatent.class);
-        java.util.List<Object> started = new java.util.ArrayList<>();
+        List<NodeModel> waits = run.runner().graph().entriesOf(MemberNodes.CallLatent.class);
+        List<Object> started = new ArrayList<>();
         Result[] latent = measureLatent(run.script(), waits, started);
         EntityStudio.LOGGER.info(
                 "[es bench] ===== a latent call reached while it waits, one Noop's cost taken off =====");
@@ -161,10 +163,7 @@ public final class ScriptMembersBenchGameTest {
      * costs every tick — against one {@code Noop}. The Delay lets its wait run on; the Retriggerable one sets its
      * timer again, which is a timer's worth of allocation, as it was as a node of its own.
      */
-    private static Result[] measureLatent(
-            ScriptComponent script,
-            java.util.List<com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel> waits,
-            java.util.List<Object> started) {
+    private static Result[] measureLatent(ScriptComponent script, List<NodeModel> waits, List<Object> started) {
         String[] events = {"noopOnce", "delayPending", "retriggerPending"};
         Runnable[] bodies = new Runnable[events.length];
         for (int i = 0; i < events.length; i++) {
@@ -273,7 +272,7 @@ public final class ScriptMembersBenchGameTest {
 
     /** Bytes this thread allocates per run, or -1 where the JVM keeps no per-thread count. */
     private static double allocatedPerRun(Runnable body, int runs) {
-        if (!(ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean counter)
+        if (!(ManagementFactory.getThreadMXBean() instanceof ThreadMXBean counter)
                 || !counter.isThreadAllocatedMemorySupported()) {
             return -1;
         }

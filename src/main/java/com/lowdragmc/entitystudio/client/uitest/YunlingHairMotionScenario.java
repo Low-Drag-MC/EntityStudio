@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.CameraType;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.levelgen.Heightmap;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -71,8 +72,7 @@ public class YunlingHairMotionScenario implements UIScenario {
                     double x = player.getX() + 200, z = player.getZ() + 230;
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level()
-                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 0f);
                     player.setDeltaMovement(0, 0, 0);
                 })

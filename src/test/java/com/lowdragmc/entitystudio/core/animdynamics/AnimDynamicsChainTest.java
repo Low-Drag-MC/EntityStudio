@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import java.util.List;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -314,7 +315,7 @@ class AnimDynamicsChainTest {
     void aPlanarLimitIsAFloor() {
         AnimDynamicsSettings settings = free();
         AnimDynamicsSim sim = new AnimDynamicsSim();
-        sim.measure(new org.joml.Matrix4f(), new org.joml.Matrix4f(), 9.8f, settings);
+        sim.measure(new Matrix4f(), new Matrix4f(), 9.8f, settings);
         // ⚠️ Below the first link's reach and above the second's. A plane constrains body CENTRES
         // (Unreal's ConstrainPlanar does the same), so a floor closer than the first link would
         // hold the centres up while the joints between them hung below it — a jammed chain, not a

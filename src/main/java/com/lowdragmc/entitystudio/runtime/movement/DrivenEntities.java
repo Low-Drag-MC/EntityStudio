@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>"Is an EntityStudio mover in charge of this body?"</b> — the one question vanilla suppression
@@ -41,7 +42,7 @@ public final class DrivenEntities {
      * boolean, for the callers that then have to go and find it — asking twice is two lookups and,
      * worse, two chances for the two answers to be about different objects.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public static MovementComponent drivingMover(Entity entity) {
         return entity.isPassenger() ? null : ESEntityRuntime.drivingMover(entity);
     }

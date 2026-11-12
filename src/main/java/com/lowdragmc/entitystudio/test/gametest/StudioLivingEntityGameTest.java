@@ -7,13 +7,20 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -166,10 +173,8 @@ public class StudioLivingEntityGameTest {
 
         // ⚠️ Somebody else's, with an id that is not ours — a potion, a trinket, another mod.
         var ceiling = body.getAttribute(Attributes.MAX_HEALTH);
-        ceiling.addPermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
-                net.minecraft.resources.ResourceLocation.parse("estest:someone_else"),
-                8d,
-                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+        ceiling.addPermanentModifier(new AttributeModifier(
+                ResourceLocation.parse("estest:someone_else"), 8d, AttributeModifier.Operation.ADD_VALUE));
         body.setHealth(28f);
         frameThenTick(body);
 
@@ -187,9 +192,8 @@ public class StudioLivingEntityGameTest {
                 EPS);
 
         float before = body.getHealth();
-        system.applyEffectToSelf(EffectDef.instant(
-                "estest:scratch",
-                com.lowdragmc.entitystudio.core.effects.EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        system.applyEffectToSelf(
+                EffectDef.instant("estest:scratch", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
 
         assertEq(helper, "⚠️ one point of damage takes exactly one", 1f, before - body.getHealth(), EPS);
         helper.succeed();
@@ -251,7 +255,7 @@ public class StudioLivingEntityGameTest {
         var server = helper.getLevel().getServer();
         var source = server.createCommandSourceStack()
                 .withLevel(helper.getLevel())
-                .withPosition(helper.absoluteVec(new net.minecraft.world.phys.Vec3(2, 2, 2)));
+                .withPosition(helper.absoluteVec(new Vec3(2, 2, 2)));
 
         server.getCommands().performPrefixedCommand(source, "es spawn alive estest:no_such_prefab");
         server.getCommands().performPrefixedCommand(source, "es spawn estest:no_such_prefab");
@@ -262,9 +266,7 @@ public class StudioLivingEntityGameTest {
         // ⚠️⚠️ Scoped to this test's own box: `getEntities` without one reads the WHOLE level, and
         // the other tests in this file are standing in it. That read "expected 1, got 2" the first
         // time, which looks exactly like the command spawning twice.
-        var box = new net.minecraft.world.phys.AABB(
-                helper.absoluteVec(new net.minecraft.world.phys.Vec3(0, 0, 0)),
-                helper.absoluteVec(new net.minecraft.world.phys.Vec3(8, 8, 8)));
+        var box = new AABB(helper.absoluteVec(new Vec3(0, 0, 0)), helper.absoluteVec(new Vec3(8, 8, 8)));
         assertEq(
                 helper,
                 "the alive branch made a living body",
@@ -295,14 +297,12 @@ public class StudioLivingEntityGameTest {
         var server = helper.getLevel().getServer();
         var source = server.createCommandSourceStack()
                 .withLevel(helper.getLevel())
-                .withPosition(helper.absoluteVec(new net.minecraft.world.phys.Vec3(4, 2, 4)))
-                .withRotation(new net.minecraft.world.phys.Vec2(0f, 180f));
+                .withPosition(helper.absoluteVec(new Vec3(4, 2, 4)))
+                .withRotation(new Vec2(0f, 180f));
 
         server.getCommands().performPrefixedCommand(source, "es spawn alive estest:no_such_prefab");
 
-        var box = new net.minecraft.world.phys.AABB(
-                helper.absoluteVec(new net.minecraft.world.phys.Vec3(0, 0, 0)),
-                helper.absoluteVec(new net.minecraft.world.phys.Vec3(8, 8, 8)));
+        var box = new AABB(helper.absoluteVec(new Vec3(0, 0, 0)), helper.absoluteVec(new Vec3(8, 8, 8)));
         var made = helper.getLevel().getEntities(ESEntities.STUDIO_LIVING.get(), box, e -> true);
         assertEq(helper, "the command made one living body", (Object) 1, made.size());
         StudioLivingEntity body = made.getFirst();
@@ -311,11 +311,11 @@ public class StudioLivingEntityGameTest {
             assertTrue(
                     helper,
                     "its look is the way it was put down, at " + body.getYRot(),
-                    net.minecraft.util.Mth.degreesDifferenceAbs(body.getYRot(), 180f) < 1e-3f);
+                    Mth.degreesDifferenceAbs(body.getYRot(), 180f) < 1e-3f);
             assertTrue(
                     helper,
                     "and so is its body, at " + body.yBodyRot,
-                    net.minecraft.util.Mth.degreesDifferenceAbs(body.yBodyRot, 180f) < 1e-3f);
+                    Mth.degreesDifferenceAbs(body.yBodyRot, 180f) < 1e-3f);
             helper.succeed();
         });
     }

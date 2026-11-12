@@ -11,6 +11,7 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
+import com.lowdragmc.minebox3d.mc.sync.SyncedBodies;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
 import com.lowdragmc.minebox3d.physics.BodyType;
@@ -81,7 +82,7 @@ public class MpPhysicsBodyScenario implements MPScenario {
                 })
                 .waitUntil("the crate simulated here, round it", ctx -> {
                     var crate = EsMpClient.replicaNamed(ctx, CRATE);
-                    return crate != null && com.lowdragmc.minebox3d.mc.sync.SyncedBodies.isSimulated(crate);
+                    return crate != null && SyncedBodies.isSimulated(crate);
                 })
                 .step("note its corrections and runs again", ctx -> {
                     ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied());

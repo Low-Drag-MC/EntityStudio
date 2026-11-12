@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
 import com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe;
+import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -8,6 +9,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -191,7 +193,7 @@ public final class BlockColumnProbe implements GroundProbe {
         try {
             return level.getBlockState(at);
         } catch (Exception e) {
-            return net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+            return Blocks.AIR.defaultBlockState();
         }
     }
 
@@ -252,7 +254,7 @@ public final class BlockColumnProbe implements GroundProbe {
         float[] tops = new float[256];
         VoxelShape shape = state.getCollisionShape(level, pos);
         if (shape.isEmpty()) {
-            java.util.Arrays.fill(tops, NOTHING);
+            Arrays.fill(tops, NOTHING);
             return tops;
         }
         for (int cz = 0; cz < 16; cz++) {

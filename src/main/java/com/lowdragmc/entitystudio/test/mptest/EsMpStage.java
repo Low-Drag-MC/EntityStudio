@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
@@ -133,7 +134,7 @@ public final class EsMpStage {
 
     /** The controller the dedicated server holds for the driver, or null when it has none. */
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent driverController(ServerContext sc) {
+    public static ControllerComponent driverController(ServerContext sc) {
         return ESEntityRuntime.drivingController(sc.player(DRIVER));
     }
 

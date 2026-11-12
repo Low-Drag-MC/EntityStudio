@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
@@ -10,6 +12,7 @@ import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.gui.editor.example.AresMoves;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
+import com.lowdragmc.entitystudio.gui.editor.example.TargetHealthBars;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -30,10 +33,7 @@ import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
-import com.lowdragmc.lowdraglib2.uitest.ServerContext;
-import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.*;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -314,9 +314,9 @@ public class AresWitherQueenBossScenario implements UIScenario {
             Map<String, String> comboMoveOf = sc.get(COMBO_MOVE_OF);
             ESEntityRuntime.find(boss(sc), AnimationBlueprintComponent.class)
                     .montages()
-                    .addListener(new com.lowdragmc.entitystudio.core.montage.MontageListener() {
+                    .addListener(new MontageListener() {
                         @Override
-                        public void onMontageStarted(com.lowdragmc.entitystudio.core.montage.MontageInstance instance) {
+                        public void onMontageStarted(MontageInstance instance) {
                             String move = comboMoveOf.get(instance.montage().name());
                             if (move != null) {
                                 started.add(COMBO_MOVE + move);
@@ -385,9 +385,7 @@ public class AresWitherQueenBossScenario implements UIScenario {
         // the worn queen hangs a health bar over whatever she strikes; the boss does not — the player has their hearts
         s.checkServer(
                 "⭐ and hang no bar over the player's head",
-                sc -> ESEntityRuntime.instance(
-                                sc.player(), com.lowdragmc.entitystudio.gui.editor.example.TargetHealthBars.MOUNT)
-                        == null);
+                sc -> ESEntityRuntime.instance(sc.player(), TargetHealthBars.MOUNT) == null);
         s.server(
                 "what she did",
                 sc -> sc.log("her moves: " + picks(sc) + "; the player at "
@@ -1100,7 +1098,7 @@ public class AresWitherQueenBossScenario implements UIScenario {
 
     /** This client's copy of her. */
     @Nullable
-    private static Entity clientBoss(com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {
+    private static Entity clientBoss(TestContext ctx) {
         Integer id = ctx.get(BOSS);
         return id == null || ctx.mc().level == null ? null : ctx.mc().level.getEntity(id);
     }

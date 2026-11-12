@@ -58,15 +58,20 @@ import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveInputField;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
+import com.lowdragmc.entitystudio.core.warp.WarpRotationMethod;
+import com.lowdragmc.entitystudio.core.warp.WarpRotationType;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
@@ -95,18 +100,9 @@ import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.*;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
@@ -120,8 +116,8 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
-import com.lowdragmc.entitystudio.runtime.notify.SteeredBy;
+import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
+import com.lowdragmc.entitystudio.runtime.notify.*;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
@@ -138,6 +134,7 @@ import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
@@ -152,6 +149,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.math.MultiplyNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.SubtractNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.geometry.BlockPosNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -163,6 +161,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -339,9 +340,8 @@ public final class SnowSwordExample {
      * What a move's committed part holds back: jumping and crouching (the user, 2026-10-27: 攻击的时候不可以一边打一边跳).
      * Not the walk — see {@code ComboGraphs.lockWindow}.
      */
-    static final List<com.lowdragmc.entitystudio.core.movement.MoveInputField> LOCKED_WHILE_SWINGING = List.of(
-            com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.JUMP,
-            com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.CROUCH);
+    static final List<MoveInputField> LOCKED_WHILE_SWINGING =
+            List.of(CharacterIntentBlock.JUMP, CharacterIntentBlock.CROUCH);
     /** And the one a move has when it readies the slash ({@link SnowSwordMoves.Move#readyWindow}). */
     public static final String READY_TRACK = "Ready";
     /** The aim windows' tracks: a thing locked onto, carried to and faced; the way a key asked — see {@link #aimWindow}. */
@@ -487,12 +487,12 @@ public final class SnowSwordExample {
         if (body == null || body.physicsTwin() == null) {
             return null;
         }
-        var mover = root.getComponentInChildren(com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class);
+        var mover = root.getComponentInChildren(MovementComponent.class);
         if (mover == null) {
             return null;
         }
         var was = mover.getRigidBodies();
-        mover.setRigidBodies(com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS);
+        mover.setRigidBodies(RigidBodyInteraction.PHYSICS);
         try {
             return CharacterExample.writePrefab(body.physicsTwin(), root);
         } finally {
@@ -723,9 +723,9 @@ public final class SnowSwordExample {
      */
     static ImportSettings importSettings(ImportSettings over) {
         ImportSelection selection = over.selection();
-        Set<String> left = new java.util.HashSet<>(selection.excluded().getOrDefault(ImportedKind.ANIMATION, Set.of()));
+        Set<String> left = new HashSet<>(selection.excluded().getOrDefault(ImportedKind.ANIMATION, Set.of()));
         left.addAll(SnowSwordMoves.LEFTOVER_CLIPS);
-        Map<ImportedKind, Set<String>> excluded = new java.util.EnumMap<>(ImportedKind.class);
+        Map<ImportedKind, Set<String>> excluded = new EnumMap<>(ImportedKind.class);
         excluded.putAll(selection.excluded());
         excluded.put(ImportedKind.ANIMATION, left);
         return over.facingAuthoredForward()
@@ -1235,8 +1235,7 @@ public final class SnowSwordExample {
                     committed,
                     length - committed,
                     INTERRUPT_TRACK,
-                    new com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify(
-                            List.of(SnowSwordMoves.BLOCK_ABILITY))));
+                    new InterruptWindowNotify(List.of(SnowSwordMoves.BLOCK_ABILITY))));
         }
         if (move.chained()) {
             float until = Math.min(length, move.committedUntil() + SnowSwordMoves.CHAIN_GRACE);
@@ -1248,11 +1247,7 @@ public final class SnowSwordExample {
         }
         // its cancel point: where its committed part ends, and what follows goes on
         if (committed < length) {
-            notifies.add(NotifyEvent.instant(
-                    0,
-                    committed,
-                    CANCEL_TRACK,
-                    new com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify()));
+            notifies.add(NotifyEvent.instant(0, committed, CANCEL_TRACK, new ComboCancelPointNotify()));
         }
         for (SnowSwordMoves.Blow blow : move.blows()) {
             notifies.add(blowWindow(blow.from(), Math.min(blow.to(), length) - blow.from(), damageRef, move.damage()));
@@ -1284,19 +1279,13 @@ public final class SnowSwordExample {
         notifies.add(aimWindow(
                 SnowSwordMoves.AIM_FACE,
                 false,
-                com.lowdragmc.entitystudio.core.warp.WarpRotationType.FACING,
+                WarpRotationType.FACING,
                 0f,
                 Math.min(move.lastContact(), length),
                 faceTrack));
         int wayTrack = tracks.size();
         tracks.add(new NotifyTrack(WAY_TRACK));
-        notifies.add(aimWindow(
-                SnowSwordMoves.AIM_WAY,
-                true,
-                com.lowdragmc.entitystudio.core.warp.WarpRotationType.DEFAULT,
-                0f,
-                landsBy,
-                wayTrack));
+        notifies.add(aimWindow(SnowSwordMoves.AIM_WAY, true, WarpRotationType.DEFAULT, 0f, landsBy, wayTrack));
         Montage montage = new Montage(
                 prefix + move.name(),
                 Montage.DEFAULT_GROUP,
@@ -1331,20 +1320,14 @@ public final class SnowSwordExample {
      * play locks that itself ({@link #movesGraph}).
      */
     private static NotifyEvent aimWindow(
-            String target,
-            boolean carries,
-            @Nullable com.lowdragmc.entitystudio.core.warp.WarpRotationType turns,
-            float start,
-            float end,
-            int track) {
-        com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify window =
-                new com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify(target);
+            String target, boolean carries, @Nullable WarpRotationType turns, float start, float end, int track) {
+        MotionWarpNotify window = new MotionWarpNotify(target);
         window.setWarpTranslation(carries);
         window.setWarpRotation(turns != null);
         if (turns != null) {
             window.setRotationType(turns);
         }
-        window.setRotationMethod(com.lowdragmc.entitystudio.core.warp.WarpRotationMethod.CONSTANT_RATE);
+        window.setRotationMethod(WarpRotationMethod.CONSTANT_RATE);
         window.setWarpMaxRotationRate(SnowSwordMoves.AIM_TURN_RATE);
         return NotifyEvent.state(0, start, Math.max(0.05f, end - start), track, window);
     }
@@ -1491,8 +1474,7 @@ public final class SnowSwordExample {
                 start,
                 Math.max(0.05f, end - start),
                 2,
-                new com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify(
-                        List.of(SnowSwordMoves.MOVES_ABILITY)));
+                new InterruptWindowNotify(List.of(SnowSwordMoves.MOVES_ABILITY)));
     }
 
     // ---- the abilities ----
@@ -1584,7 +1566,7 @@ public final class SnowSwordExample {
             ComboLink link = new ComboLink(
                             way.from() == null ? null : boxes.get(way.from()).id(),
                             boxes.get(way.to()).id())
-                    .setInput(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(way.input()))
+                    .setInput(GameplayTag.of(way.input()))
                     .setWindow(way.window())
                     .setImmediate(way.immediate());
             if (!way.requires().isEmpty() || !way.ignores().isEmpty()) {
@@ -1668,10 +1650,7 @@ public final class SnowSwordExample {
         String pin = "next";
         float y = 0f;
         for (SnowSwordMoves.Move move : SnowSwordMoves.MOVES) {
-            NodeModel named = addNode(
-                    model,
-                    com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode.class,
-                    new Vector2f(240, y + 120));
+            NodeModel named = addNode(model, MatchesNode.class, new Vector2f(240, y + 120));
             wire(model, starting, "move", named, "in");
             setInputConstant(named, "pattern", move.name());
             NodeModel which = addNode(model, BranchNode.class, new Vector2f(480, y));
@@ -1683,11 +1662,7 @@ public final class SnowSwordExample {
             NodeModel found = addNode(model, BranchNode.class, new Vector2f(960, y));
             wire(model, aimed, aim.out(), found, "in");
             wire(model, aimed, aim.aimed(), found, "cond");
-            NodeModel lock = addFunction(
-                    model,
-                    com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.class,
-                    "setComboMoveTurn",
-                    new Vector2f(1200, y));
+            NodeModel lock = addFunction(model, AbilityActivation.class, "setComboMoveTurn", new Vector2f(1200, y));
             setInputConstant(lock, "turn", RootMotionTurn.LOCKED);
             wire(model, found, "trueExec", lock, "trigger");
             from = which;
@@ -1989,12 +1964,11 @@ public final class SnowSwordExample {
 
     /** Every joint of the graph's rig to the object of its name under {@code root}. */
     private static void bindByName(AnimationBlueprintComponent graph, ESObject root) {
-        var skeleton = AssetLookup.findByRef(
-                com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource.INSTANCE, graph.skeletonRef());
+        var skeleton = AssetLookup.findByRef(SkeletonResource.INSTANCE, graph.skeletonRef());
         if (skeleton == null || skeleton.jointCount() == 0) {
             throw new IllegalStateException("no rig at " + graph.skeletonRef());
         }
-        Map<String, ESObject> byName = new java.util.HashMap<>();
+        Map<String, ESObject> byName = new HashMap<>();
         ESObject.collectByName(root, byName);
         graph.setRootBone(byName.get(skeleton.joint(0).name()));
         ESObject[] bones = new ESObject[skeleton.jointCount()];
@@ -2046,7 +2020,7 @@ public final class SnowSwordExample {
         abilities.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA));
         root.addComponent(abilities);
         // what each move is aimed at as it plays — the warp targets its windows bend toward (ComboGraphs.aimFunction)
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent());
+        root.addComponent(new MotionWarpingComponent());
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
         mover.settings().characterMovement().maxSpeed = WALK_SPEED;

@@ -7,6 +7,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -39,7 +40,7 @@ public final class LivePhotonFx {
     private final List<PhotonFxInstance> live = new ArrayList<>();
     /** The level an editor preview plays this tree's effects into; null for a tree that rides an entity. */
     @Nullable
-    private net.minecraft.world.level.Level previewLevel;
+    private Level previewLevel;
 
     private LivePhotonFx() {}
 
@@ -49,12 +50,12 @@ public final class LivePhotonFx {
      * entity's level and needs none; a preview's tree rides nothing, and whoever built the
      * preview says here where its effects go.
      */
-    public void bindLevel(@Nullable net.minecraft.world.level.Level level) {
+    public void bindLevel(@Nullable Level level) {
         previewLevel = level;
     }
 
     @Nullable
-    public net.minecraft.world.level.Level previewLevel() {
+    public Level previewLevel() {
         return previewLevel;
     }
 

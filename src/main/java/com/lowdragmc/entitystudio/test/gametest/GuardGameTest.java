@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
@@ -17,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.NegateNode;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -26,7 +28,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -98,8 +106,7 @@ public final class GuardGameTest {
         wire(model, assign, "next", pay, "trigger");
         wire(model, assign, MemberNodes.RESULT, pay, "specHandle");
         // the handle it went on under; -1 when it did not
-        NodeModel paidHandle = addNode(
-                model, com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode.class, new Vector2f(3000, 200));
+        NodeModel paidHandle = addNode(model, GreaterEqualNode.class, new Vector2f(3000, 200));
         wire(model, pay, MemberNodes.RESULT, paidHandle, "a");
         // ⚠️ 0f: the pin is a float, and an Integer constant fails to save and falls back to the default
         setInputConstant(paidHandle, "b", 0f);
@@ -113,9 +120,7 @@ public final class GuardGameTest {
         return EffectDef.instant(
                 COST_REF,
                 EffectModifier.of(
-                        AttributeSets.STAMINA,
-                        ModOp.ADD_BASE,
-                        EffectMagnitude.setByCaller(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(COST))));
+                        AttributeSets.STAMINA, ModOp.ADD_BASE, EffectMagnitude.setByCaller(GameplayTag.of(COST))));
     }
 
     private record Guard(Pig pig, ScriptComponent script, AbilitySystemComponent system) {
@@ -174,7 +179,7 @@ public final class GuardGameTest {
         return before - guard.pig().getHealth();
     }
 
-    private static void ticks(net.minecraft.world.entity.Entity entity, int times) {
+    private static void ticks(Entity entity, int times) {
         for (int i = 0; i < times; i++) {
             frameThenTick(entity);
         }
@@ -301,7 +306,7 @@ public final class GuardGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSkeletonsArrowIsBlockedFromTheFrontAndLandsFromBehind(GameTestHelper helper) {
         Guard guard = guard(helper);
-        var skeleton = helper.spawn(net.minecraft.world.entity.EntityType.SKELETON, new BlockPos(1, 2, 1));
+        var skeleton = helper.spawn(EntityType.SKELETON, new BlockPos(1, 2, 1));
         skeleton.setNoAi(true);
         skeleton.setPos(guard.pig().getX(), guard.pig().getY(), guard.pig().getZ() + 8);
 
@@ -316,7 +321,7 @@ public final class GuardGameTest {
      * A real arrow owned by {@code owner}, two blocks out on the side {@code side} says (+1 in front, −1
      * behind) and flying at the guard's middle, ticked until it lands; what the guard lost.
      */
-    private static float shoot(GameTestHelper helper, Guard guard, net.minecraft.world.entity.Entity owner, int side) {
+    private static float shoot(GameTestHelper helper, Guard guard, Entity owner, int side) {
         Pig pig = guard.pig();
         float before = pig.getHealth();
         pig.invulnerableTime = 0;
@@ -325,16 +330,10 @@ public final class GuardGameTest {
         for (double z = Math.min(at.z, pig.getZ()); z <= Math.max(at.z, pig.getZ()); z += 0.5) {
             BlockPos on = BlockPos.containing(at.x, at.y, z);
             if (!pig.level().getBlockState(on).isAir()) {
-                pig.level().setBlockAndUpdate(on, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+                pig.level().setBlockAndUpdate(on, Blocks.AIR.defaultBlockState());
             }
         }
-        var arrow = new net.minecraft.world.entity.projectile.Arrow(
-                pig.level(),
-                at.x,
-                at.y,
-                at.z,
-                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW),
-                null);
+        var arrow = new Arrow(pig.level(), at.x, at.y, at.z, new ItemStack(Items.ARROW), null);
         arrow.setOwner(owner);
         arrow.setDeltaMovement(0, 0, -1.5 * side);
         for (int i = 0; i < 4 && !arrow.isRemoved() && pig.getHealth() == before; i++) {

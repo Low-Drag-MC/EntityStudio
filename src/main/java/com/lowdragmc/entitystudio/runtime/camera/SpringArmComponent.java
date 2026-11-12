@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.IChildSpace;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -507,8 +508,8 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
             return;
         }
         float alpha = Math.min(1f, Math.max(0f, rotationLagSpeed * deltaSeconds));
-        yaw = net.minecraft.util.Mth.rotLerp(alpha, yaw, targetYaw);
-        pitch = net.minecraft.util.Mth.lerp(alpha, pitch, targetPitch);
+        yaw = Mth.rotLerp(alpha, yaw, targetYaw);
+        pitch = Mth.lerp(alpha, pitch, targetPitch);
     }
 
     /**

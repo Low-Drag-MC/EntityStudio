@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -453,7 +454,7 @@ public final class Mirror {
             }
             made.add(other);
         }
-        return new java.util.HashSet<>(made).equals(new java.util.HashSet<>(bones)) ? null : made;
+        return new HashSet<>(made).equals(new HashSet<>(bones)) ? null : made;
     }
 
     /** Whether {@code bones} across are themselves: a chain on the middle, or on both sides already. */
@@ -466,7 +467,7 @@ public final class Mirror {
             }
             made.add(other);
         }
-        return new java.util.HashSet<>(made).equals(new java.util.HashSet<>(bones));
+        return new HashSet<>(made).equals(new HashSet<>(bones));
     }
 
     /** The joint whose child is {@code bone}, or null. */

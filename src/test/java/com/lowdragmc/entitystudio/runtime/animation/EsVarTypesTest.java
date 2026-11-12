@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import net.minecraft.world.item.ItemStack;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -82,7 +83,7 @@ class EsVarTypesTest {
         assertEquals(0, text.width(), "so it takes no slot in the float block");
         assertEquals(String.class, text.valueClass());
 
-        VarType stack = of(net.minecraft.world.item.ItemStack.class);
+        VarType stack = of(ItemStack.class);
         assertTrue(stack.isReference());
         assertNotEquals(text, stack, "and two reference types are still distinct types");
     }

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
@@ -254,7 +255,7 @@ public final class VanillaHits {
      * leaving out an attack of ours does in its sweep ({@code AttackExclusion}).
      */
     private static void dispatch(HitResult met, Entity attacker, Entity causer) {
-        if (!com.lowdragmc.entitystudio.runtime.ai.perception.Teams.canCauseDamage(attacker, met.entity())) {
+        if (!Teams.canCauseDamage(attacker, met.entity())) {
             return;
         }
         HitEvents.dispatch(new Hit(met, AttackInfo.vanilla(attacker, causer), null, "", met.time(), true));

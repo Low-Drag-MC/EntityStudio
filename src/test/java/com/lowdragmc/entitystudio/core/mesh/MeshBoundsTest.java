@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.client.prefab.RenderBox;
+import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 
@@ -64,8 +65,7 @@ class MeshBoundsTest {
 
     @Test
     void drawDistancesAreUnrealsToTheBallsEdgesScaled() {
-        com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings settings =
-                new com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings();
+        BoundsSettings settings = new BoundsSettings();
         assertTrue(!settings.cullsByDistance() && settings.drawnAt(1e6, 1e6, 1), "untouched: any distance");
         settings.maxDrawDistance = 10f;
         settings.minDrawDistance = 2f;

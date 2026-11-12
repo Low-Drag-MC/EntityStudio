@@ -4,10 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import com.lowdragmc.entitystudio.core.clip.Track;
-import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.clip.*;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyKind;
@@ -25,6 +22,7 @@ import com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState;
 import com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyTypes;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.Arrays;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -168,11 +166,7 @@ class NotifyCodecTest {
         NotifyEvent[] events = NotifyCodec.readAll(list, NotifySource.CLIP);
         assertEquals(3, events.length);
         assertEquals(
-                3,
-                java.util.Arrays.stream(events)
-                        .mapToInt(NotifyEvent::id)
-                        .distinct()
-                        .count());
+                3, Arrays.stream(events).mapToInt(NotifyEvent::id).distinct().count());
         assertEquals(2, events[0].id(), "the first keeps its id");
         assertTrue(events[1].id() > 0 && events[2].id() > 0);
     }
@@ -208,8 +202,8 @@ class NotifyCodecTest {
                 new Track[] {track},
                 new NotifyEvent[] {TestNotifies.point(0.5f, "a").withTrack(2)},
                 new NotifyTrack[] {new NotifyTrack("Feet")},
-                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
-                new com.lowdragmc.entitystudio.core.clip.SyncMarker[0],
+                new ClipCurve[0],
+                new SyncMarker[0],
                 null);
         assertEquals(3, clip.notifyTrackCount(), "grown to cover track 2");
         assertEquals("Feet", clip.notifyTrack(0).name());

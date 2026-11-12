@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.function.Consumer;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -84,7 +85,7 @@ class LeaveRulesTest {
         }
 
         @Override
-        public void sweep(org.joml.Vector3f delta, SweepResult out) {
+        public void sweep(Vector3f delta, SweepResult out) {
             out.reset();
             float dy = Math.max(delta.y, -below);
             out.moved.set(delta.x, dy, delta.z);

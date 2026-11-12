@@ -17,6 +17,8 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -127,7 +129,7 @@ public class MpWarpScenario implements MPScenario {
             EsMpStage.command(
                     sc,
                     String.format(
-                            java.util.Locale.ROOT,
+                            Locale.ROOT,
                             "summon minecraft:pig %.2f %.2f %.2f {NoAI:1b,Rotation:[180f,0f]}",
                             x,
                             EsMpStage.Y,
@@ -312,7 +314,7 @@ public class MpWarpScenario implements MPScenario {
     }
 
     @Nullable
-    private static java.util.List<MontageInstance> instancesOn(TestContext ctx) {
+    private static List<MontageInstance> instancesOn(TestContext ctx) {
         AnimationBlueprintComponent blueprint = blueprintOn(ctx);
         return blueprint == null ? null : blueprint.montages().instances();
     }

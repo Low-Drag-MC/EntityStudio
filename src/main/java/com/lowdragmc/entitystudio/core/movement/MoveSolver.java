@@ -5,7 +5,10 @@ import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettin
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnOverrideIntentBlock;
+import java.util.List;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * One tick of movement: decide, execute, and switch modes if the mode says so.
@@ -42,16 +45,15 @@ public final class MoveSolver {
     public static final int MAX_MODE_CHANGES = 8;
 
     /** What "nothing is steering this body" writes into the state's intent. */
-    private static final org.joml.Vector3f ZERO_INTENT = new org.joml.Vector3f();
+    private static final Vector3f ZERO_INTENT = new Vector3f();
     /** A body's up, in its own frame — see where the solver turns into it. */
-    private static final org.joml.Vector3fc LOCAL_UP = new org.joml.Vector3f(0f, 1f, 0f);
+    private static final Vector3fc LOCAL_UP = new Vector3f(0f, 1f, 0f);
 
     /**
      * Turns what a mode works with — the state's velocity, the stick, the proposal — into the body's
      * frame or back out (doc 43). Nothing when the body's up is the world's.
      */
-    private static void intoFrame(
-            MoveState state, Scratch scratch, org.joml.Vector3fc up, boolean turned, boolean toLocal) {
+    private static void intoFrame(MoveState state, Scratch scratch, Vector3fc up, boolean turned, boolean toLocal) {
         if (!turned) {
             return;
         }
@@ -206,7 +208,7 @@ public final class MoveSolver {
             // (projections everywhere); turning the frame once gets the same answer from the modes
             // as they are, and from a third party's that never heard of gravity turning. With the
             // world's up nothing turns, to the bit.
-            org.joml.Vector3fc up = env.up;
+            Vector3fc up = env.up;
             boolean turned = !MovementUtils.isWorldUp(up);
             if (turned) {
                 MovementUtils.worldToLocal(up, state.velocity);
@@ -520,7 +522,7 @@ public final class MoveSolver {
      * veto over every rule after it. That was ours.
      */
     private static String firstMatch(
-            java.util.List<MoveTransition> rules,
+            List<MoveTransition> rules,
             String running,
             MoveState state,
             MoveInput input,
@@ -623,7 +625,7 @@ public final class MoveSolver {
         private final Vector3f up = new Vector3f();
         private final Vector3f world = new Vector3f();
 
-        FrameExecutor wrap(MoveExecutor inner, org.joml.Vector3fc up) {
+        FrameExecutor wrap(MoveExecutor inner, Vector3fc up) {
             this.inner = inner;
             this.up.set(up);
             return this;
@@ -676,7 +678,7 @@ public final class MoveSolver {
          * Unreal's {@code ProcessGeneratedMovement}: the last say over a slice's proposal, after the
          * modes and the layered moves, before it is executed. Null for none.
          */
-        @org.jetbrains.annotations.Nullable
+        @Nullable
         public ProcessGeneratedMovement processGeneratedMovement;
         /**
          * Whether an instant effect put the body in a mode before this tick — Unreal's
@@ -690,7 +692,7 @@ public final class MoveSolver {
          * replay, and a trajectory prediction says it always is. Null for "a lived tick of the state
          * being stepped", which is every test's and needs nothing set.
          */
-        @org.jetbrains.annotations.Nullable
+        @Nullable
         public MovementModifier.Context modifierContext;
 
         private final StateOnly stateOnly = new StateOnly();
@@ -720,9 +722,9 @@ public final class MoveSolver {
         /** Where the layered moves' combination is built, before it is merged into {@link #proposed}. */
         public final ProposedMove layered = new ProposedMove();
         /** Handed to a {@link TurnGenerator} to write into, so asking one allocates nothing. */
-        final org.joml.Vector3f turn = new org.joml.Vector3f();
+        final Vector3f turn = new Vector3f();
         /** The facing asked for, {@code (pitch, yaw, roll)} — see {@code MovementUtils.intendedOrientation}. */
-        final org.joml.Vector3f target = new org.joml.Vector3f();
+        final Vector3f target = new Vector3f();
         /** Wraps the caller's executor so the state's location keeps up — see {@link LocationTracker}. */
         final LocationTracker tracker = new LocationTracker();
 

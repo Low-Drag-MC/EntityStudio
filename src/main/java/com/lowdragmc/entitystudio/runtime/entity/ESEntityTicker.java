@@ -2,12 +2,24 @@ package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionSystem;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.collision.OverlapLedger;
+import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
+import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
 /**
  * Drives every entity's prefab trees, on both sides.
@@ -70,7 +82,7 @@ public final class ESEntityTicker {
             return;
         }
         mover.decayVisualOffset();
-        if (mover.role() != com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS) {
+        if (mover.role() != MovementRole.AUTONOMOUS) {
             mover.clientLerpStep(entity);
         }
     }
@@ -96,30 +108,29 @@ public final class ESEntityTicker {
      * {@code ESLevelRuntime.prune} sees the other, and explains the split.
      */
     @SubscribeEvent
-    public static void onEntityLeaveLevel(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event) {
-        net.minecraft.world.entity.Entity entity = event.getEntity();
+    public static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
+        Entity entity = event.getEntity();
         // ⚠️ Every leave, not only a removal: an entity this level stopped tracking is not in it to be
         // overlapped either, and nothing would tick the volumes that noticed it to say so. Unreal ends
         // an actor's overlaps when it is unregistered for the same reason. Before the trees go, so a
         // handler still finds the entity's own volumes where they were.
-        com.lowdragmc.entitystudio.runtime.collision.OverlapLedger.endEverythingWith(entity);
+        OverlapLedger.endEverythingWith(entity);
         if (entity.isRemoved()) {
             ESLevelRuntime.forget(event.getLevel(), entity.getId());
         } else {
             // untracked and alive: its trees stay, and so would its volumes, where it was — a trigger
             // would find one there on its next update. Out until it ticks again and places them: the
             // prefab's, and a swing's own Shape, which no tree holds.
-            for (var volume :
-                    com.lowdragmc.entitystudio.runtime.collision.Body.of(entity).volumes()) {
+            for (var volume : Body.of(entity).volumes()) {
                 volume.leaveWorld();
             }
-            com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows.leaveWorld(entity);
+            OpenAttackWindows.leaveWorld(entity);
         }
     }
 
     /** Flushes this tick's outbound state, then frees anything that has been removed since. */
     @SubscribeEvent
-    public static void onLevelTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event) {
+    public static void onLevelTick(LevelTickEvent.Post event) {
         // before the sweep: the tick's changes are collected per entity and sent per player, so the
         // sending happens once, here, after every entity has had its say
         ESStateSync.flush(event.getLevel());
@@ -129,7 +140,7 @@ public final class ESEntityTicker {
                 event.getLevel().isClientSide, event.getLevel().getGameTime());
         // ⚠️ Per level and not per entity: a mob carrying a poison is rare, and the per-entity path
         // above is the one that exists to make an entity carrying nothing cost nothing.
-        com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects.tick(event.getLevel());
+        PlainBodyEffects.tick(event.getLevel());
         // the prefabs standing in the level by themselves — a target actor, its reticle — on either side
         ESLevelRuntime.tickPlaced(event.getLevel());
         // the other half of onEntityLeaveLevel, not a fallback for it: this is what ends the
@@ -147,24 +158,24 @@ public final class ESEntityTicker {
      */
     @SubscribeEvent
     public static void onLevelUnload(LevelEvent.Unload event) {
-        if (event.getLevel() instanceof net.minecraft.world.level.Level level) {
+        if (event.getLevel() instanceof Level level) {
             ESLevelRuntime.unload(level);
             // ⚠️ Here rather than in its own handler, so the two cannot get out of step — and
             // because this one owns NATIVE memory: a level whose collision world is not released
             // leaks off-heap, where no heap dump will name this mod.
-            com.lowdragmc.entitystudio.runtime.collision.CollisionWorld.unload(level);
+            CollisionWorld.unload(level);
             // and the ragdolls' scene: native bodies too, the trees' own already let go of above (doc 56 §20)
-            com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene.unload(level);
+            LevelPhysicsScene.unload(level);
             // ⚠️ And the attack windows of that level, AFTER the trees: releasing them is what closes
             // a window properly, and this is the backstop for one that somehow was not — see
             // OpenAttackWindows.unload, which is where the reasoning lives.
-            com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows.unload(level);
+            OpenAttackWindows.unload(level);
             // and the poisons on that level's ordinary mobs: entity ids mean nothing once it is gone
-            com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects.unload(level);
+            PlainBodyEffects.unload(level);
             // and its navigation data — sections of a level nobody can path in any more
-            com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem.unload(level);
+            NavigationSystem.unload(level);
             // and its perception — listeners and sources of a level nobody perceives in any more (doc 50 §6)
-            com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionSystem.unload(level);
+            PerceptionSystem.unload(level);
         }
     }
 }

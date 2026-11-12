@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.fx;
 
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
+import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.photon.client.fx.FXRuntime;
 import com.lowdragmc.photon.client.fx.timeline.AnimatedPropertyType;
@@ -14,6 +15,7 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.HDRConst
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>One playing FX</b> — a handle on one {@link FXRuntime}, whoever started it.
@@ -91,7 +93,7 @@ public final class PhotonFxInstance implements FxHandle {
     }
 
     /** Holds it to an FX player's draw distances ({@link PhotonFxExecutor#setDrawDistances}). Nothing on a test double. */
-    public void setDrawDistances(@Nullable com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings settings) {
+    public void setDrawDistances(@Nullable BoundsSettings settings) {
         if (executor != null) {
             executor.setDrawDistances(settings);
         }
@@ -296,7 +298,7 @@ public final class PhotonFxInstance implements FxHandle {
     }
 
     /** Where the FX's root stands right now — where the anchor last put it; false before it plays. */
-    public boolean rootPosition(org.joml.Vector3f dest) {
+    public boolean rootPosition(Vector3f dest) {
         FXRuntime runtime = executor == null ? null : executor.getRuntime();
         if (runtime == null) {
             return false;

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph.expr;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
@@ -44,7 +45,7 @@ public final class NativeFunctions {
     }
 
     public static Collection<NativeFunction> all() {
-        return java.util.Collections.unmodifiableCollection(BY_NAME.values());
+        return Collections.unmodifiableCollection(BY_NAME.values());
     }
 
     /** Tests register their own; without this one case leaks into the next. */

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -195,7 +196,7 @@ public abstract class StateTreeNodeBase {
     /** What a description may read — Unreal's {@code GetDescription} arguments. */
     public interface DescriptionContext {
         /** The node's id. */
-        java.util.UUID id();
+        UUID id();
 
         /** Its instance data as edited, or null for none. */
         @Nullable
@@ -223,7 +224,7 @@ public abstract class StateTreeNodeBase {
      * to, as Enum Compare takes on the bound enum. {@code instanceData} is the node's data as edited.
      */
     public void onBindingChanged(
-            java.util.UUID id,
+            UUID id,
             @Nullable Object instanceData,
             PropertyBindingPath source,
             PropertyBindingPath target,

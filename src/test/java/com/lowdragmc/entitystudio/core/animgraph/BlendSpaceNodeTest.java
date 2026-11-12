@@ -9,9 +9,13 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -32,7 +36,7 @@ public class BlendSpaceNodeTest {
     }
 
     private static BlendSpace speedSpace(float... sampleSpeeds) {
-        List<BlendSpace.Sample> samples = new java.util.ArrayList<>();
+        List<BlendSpace.Sample> samples = new ArrayList<>();
         for (int i = 0; i < sampleSpeeds.length; i++) {
             samples.add(new BlendSpace.Sample("clip" + i, sampleSpeeds[i], 0f));
         }
@@ -58,7 +62,7 @@ public class BlendSpaceNodeTest {
     private static AnimGraphInstance instance(IRGraph graph, BlendSpace space, Clip... clips) {
         CompileResult result = AnimGraphCompiler.compile(graph);
         assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
-        Map<String, Clip> byName = new java.util.HashMap<>();
+        Map<String, Clip> byName = new HashMap<>();
         for (Clip clip : clips) {
             byName.put(clip.name(), clip);
         }
@@ -350,7 +354,7 @@ public class BlendSpaceNodeTest {
             least = Math.min(least, spineX(instance));
         }
         assertTrue(least > 9f, "never back through the forward clip, least backwards was " + least);
-        var node = (com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode) instance.debugFindBlendSpaceNode();
+        var node = (BlendSpaceNode) instance.debugFindBlendSpaceNode();
         assertEquals(
                 -170f,
                 node.debugFilteredPosition(instance)[0],
@@ -378,7 +382,7 @@ public class BlendSpaceNodeTest {
     private static AnimGraphInstance ratedInstance(BlendSpace space, Clip... clips) {
         CompileResult result = AnimGraphCompiler.compile(ratedGraph());
         assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
-        Map<String, Clip> byName = new java.util.HashMap<>();
+        Map<String, Clip> byName = new HashMap<>();
         for (Clip clip : clips) {
             byName.put(clip.name(), clip);
         }
@@ -456,10 +460,10 @@ public class BlendSpaceNodeTest {
                 "a frozen rate must not report a zero or negative cycle, got " + player.naturalDuration(instance));
     }
 
-    private static com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer playerOf(AnimGraphInstance instance) {
-        var found = new com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer[1];
+    private static PhasedPlayer playerOf(AnimGraphInstance instance) {
+        var found = new PhasedPlayer[1];
         instance.binding().graph().mainRoot().visitSubtree(node -> {
-            if (node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer player) {
+            if (node instanceof PhasedPlayer player) {
                 found[0] = player;
             }
         });

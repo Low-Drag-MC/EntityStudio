@@ -2,6 +2,9 @@ package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -143,7 +146,7 @@ public final class StateTreeCommonConsiderations {
                 context.addValidationError("The scores are for another enum than the Input's.");
                 return ValidationResult.INVALID;
             }
-            java.util.Set<String> seen = new java.util.HashSet<>();
+            Set<String> seen = new HashSet<>();
             for (StateTreeEnumValueScorePairs.Pair pair : enumValueScorePairs.data) {
                 if (!seen.add(pair.enumValue.write())) {
                     context.addValidationError("Duplicate Enum Values found.");
@@ -159,7 +162,7 @@ public final class StateTreeCommonConsiderations {
          */
         @Override
         public void onBindingChanged(
-                java.util.UUID id,
+                UUID id,
                 @Nullable Object instanceData,
                 PropertyBindingPath source,
                 PropertyBindingPath target,

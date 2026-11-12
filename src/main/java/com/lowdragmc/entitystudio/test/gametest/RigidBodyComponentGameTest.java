@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
@@ -68,8 +69,7 @@ public final class RigidBodyComponentGameTest {
     }
 
     private static RigidBodyComponent rigidBody(StudioEntity entity) {
-        PrefabInstance tree =
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT);
+        PrefabInstance tree = ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT);
         return tree == null ? null : tree.root().getComponentInChildren(RigidBodyComponent.class);
     }
 
@@ -365,8 +365,7 @@ public final class RigidBodyComponentGameTest {
         });
         Vec3[] to = new Vec3[1];
         helper.runAfterDelay(5, () -> {
-            PrefabInstance tree =
-                    com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(crate, MoverPrefabs.MOUNT);
+            PrefabInstance tree = ESEntityRuntime.instance(crate, MoverPrefabs.MOUNT);
             RigidBodyComponent none = tree.root().childObjects().getFirst().getComponent(RigidBodyComponent.class);
             assertTrue(helper, "no collider with physics, no body", none != null && none.currentBody() == null);
             to[0] = crate.position().add(4, 0, 0);

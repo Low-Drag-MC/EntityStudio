@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
 import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTags;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
@@ -37,6 +38,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -171,9 +173,7 @@ public final class JavaGasExample {
         Executions.define(FORMULA, (context, output) -> {
             float power = context.captureSource(AttributeSets.ATTACK_POWER);
             float armour = context.captureTarget(AttributeSets.ARMOR);
-            float bonus = context.targetTags().hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(BURNING_TAG))
-                    ? 2f
-                    : 0f;
+            float bonus = context.targetTags().hasTag(GameplayTag.of(BURNING_TAG)) ? 2f : 0f;
             output.add(AttributeSets.DAMAGE, Math.max(0f, power - armour) + bonus);
         });
 
@@ -239,7 +239,7 @@ public final class JavaGasExample {
 
         // ⚠️ Input is PULLED by the mover, so a prefab with no mover never asks and the key arrives
         // nowhere, silently — the lesson GasExample's scenario found the hard way.
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
+        root.addComponent(new CharacterMovementComponent());
         root.addComponent(new PlayerInputComponent());
         InputContextComponent controls = new InputContextComponent();
         controls.setContextRef(contextRef);

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.debug.DebugPanels;
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
 import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
@@ -31,6 +32,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
+import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.editor.keymap.EditorAction;
 import com.lowdragmc.lowdraglib2.editor.keymap.EditorKeymapDispatcher;
@@ -55,10 +57,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.io.File;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -140,12 +140,11 @@ public class ESEditor extends Editor {
      * and a closed tab never leaves the tree at all. Whoever is using an editor keeps it alive; this
      * only enumerates.
      */
-    private static final java.util.List<java.lang.ref.WeakReference<ESEditor>> OPEN =
-            new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final List<java.lang.ref.WeakReference<ESEditor>> OPEN = new CopyOnWriteArrayList<>();
 
     /** Every open editor — for the few things that have to look through all of them. */
-    public static java.util.List<ESEditor> open() {
-        var open = new java.util.ArrayList<ESEditor>(OPEN.size());
+    public static List<ESEditor> open() {
+        var open = new ArrayList<ESEditor>(OPEN.size());
         for (var ref : OPEN) {
             ESEditor editor = ref.get();
             if (editor == null) {
@@ -675,7 +674,7 @@ public class ESEditor extends Editor {
         sceneView.sceneEditor.topBar.addChild(play);
         hierarchyView.setEditor(this);
         // the library current with its files the moment a person is about to work in it
-        com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.checkAll();
+        SourceCache.checkAll();
         // A click in the viewport selects in THIS editor — through the adapter that owns the proxies,
         // because a proxy belongs to one document and the preview panels build adapters of their own.
         sceneView.adapter.setOnSelect(this::onObjectSelected);
@@ -1307,10 +1306,10 @@ public class ESEditor extends Editor {
             return;
         }
         var type = ESPrefabProject.TYPE;
-        File root = type.getRootSavePath(getCurrentProject(), com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir());
+        File root = type.getRootSavePath(getCurrentProject(), LDLib2.getAssetsDir());
         File initial = defaultSaveFile != null
                 ? defaultSaveFile
-                : type.getDefaultSaveFile(getCurrentProject(), com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir());
+                : type.getDefaultSaveFile(getCurrentProject(), LDLib2.getAssetsDir());
         Dialog.showFileDialog(
                         "ldlib.gui.editor.tips.save_as",
                         root,

@@ -65,7 +65,9 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -716,7 +718,7 @@ public class SimulationScenario implements UIScenario {
                     double x = ctx.<Vec3>get(STOOD_AT).x + 1;
                     return serverSays(ctx, () -> Sandboxes.all(server).stream()
                             .map(sandbox -> sandbox.getEntity(body))
-                            .filter(java.util.Objects::nonNull)
+                            .filter(Objects::nonNull)
                             .anyMatch(entity -> Math.abs(entity.getX() - x) < 1e-6));
                 })
                 .step(
@@ -796,7 +798,7 @@ public class SimulationScenario implements UIScenario {
                     Vec3 stood = ctx.get(STOOD_AT);
                     return serverSays(ctx, () -> Sandboxes.all(server).stream()
                             .map(sandbox -> sandbox.getEntity(body))
-                            .filter(java.util.Objects::nonNull)
+                            .filter(Objects::nonNull)
                             .anyMatch(entity -> entity.position().distanceTo(stood) < 1e-3));
                 });
         s.server("let the world go on", sc -> sc.server().tickRateManager().setFrozen(false));
@@ -813,7 +815,7 @@ public class SimulationScenario implements UIScenario {
                     int axis = ctx.get(AXIS);
                     return serverSays(ctx, () -> Sandboxes.all(server).stream()
                             .map(sandbox -> sandbox.getEntity(body))
-                            .filter(java.util.Objects::nonNull)
+                            .filter(Objects::nonNull)
                             .anyMatch(entity -> {
                                 Vec3 moved = entity.position().subtract(stood);
                                 double along = axis == 0 ? moved.x : moved.z;
@@ -840,7 +842,7 @@ public class SimulationScenario implements UIScenario {
                     float faced = ctx.get(FACED);
                     return serverSays(ctx, () -> Sandboxes.all(server).stream()
                             .map(sandbox -> sandbox.getEntity(body))
-                            .filter(java.util.Objects::nonNull)
+                            .filter(Objects::nonNull)
                             .anyMatch(entity -> Math.abs(Mth.wrapDegrees(entity.getYRot() - faced)) > 45
                                     && entity.position().distanceTo(stood) < 0.01));
                 })
@@ -856,7 +858,7 @@ public class SimulationScenario implements UIScenario {
                     float pitched = ctx.get(PITCHED);
                     return serverSays(ctx, () -> Sandboxes.all(server).stream()
                             .map(sandbox -> sandbox.getEntity(body))
-                            .filter(java.util.Objects::nonNull)
+                            .filter(Objects::nonNull)
                             .anyMatch(entity -> Math.abs(entity.getXRot() - pitched) > 20
                                     && entity.position().distanceTo(stood) < 0.01));
                 })
@@ -2888,7 +2890,7 @@ public class SimulationScenario implements UIScenario {
         // ⚠️ to a thousandth: vanilla sends a position in 4096ths of a block, so this copy can stand that far off it
         boolean there = serverSays(ctx, () -> Sandboxes.all(server).stream()
                 .map(sandbox -> sandbox.getEntity(body))
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .anyMatch(entity -> entity.position().distanceTo(here) < 1e-3));
         if (there) {
             ctx.put(STOOD_AT, here);
@@ -3021,7 +3023,7 @@ public class SimulationScenario implements UIScenario {
     /** Changes when an edit is recorded on the document's History. */
     private static List<Object> historyMark(TestContext ctx) {
         var history = EsUiTest.editor(ctx).historyView;
-        return java.util.Arrays.asList(history.getUndoStack().size(), history.getCurrentHistory());
+        return Arrays.asList(history.getUndoStack().size(), history.getCurrentHistory());
     }
 
     /** A press and release on a body's row in the Runtime pane — what gives the pane the keyboard. */
@@ -3046,7 +3048,7 @@ public class SimulationScenario implements UIScenario {
         float faced = ctx.get(FACED);
         return serverSays(ctx, () -> Sandboxes.all(server).stream()
                 .map(sandbox -> sandbox.getEntity(body))
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .anyMatch(entity -> {
                     MovementComponent mover = ESEntityRuntime.drivingMover(entity);
                     return mover != null

@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.core.animgraph.ir;
 
+import java.util.Arrays;
+import java.util.Objects;
+import org.jetbrains.annotations.Nullable;
+
 /**
  * One blueprint variable declaration.
  *
@@ -16,8 +20,7 @@ package com.lowdragmc.entitystudio.core.animgraph.ir;
  * {@code Entity} and {@code Level}; an asset is picked in the blackboard beside every other default
  * and has to survive into the running graph. Without it a Clip variable posed the bind pose.
  */
-public record IRVariable(
-        String name, VarType type, float[] defaults, @org.jetbrains.annotations.Nullable String referenceDefault) {
+public record IRVariable(String name, VarType type, float[] defaults, @Nullable String referenceDefault) {
 
     public IRVariable {
         if (defaults.length != type.width()) {
@@ -45,7 +48,7 @@ public record IRVariable(
     }
 
     /** A reference declaration with the asset the author picked, by library path. */
-    public static IRVariable reference(String name, VarType type, @org.jetbrains.annotations.Nullable String assetRef) {
+    public static IRVariable reference(String name, VarType type, @Nullable String assetRef) {
         if (!type.isReference()) {
             throw new IllegalArgumentException(name + ": " + type + " is not a reference type");
         }
@@ -86,19 +89,19 @@ public record IRVariable(
         return other instanceof IRVariable variable
                 && name.equals(variable.name)
                 && type.equals(variable.type)
-                && java.util.Arrays.equals(defaults, variable.defaults)
-                && java.util.Objects.equals(referenceDefault, variable.referenceDefault);
+                && Arrays.equals(defaults, variable.defaults)
+                && Objects.equals(referenceDefault, variable.referenceDefault);
     }
 
     @Override
     public int hashCode() {
-        return 31 * (31 * (31 * name.hashCode() + type.hashCode()) + java.util.Arrays.hashCode(defaults))
-                + java.util.Objects.hashCode(referenceDefault);
+        return 31 * (31 * (31 * name.hashCode() + type.hashCode()) + Arrays.hashCode(defaults))
+                + Objects.hashCode(referenceDefault);
     }
 
     @Override
     public String toString() {
         return "IRVariable[" + name + ":" + type + "="
-                + (referenceDefault != null ? referenceDefault : java.util.Arrays.toString(defaults)) + "]";
+                + (referenceDefault != null ? referenceDefault : Arrays.toString(defaults)) + "]";
     }
 }

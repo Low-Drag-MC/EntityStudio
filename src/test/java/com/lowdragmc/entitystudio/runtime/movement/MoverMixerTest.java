@@ -5,12 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveTrajectory;
-import com.lowdragmc.entitystudio.core.movement.MovementMixer;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.*;
+import com.lowdragmc.entitystudio.core.movement.layered.JumpToMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
@@ -143,7 +139,7 @@ class MoverMixerTest {
     @Test
     void aModeAnInstantEffectSetIsNotOverruledByAPreferredOne() {
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.addMovementMode(new com.lowdragmc.entitystudio.core.movement.MovementMode() {
+        mover.addMovementMode(new MovementMode() {
             @Override
             public String id() {
                 return "test:hover";
@@ -151,25 +147,20 @@ class MoverMixerTest {
 
             @Override
             public void generateMove(
-                    com.lowdragmc.entitystudio.core.movement.MoveState state,
-                    MoveInput input,
-                    com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                    com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                    ProposedMove out) {}
+                    MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
             @Override
             public void simulate(
-                    com.lowdragmc.entitystudio.core.movement.MoveState state,
+                    MoveState state,
                     MoveInput input,
-                    com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                    com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                    MoveEnv env,
+                    SharedSettings settings,
                     ProposedMove proposed,
                     MoveExecutor executor,
                     MoveExecutor.SweepResult scratch) {}
         });
         mover.state().modeId = MovementModes.WALKING;
-        mover.queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.JumpToMove.of(
-                2f, 1f, 0.5f)); // prefers the air mode on its first tick
+        mover.queueLayeredMove(JumpToMove.of(2f, 1f, 0.5f)); // prefers the air mode on its first tick
         mover.queueNextMode("test:hover");
 
         MoveInput input = new MoveInput();

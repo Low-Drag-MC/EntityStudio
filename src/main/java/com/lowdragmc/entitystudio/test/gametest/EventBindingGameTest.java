@@ -18,10 +18,16 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.wire;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventBinding;
+import com.lowdragmc.entitystudio.runtime.event.ESEvents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
 import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
@@ -44,9 +50,14 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -612,7 +623,7 @@ public final class EventBindingGameTest {
         assertTrue(
                 helper,
                 "⭐ the throw said by the script that went",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                WarnOnce.saidAny(
                         "script-let-go-threw-server-" + SCRIPT_REF + "#" + ReassignGoingBreaks.class.getName()));
         f.script.setScriptRef(SCRIPT_REF);
         assertTrue(helper, "and back to its own", f.script.runner() != null);
@@ -624,10 +635,10 @@ public final class EventBindingGameTest {
         f.script.beginTask(breaks);
         f.script.beginTask(() -> told.add("the other task"));
         // keys of a fixed order — the map walks the one that breaks first, so a catch around the whole walk would show
-        f.script.putLatentAction(new java.util.UUID(0L, 1L), () -> {
+        f.script.putLatentAction(new UUID(0L, 1L), () -> {
             throw new WaitGoingBreaks();
         });
-        f.script.putLatentAction(new java.util.UUID(0L, 2L), () -> told.add("the other wait"));
+        f.script.putLatentAction(new UUID(0L, 2L), () -> told.add("the other wait"));
         boolean threw = false;
         try {
             f.script.setEnabled(false);
@@ -642,9 +653,8 @@ public final class EventBindingGameTest {
         assertTrue(
                 helper,
                 "each throw said by the script",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "script-let-go-threw-server-" + SCRIPT_REF + "#" + TaskGoingBreaks.class.getName())
-                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                WarnOnce.saidAny("script-let-go-threw-server-" + SCRIPT_REF + "#" + TaskGoingBreaks.class.getName())
+                        && WarnOnce.saidAny(
                                 "script-let-go-threw-server-" + SCRIPT_REF + "#" + WaitGoingBreaks.class.getName()));
         f.pig.discard();
         helper.succeed();
@@ -680,29 +690,28 @@ public final class EventBindingGameTest {
      * What listens through {@link #CLOSE_STAYS} — never taken back off its source: its unsubscribe breaks before it
      * lets go, as a mod's might, so a firing still reaches what was let go of.
      */
-    private static final List<java.util.function.Consumer<? super Object>> STAYING = new ArrayList<>();
+    private static final List<Consumer<? super Object>> STAYING = new ArrayList<>();
 
     /**
      * Another mod's event, heard on the script's own body's ability system, whose unsubscribe breaks before it lets go.
      * Its text is Tag Changed's, so the check that every declared event has its text holds with it registered.
      */
-    private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> CLOSE_STAYS =
-            com.lowdragmc.entitystudio.runtime.event.ESEvent.builder(
-                            "estest:close_stays",
-                            AbilitySystemComponent.ON_TAG_CHANGED.label(),
-                            AbilitySystemComponent.class,
-                            Object.class)
-                    .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
-                    .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
-                    .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
-                    .subscriber((source, listener) -> {
-                        STAYING.add(listener);
-                        return () -> {
-                            throw new StaysBreaks();
-                        };
-                    })
-                    .locator(AbilitySystemComponent.ON_TAG_CHANGED.locator())
-                    .build();
+    private static final ESEvent<AbilitySystemComponent, Object> CLOSE_STAYS = ESEvent.builder(
+                    "estest:close_stays",
+                    AbilitySystemComponent.ON_TAG_CHANGED.label(),
+                    AbilitySystemComponent.class,
+                    Object.class)
+            .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
+            .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
+            .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
+            .subscriber((source, listener) -> {
+                STAYING.add(listener);
+                return () -> {
+                    throw new StaysBreaks();
+                };
+            })
+            .locator(AbilitySystemComponent.ON_TAG_CHANGED.locator())
+            .build();
 
     private static final class StaysBreaks extends IllegalStateException {
         StaysBreaks() {
@@ -729,7 +738,7 @@ public final class EventBindingGameTest {
      * what it let go of is still on the source beside what it subscribed and bound again; then every one fired.
      */
     private static Fixture firedAfterSwitchingOffAndOn(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.runtime.event.ESEvents.register(CLOSE_STAYS);
+        ESEvents.register(CLOSE_STAYS);
         STAYING.clear();
         CompoundTag saved = stayingScript();
         buildFloor(helper);
@@ -803,7 +812,7 @@ public final class EventBindingGameTest {
         BoundEvents bound = f.script.boundEvents();
         var event = AbilitySystemComponent.ON_TAG_CHANGED;
         List<String> told = new ArrayList<>();
-        List<java.util.function.BooleanSupplier> held = new ArrayList<>();
+        List<BooleanSupplier> held = new ArrayList<>();
         // Unbind All Events walks the last bound first: the one that breaks is bound last
         bound.bind(event, "all", "kept", h -> () -> told.add("the other of all"));
         bound.bind(event, "all", "breaks", h -> {
@@ -880,8 +889,7 @@ public final class EventBindingGameTest {
         assertTrue(
                 helper,
                 "and its throw said by the side and the event",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "bound-event-close-threw-server-" + event.id() + "#" + PruneBreaks.class.getName()));
+                WarnOnce.saidAny("bound-event-close-threw-server-" + event.id() + "#" + PruneBreaks.class.getName()));
 
         // a subscribe that put a listener on and then threw: handed on, nothing bound, and what it put on runs nothing
         caught = null;
@@ -905,7 +913,7 @@ public final class EventBindingGameTest {
         try {
             bound.bind(event, "sneaks", "node", h -> {
                 held.add(h);
-                throw EventBindingGameTest.<RuntimeException>sneaky(new java.io.IOException("a subscribe that sneaks"));
+                throw EventBindingGameTest.<RuntimeException>sneaky(new IOException("a subscribe that sneaks"));
             });
         } catch (Throwable t) {
             caught = t;
@@ -913,7 +921,7 @@ public final class EventBindingGameTest {
         assertTrue(
                 helper,
                 "⭐ a subscribe that threw a checked one sneakily: handed on, what it put on no longer held",
-                caught instanceof java.io.IOException
+                caught instanceof IOException
                         && !bound.isBound(event, "sneaks", "node")
                         && !held.get(4).getAsBoolean());
         f.pig.discard();
@@ -942,32 +950,25 @@ public final class EventBindingGameTest {
      * An event another mod declares on two sources its locator finds on any object — a stand-in for an event on a kind of
      * component an object holds two of. Bound here by hand, so its subscriber is never asked. Its text is Tag Changed's.
      */
-    private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<Spot, Object> TWO_SOURCES =
-            com.lowdragmc.entitystudio.runtime.event.ESEvent.builder(
-                            "estest:two_sources",
-                            AbilitySystemComponent.ON_TAG_CHANGED.label(),
-                            Spot.class,
-                            Object.class)
-                    .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
-                    .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
-                    .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
-                    .subscriber((spot, listener) -> com.lowdragmc.entitystudio.core.util.Subscription.NONE)
-                    .locator(new com.lowdragmc.entitystudio.runtime.event.ESEvent.Locator<>() {
-                        @Override
-                        public void locate(
-                                com.lowdragmc.entitystudio.runtime.prefab.ESObject listener,
-                                String objectName,
-                                List<Spot> into) {
-                            into.add(SPOT_ONE);
-                            into.add(SPOT_TWO);
-                        }
+    private static final ESEvent<Spot, Object> TWO_SOURCES = ESEvent.builder(
+                    "estest:two_sources", AbilitySystemComponent.ON_TAG_CHANGED.label(), Spot.class, Object.class)
+            .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
+            .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
+            .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
+            .subscriber((spot, listener) -> Subscription.NONE)
+            .locator(new ESEvent.Locator<>() {
+                @Override
+                public void locate(ESObject listener, String objectName, List<Spot> into) {
+                    into.add(SPOT_ONE);
+                    into.add(SPOT_TWO);
+                }
 
-                        @Override
-                        public Object memo(com.lowdragmc.entitystudio.runtime.prefab.ESObject listener) {
-                            return "two";
-                        }
-                    })
-                    .build();
+                @Override
+                public Object memo(ESObject listener) {
+                    return "two";
+                }
+            })
+            .build();
 
     /**
      * ⚠️ <b>Unbind All Events lets go of every source's bindings whatever one's unsubscribe throws</b> — the event found
@@ -977,7 +978,7 @@ public final class EventBindingGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void unbindAllEventsLetsGoOfEverySourceWhateverOnesUnsubscribeThrows(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.runtime.event.ESEvents.register(TWO_SOURCES);
+        ESEvents.register(TWO_SOURCES);
         Fixture f = fixture(helper);
         BoundEvents bound = f.script.boundEvents();
         List<String> told = new ArrayList<>();
@@ -1018,23 +1019,20 @@ public final class EventBindingGameTest {
     }
 
     /** The delegate {@link #IN_PROGRESS} is raised on, one for each body — broadcast from outside any run. */
-    private static final Map<AbilitySystemComponent, com.lowdragmc.entitystudio.core.util.MulticastDelegate<Object>>
-            IN_PROGRESS_ON = new java.util.WeakHashMap<>();
+    private static final Map<AbilitySystemComponent, MulticastDelegate<Object>> IN_PROGRESS_ON = new WeakHashMap<>();
 
     /** An event on a delegate of the test's own, heard on the script's own body's ability system. Text: Tag Changed's. */
-    private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> IN_PROGRESS =
-            com.lowdragmc.entitystudio.runtime.event.ESEvent.builder(
-                            "estest:in_progress",
-                            AbilitySystemComponent.ON_TAG_CHANGED.label(),
-                            AbilitySystemComponent.class,
-                            Object.class)
-                    .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
-                    .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
-                    .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
-                    .delegate(system -> IN_PROGRESS_ON.computeIfAbsent(
-                            system, s -> new com.lowdragmc.entitystudio.core.util.MulticastDelegate<>()))
-                    .locator(AbilitySystemComponent.ON_TAG_CHANGED.locator())
-                    .build();
+    private static final ESEvent<AbilitySystemComponent, Object> IN_PROGRESS = ESEvent.builder(
+                    "estest:in_progress",
+                    AbilitySystemComponent.ON_TAG_CHANGED.label(),
+                    AbilitySystemComponent.class,
+                    Object.class)
+            .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
+            .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
+            .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
+            .delegate(system -> IN_PROGRESS_ON.computeIfAbsent(system, s -> new MulticastDelegate<>()))
+            .locator(AbilitySystemComponent.ON_TAG_CHANGED.locator())
+            .build();
 
     private static final String IN_PROGRESS_REF = "estest:event_binding_in_progress";
 
@@ -1073,7 +1071,7 @@ public final class EventBindingGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aBindingUnboundByAnothersOnFiredIsStillToldTheBroadcastUnderWay(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.runtime.event.ESEvents.register(IN_PROGRESS);
+        ESEvents.register(IN_PROGRESS);
         CompoundTag saved = inProgressScript();
         buildFloor(helper);
         Pig pig = pig(helper, new BlockPos(1, 2, 1));

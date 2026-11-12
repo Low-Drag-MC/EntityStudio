@@ -2,11 +2,11 @@ package com.lowdragmc.entitystudio.core.movement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode;
-import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
-import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
+import com.lowdragmc.entitystudio.core.movement.modes.*;
 import com.lowdragmc.entitystudio.core.movement.transitions.EnterClimbableTransition;
 import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -79,16 +79,16 @@ class ModePriorityTest {
      */
     @Test
     void aFlierInWaterIsNeverPutIntoAnythingElseOnTheWay() {
-        java.util.List<String> entered = new java.util.ArrayList<>();
+        List<String> entered = new ArrayList<>();
         ModeTable table = Worlds.characterTable()
-                .put(new com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode() {
+                .put(new SwimmingMode() {
                     @Override
                     public void onEnter(MoveState state, String from, MoveEnv env) {
                         entered.add(id());
                         super.onEnter(state, from, env);
                     }
                 })
-                .put(new com.lowdragmc.entitystudio.core.movement.modes.GlidingMode() {
+                .put(new GlidingMode() {
                     @Override
                     public void onEnter(MoveState state, String from, MoveEnv env) {
                         entered.add(id());
@@ -114,7 +114,7 @@ class ModePriorityTest {
                 20);
 
         assertEquals(MovementModes.FLYING, state.modeId);
-        assertEquals(java.util.List.of(), entered, "walking went straight to flying, and stayed");
+        assertEquals(List.of(), entered, "walking went straight to flying, and stayed");
     }
 
     /**
@@ -202,7 +202,7 @@ class ModePriorityTest {
 
         MoveState state = Worlds.in(MovementModes.FALLING);
         MoveEnv env = world(false, true, false, true);
-        java.util.List<String> changes = new java.util.ArrayList<>();
+        List<String> changes = new ArrayList<>();
         env.modeChanged = (previous, next) -> changes.add(previous + " -> " + next);
         Worlds.run(state, new MoveInput(), env, landlocked, Worlds.NOWHERE, 1);
         // ⚠️ After ONE tick. Obeyed, the fluid rule sends the body into a mode that is not there —
@@ -213,9 +213,7 @@ class ModePriorityTest {
         // missing mode, back to the ladder — until the change budget runs out, and with an even
         // budget the last hand is the ladder's: the mode above comes out right by parity alone.
         assertEquals(
-                java.util.List.of(MovementModes.FALLING + " -> " + MovementModes.CLIMBING),
-                changes,
-                "straight to the ladder");
+                List.of(MovementModes.FALLING + " -> " + MovementModes.CLIMBING), changes, "straight to the ladder");
 
         Worlds.run(state, new MoveInput(), world(false, true, false, true), landlocked, Worlds.NOWHERE, 19);
         assertEquals(MovementModes.CLIMBING, state.modeId, "and held");

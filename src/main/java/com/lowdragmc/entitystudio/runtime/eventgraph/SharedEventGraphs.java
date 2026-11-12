@@ -3,10 +3,12 @@ package com.lowdragmc.entitystudio.runtime.eventgraph;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Function;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
@@ -76,7 +78,7 @@ public final class SharedEventGraphs {
             graph.restoreFixedNodesAfterDeserialize();
             graph.refreshVariableTypedNodes();
             // before any executor sees it: each entity keeps its member calls in the slots this numbers
-            com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.numberShared(graph.graphModel);
+            MemberNodes.numberShared(graph.graphModel);
             warnAboutMissingNodes(graph);
             return graph;
         } catch (Exception e) {
@@ -109,7 +111,7 @@ public final class SharedEventGraphs {
     }
 
     /** Reads declared types out of the compiled table, so a running graph types pins exactly as the editor did. */
-    private static java.util.function.Function<String, VarType> typesOf(ParameterTable params) {
+    private static Function<String, VarType> typesOf(ParameterTable params) {
         return name -> {
             int index = params.indexOf(name);
             return index < 0 ? null : params.type(index);

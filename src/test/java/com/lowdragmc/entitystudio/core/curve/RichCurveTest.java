@@ -9,7 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.sun.management.ThreadMXBean;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -704,7 +708,7 @@ class RichCurveTest {
         assertEquals(curve, copy);
         assertEquals(curve.hashCode(), copy.hashCode());
         // each field on its own makes another curve
-        List<java.util.function.Consumer<RichCurve>> changes = List.of(
+        List<Consumer<RichCurve>> changes = List.of(
                 c -> c.key(0).time = 0.5f,
                 c -> c.key(0).value = 0.5f,
                 c -> c.key(0).interpMode = RichCurveInterpMode.LINEAR,
@@ -733,11 +737,9 @@ class RichCurveTest {
      */
     @Test
     void aWeightedSegmentIsReadWithoutAllocating() {
-        com.sun.management.ThreadMXBean threads =
-                java.lang.management.ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean bean
-                        ? bean
-                        : null;
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        ThreadMXBean threads =
+                java.lang.management.ManagementFactory.getThreadMXBean() instanceof ThreadMXBean bean ? bean : null;
+        Assumptions.assumeTrue(
                 threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
         RichCurveKey first = cubicKey(0f, 0f, 0f, 2f);
@@ -816,7 +818,7 @@ class RichCurveTest {
      */
     @Test
     void aCurveTooLongForTheStreamIsCutAndWhatFollowsSurvives() {
-        List<RichCurveKey> keys = new java.util.ArrayList<>();
+        List<RichCurveKey> keys = new ArrayList<>();
         for (int i = 0; i <= RichCurveCodec.MAX_KEYS; i++) {
             keys.add(new RichCurveKey(i, i));
         }

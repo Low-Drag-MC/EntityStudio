@@ -1,11 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.*;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.*;
+import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
@@ -13,14 +14,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.VariableNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * The compiler front-end: a purely mechanical translation of the edit-time graph model into
@@ -52,8 +48,8 @@ public final class AnimGraphFrontend {
         // Animation layers ride along as signature + body, the bodies keyed by layer name in the
         // same nested map state machines already use. Blueprint-level like the variable table, so
         // only the root graph carries them.
-        List<com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer> signatures = new ArrayList<>();
-        Map<String, IRGraph> nested = new java.util.HashMap<>(main.nested());
+        List<IRLayer> signatures = new ArrayList<>();
+        Map<String, IRGraph> nested = new HashMap<>(main.nested());
         for (var layer : blueprint.layers()) {
             signatures.add(layer.signature());
             nested.put(IRGraph.layerKey(layer.name()), translateModel(layer.graph().graphModel, IRGraph.LAYER, null));
@@ -87,7 +83,7 @@ public final class AnimGraphFrontend {
      *  machines, state bodies, transition rules) never carry a variable table of their own. */
     private static IRGraph translateModel(GraphModel model, String graphType, @Nullable AnimationBlueprint root) {
         List<IRNode> nodes = new ArrayList<>();
-        Map<String, IRGraph> nested = new java.util.HashMap<>();
+        Map<String, IRGraph> nested = new HashMap<>();
         Set<UUID> translated = new HashSet<>();
         for (AbstractNodeModel nodeModel : model.getNodeModels()) {
             if (nodeModel == null) {
@@ -180,8 +176,7 @@ public final class AnimGraphFrontend {
                 // The declaration's default is a typed Constant — a Vector3f, a Boolean — and the
                 // IR wants the float components the parameter block is laid out with. One converter,
                 // so "what does this variable start at" has one answer.
-                com.lowdragmc.entitystudio.core.animgraph.ir.VarType type =
-                        com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint.typeOf(variable);
+                VarType type = AnimationBlueprint.typeOf(variable);
                 // ⚠️ A reference's default is an asset PATH, not a number — the blackboard's own
                 // picker writes it into the same initialization constant a float default lives in,
                 // and it has to travel or the variable arrives in the running graph pointing at
@@ -189,15 +184,8 @@ public final class AnimGraphFrontend {
                 variables.add(
                         type.isReference()
                                 ? IRVariable.reference(
-                                        variable.getName(),
-                                        type,
-                                        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.readReference(
-                                                variable))
-                                : new IRVariable(
-                                        variable.getName(),
-                                        type,
-                                        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.read(
-                                                variable, type)));
+                                        variable.getName(), type, EsVariableDefaults.readReference(variable))
+                                : new IRVariable(variable.getName(), type, EsVariableDefaults.read(variable, type)));
             }
         }
         // root motion mode is blueprint-level, exactly like the variable table: only the Main Anim
@@ -209,34 +197,26 @@ public final class AnimGraphFrontend {
                 wires,
                 variables,
                 nested,
-                root == null
-                        ? com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.DEFAULT
-                        : root.rootMotionMode());
+                root == null ? RootMotionMode.DEFAULT : root.rootMotionMode());
     }
 
     /** Whether a port id is LDLib2's type-conflict placeholder rather than a real port. */
     private static boolean isParkedPort(String portId) {
-        return portId != null
-                && portId.endsWith(com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel.TYPE_CONFLICT_SUFFIX);
+        return portId != null && portId.endsWith(NodeModel.TYPE_CONFLICT_SUFFIX);
     }
 
     /** Transition attrs live as options on the rule graph's fixed Result node (design doc 06 §6.1). */
     private static Map<String, Object> transitionAttrs(GraphModel ruleModel) {
         for (AbstractNodeModel nodeModel : ruleModel.getNodeModels()) {
             if (nodeModel instanceof ICustomNodeModel custom
-                    && custom.getNode()
-                            instanceof
-                            com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode result) {
+                    && custom.getNode() instanceof RuleResultEditorNode result) {
                 Map<String, Object> attrs = new LinkedHashMap<>();
                 attrs.put("duration", result.readFloatOption("duration", 0.2f));
                 attrs.put("hasExitTime", result.readBoolOption("hasExitTime", false));
                 attrs.put("exitTime", result.readFloatOption("exitTime", 0.9f));
                 attrs.put("priority", result.readIntOption("priority", 0));
                 attrs.put("blendProfile", result.readStringOption("blendProfile", ""));
-                attrs.put(
-                        "blendMode",
-                        result.readStringOption(
-                                "blendMode", com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.DEFAULT.name()));
+                attrs.put("blendMode", result.readStringOption("blendMode", AlphaBlendOption.DEFAULT.name()));
                 attrs.put("curve", result.readStringOption("curve", ""));
                 attrs.put("disabled", result.readBoolOption("disabled", false));
                 attrs.put("minTimeBeforeReentry", result.readFloatOption("minTimeBeforeReentry", -1f));
@@ -301,17 +281,9 @@ public final class AnimGraphFrontend {
                 // layer-count option — its layers are a list and the length is the count, the way
                 // Unreal's three arrays are. The IR still carries a number because by then it IS
                 // just an array length, and the compiler wants it before it walks the pins.
-                int layers = node
-                                instanceof
-                                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode
-                                        layered
-                        ? layered.layerCount()
-                        : 1;
+                int layers = node instanceof LayeredBlendPerBoneEditorNode layered ? layered.layerCount() : 1;
                 options.put("layers", layers);
-                String blendMode = node.readStringOption(
-                        "blendMode",
-                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode
-                                .MODE_BRANCH_FILTER);
+                String blendMode = node.readStringOption("blendMode", LayeredBlendPerBoneEditorNode.MODE_BRANCH_FILTER);
                 options.put("blendMode", blendMode);
                 // BOTH are carried, whichever mode is selected. The compiler reads only the one the
                 // mode names, and keeping the other means flipping the mode back does not silently
@@ -328,20 +300,13 @@ public final class AnimGraphFrontend {
             case "anim.linked_anim_layer" ->
                 options.put(
                         "layer",
-                        node
-                                        instanceof
-                                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode
-                                                linked
+                        node instanceof LinkedAnimLayerEditorNode linked
                                 ? linked.layerName()
                                 : node.readStringOption("layer", ""));
             case "anim.layer_input_pose" -> {
                 // resolved here rather than stored: the graph references the input by NAME, but the
                 // compiled node addresses it positionally, so a rename never has to touch the IR
-                int index = node
-                                instanceof
-                                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode input
-                        ? input.inputIndex()
-                        : 0;
+                int index = node instanceof LayerInputPoseEditorNode input ? input.inputIndex() : 0;
                 options.put("index", index);
             }
             default -> {}
@@ -384,10 +349,10 @@ public final class AnimGraphFrontend {
         if (raw instanceof Enum<?> constant) {
             return constant.name();
         }
-        if (raw instanceof org.joml.Vector3f vector) {
+        if (raw instanceof Vector3f vector) {
             return new float[] {vector.x, vector.y, vector.z}; // the IR carries a vector as its components
         }
-        if (raw instanceof com.lowdragmc.entitystudio.core.skeleton.BoneName bone) {
+        if (raw instanceof BoneName bone) {
             return bone.name(); // the compiler reads a bone by its name
         }
         return raw.toString();
@@ -453,7 +418,7 @@ public final class AnimGraphFrontend {
                 options.putIfAbsent(key, i);
             } else if (value instanceof Boolean b) {
                 options.putIfAbsent(key, b);
-            } else if (value instanceof org.joml.Vector3f v) {
+            } else if (value instanceof Vector3f v) {
                 // a vector pin's default — a Modify Bone's translation, an IK's effector — as the
                 // three floats the IR carries a vector as (see `exported`)
                 options.putIfAbsent(key, new float[] {v.x, v.y, v.z});
@@ -483,7 +448,7 @@ public final class AnimGraphFrontend {
             if (optionId.startsWith("pin.")) {
                 continue;
             }
-            if (!com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PinnableOptions.isPinned(node, optionId)) {
+            if (!PinnableOptions.isPinned(node, optionId)) {
                 continue;
             }
             Object pinned = options.get("pin." + optionId);

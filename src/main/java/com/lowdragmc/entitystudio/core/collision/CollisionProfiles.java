@@ -12,12 +12,7 @@ import static com.lowdragmc.entitystudio.core.collision.CollisionChannels.VANILL
 import static com.lowdragmc.entitystudio.core.collision.CollisionChannels.VISIBILITY_ID;
 import static com.lowdragmc.entitystudio.core.collision.CollisionChannels.WORLD_ID;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -246,7 +241,7 @@ public final class CollisionProfiles {
     }
 
     private static Map<String, List<Entry>> copy(Map<String, List<Entry>> byId) {
-        return java.util.Collections.unmodifiableMap(new LinkedHashMap<>(byId));
+        return Collections.unmodifiableMap(new LinkedHashMap<>(byId));
     }
 
     // ---- the shipped profiles (doc 41 §3.3) ----

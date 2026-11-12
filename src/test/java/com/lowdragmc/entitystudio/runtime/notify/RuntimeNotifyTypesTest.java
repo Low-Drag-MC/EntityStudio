@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyKind;
 import com.lowdragmc.entitystudio.core.notify.NotifySource;
 import com.lowdragmc.entitystudio.core.notify.NotifyType;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ class RuntimeNotifyTypesTest {
     static void bootstrap() {
         // copy() goes through LDLib2's persisted-field walk, which needs the String accessor —
         // registered by whichever test ran first in a full run, and by nobody in a subset
-        com.lowdragmc.entitystudio.testsupport.HeadlessAccessors.registerAll();
+        HeadlessAccessors.registerAll();
         RuntimeNotifyTypes.bootstrap();
     }
 

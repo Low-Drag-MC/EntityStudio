@@ -1,27 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.ESServerConfig;
-import com.lowdragmc.entitystudio.core.navigation.NavAgent;
-import com.lowdragmc.entitystudio.core.navigation.NavBlockInfo;
-import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
-import com.lowdragmc.entitystudio.core.navigation.NavCoarseSearch;
-import com.lowdragmc.entitystudio.core.navigation.NavEntryProfiles;
-import com.lowdragmc.entitystudio.core.navigation.NavLink;
-import com.lowdragmc.entitystudio.core.navigation.NavLinkSet;
-import com.lowdragmc.entitystudio.core.navigation.NavLocation;
-import com.lowdragmc.entitystudio.core.navigation.NavModifier;
-import com.lowdragmc.entitystudio.core.navigation.NavPath;
-import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
-import com.lowdragmc.entitystudio.core.navigation.NavPathSmoother;
-import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
-import com.lowdragmc.entitystudio.core.navigation.NavPathfindingMode;
-import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
-import com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy;
-import com.lowdragmc.entitystudio.core.navigation.NavSection;
-import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
-import com.lowdragmc.entitystudio.core.navigation.NavSectionSource;
-import com.lowdragmc.entitystudio.core.navigation.NavVolume;
-import com.lowdragmc.entitystudio.core.navigation.NavVolumeSearch;
+import com.lowdragmc.entitystudio.core.navigation.*;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2DoubleMap;
@@ -1425,7 +1405,7 @@ public final class NavigationSystem {
         long[] counts = new long[17];
         for (NavSection section : published.values()) {
             if (!section.isEmpty()) {
-                com.lowdragmc.entitystudio.core.navigation.NavRegionBuilder.splitReasons(section, counts);
+                NavRegionBuilder.splitReasons(section, counts);
             }
         }
         return counts;

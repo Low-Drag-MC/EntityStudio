@@ -13,6 +13,9 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
@@ -291,21 +294,15 @@ class BlendProfileGraphTest {
                 name,
                 1f,
                 true,
-                new com.lowdragmc.entitystudio.core.clip.Track[] {
-                    new com.lowdragmc.entitystudio.core.clip.Track(
-                            "spine",
-                            com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
-                            com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                            new float[] {0f, 1f},
-                            new float[] {spine, 0, 0, spine, 0, 0}),
-                    new com.lowdragmc.entitystudio.core.clip.Track(
-                            "arm",
-                            com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
-                            com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                            new float[] {0f, 1f},
-                            new float[] {arm, 0, 0, arm, 0, 0})
+                new Track[] {
+                    new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                        spine, 0, 0, spine, 0, 0
+                    }),
+                    new Track("arm", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                        arm, 0, 0, arm, 0, 0
+                    })
                 },
-                com.lowdragmc.entitystudio.core.clip.Clip.NO_NOTIFIES,
+                Clip.NO_NOTIFIES,
                 null);
     }
 

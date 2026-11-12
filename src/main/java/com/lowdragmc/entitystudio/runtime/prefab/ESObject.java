@@ -715,9 +715,9 @@ public class ESObject implements ESTarget, Destroyable {
     public void noteShapeChanged() {
         bumpStructure();
         PrefabInstance owning = tree();
-        net.minecraft.world.entity.Entity host = owning == null ? null : owning.host();
+        Entity host = owning == null ? null : owning.host();
         if (host != null) {
-            var runtime = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(host);
+            var runtime = ESEntityRuntime.of(host);
             if (runtime != null) {
                 runtime.refreshRpcSlots();
             }
@@ -1069,7 +1069,7 @@ public class ESObject implements ESTarget, Destroyable {
      */
     private boolean onAServerTree() {
         // the tree's level, as the constructor's demotion asks: a tree put in a server level by itself is a server's
-        net.minecraft.world.level.Level level = tree == null ? null : tree.level();
+        Level level = tree == null ? null : tree.level();
         return level != null && !level.isClientSide();
     }
 

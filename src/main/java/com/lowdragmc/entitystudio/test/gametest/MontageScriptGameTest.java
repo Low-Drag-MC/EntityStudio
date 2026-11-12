@@ -8,27 +8,34 @@ import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
+import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
-import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
-import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.DoOnceNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
@@ -151,12 +158,7 @@ public final class MontageScriptGameTest {
      * condition nothing had been given the chance to make true. One call site was hand-adjusted
      * with {@code frames + 12} to work around it; the rest were quietly waiting for nothing.
      */
-    private static void until(
-            GameTestHelper helper,
-            net.minecraft.world.entity.Entity pig,
-            String what,
-            java.util.function.BooleanSupplier done,
-            int limit) {
+    private static void until(GameTestHelper helper, Entity pig, String what, BooleanSupplier done, int limit) {
         int deadline = frames + limit;
         while (!done.getAsBoolean() && frames < deadline) {
             frameThenTick(pig);
@@ -171,7 +173,7 @@ public final class MontageScriptGameTest {
         CompoundTag script = attackScript();
         Montage montage = attack();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 slotBlueprint(),
@@ -296,7 +298,7 @@ public final class MontageScriptGameTest {
                 true,
                 NotifyEvent.state(1, 0.2f, 0.6f, 0, new MontageNotifyWindow("DamageWindow")));
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 slotBlueprint(),
@@ -381,7 +383,7 @@ public final class MontageScriptGameTest {
         CompoundTag weaponScript = weaponScript();
         Montage montage = attack();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 slotBlueprint(),
@@ -499,7 +501,7 @@ public final class MontageScriptGameTest {
         CompoundTag script = componentAimedScript();
         Montage montage = attack();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 slotBlueprint(),
@@ -583,7 +585,7 @@ public final class MontageScriptGameTest {
                 NotifyEvent.state(1, 0.2f, 0.4f, 0, new MontageNotifyWindow("DamageWindow")));
         CompoundTag script = filteringScript();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 slotBlueprint(),
@@ -655,7 +657,7 @@ public final class MontageScriptGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         entryWriting(model, "byRef", MONTAGE_REF, 0);
-        entryWriting(model, "byTag", com.lowdragmc.entitystudio.runtime.script.MontageFilter.forTag("attack"), 200);
+        entryWriting(model, "byTag", MontageFilter.forTag("attack"), 200);
         entryWriting(model, "byName", "twin", 400);
         // a notify entry: the name of the window, AND the one montage it is allowed to be on
         NodeModel window = addEvent(model, MontageEvents.NOTIFY_BEGIN, new Vector2f(0, 600));
@@ -666,7 +668,7 @@ public final class MontageScriptGameTest {
         // which montage it came from. Writes the ref pin, which is the other half of that.
         NodeModel closed = addEvent(model, MontageEvents.NOTIFY_END, new Vector2f(0, 800));
         setFilter(closed, "notify", "DamageWindow");
-        setFilter(closed, "montage", com.lowdragmc.entitystudio.runtime.script.MontageFilter.forTag("attack"));
+        setFilter(closed, "montage", MontageFilter.forTag("attack"));
         wire(model, closed, "next", setFrom(model, "closed", closed, "montageRef", 300, 800), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -689,8 +691,8 @@ public final class MontageScriptGameTest {
         assertEq(
                 helper,
                 "MontageFilter's copy of the resource-path pattern has drifted from LDLib2's",
-                com.lowdragmc.lowdraglib2.editor.resource.IResourcePath.PATH_WITH_TYPE_PATTERN.pattern(),
-                com.lowdragmc.entitystudio.runtime.script.MontageFilter.referencePattern());
+                IResourcePath.PATH_WITH_TYPE_PATTERN.pattern(),
+                MontageFilter.referencePattern());
         helper.succeed();
     }
 
@@ -721,7 +723,7 @@ public final class MontageScriptGameTest {
                 NotifyEvent.state(1, 0.5f, 5f, 0, new MontageNotifyWindow("DamageWindow")));
         CompoundTag script = filteringScript();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 slotBlueprint(),
@@ -805,7 +807,7 @@ public final class MontageScriptGameTest {
         CompoundTag script = ownPlayScript();
         Montage montage = attack();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var assets = clipLibrary(
                 ref -> constX("idle", "spine", 1f, 1f, true),
                 ref -> SCRIPT_REF.equals(ref) ? script : null,
@@ -822,10 +824,7 @@ public final class MontageScriptGameTest {
             root.addChild(mesh);
             return root;
         });
-        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(assets)
-                .host(pig)
-                .controlledBy(() -> true)
-                .adopt(instance.root());
+        PrefabInstance.in(assets).host(pig).controlledBy(() -> true).adopt(instance.root());
         AnimationBlueprintComponent below =
                 resolveLive(instance.root().findByName("mesh").getComponent(AnimationBlueprintComponent.class));
         ScriptComponent scripted = instance.root().getComponent(ScriptComponent.class);
@@ -855,8 +854,7 @@ public final class MontageScriptGameTest {
      */
     private static AnimationBlueprintComponent resolveLive(AnimationBlueprintComponent component) {
         AnimationBlueprint graph = slotBlueprint();
-        CompoundTag ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
-                com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend.translate(graph));
+        CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(graph));
         CompoundTag events = graph.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
         component.setLiveIr(() -> ir);
         component.setLiveEventGraph(() -> events);
@@ -958,7 +956,7 @@ public final class MontageScriptGameTest {
         CompoundTag script = model.serializeNBT(Platform.getFrozenRegistry());
         Montage montage = attack();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var assets = clipLibrary(
                 ref -> constX("idle", "spine", 1f, 1f, true),
                 ref -> SCRIPT_REF.equals(ref) ? script : null,
@@ -973,10 +971,7 @@ public final class MontageScriptGameTest {
             root.addComponent(fresh);
             return root;
         });
-        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(assets)
-                .host(pig)
-                .controlledBy(() -> true)
-                .adopt(instance.root());
+        PrefabInstance.in(assets).host(pig).controlledBy(() -> true).adopt(instance.root());
         AnimationBlueprintComponent own = resolveLive(instance.root().getComponent(AnimationBlueprintComponent.class));
         ScriptComponent scripted = instance.root().getComponent(ScriptComponent.class);
         frames = 0;
@@ -1022,7 +1017,7 @@ public final class MontageScriptGameTest {
         CompoundTag script = callbackScript();
         Montage montage = attack();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 slotBlueprint(),
@@ -1100,7 +1095,7 @@ public final class MontageScriptGameTest {
         CompoundTag script = twoPlaysScript();
         Montage montage = attack();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 slotBlueprint(),
@@ -1185,7 +1180,7 @@ public final class MontageScriptGameTest {
         CompoundTag script = variableMontageScript();
         Montage montage = attack();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 slotBlueprint(),
@@ -1251,7 +1246,7 @@ public final class MontageScriptGameTest {
         CompoundTag script = playRateScript();
         Montage montage = attack();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 slotBlueprint(),
@@ -1326,20 +1321,14 @@ public final class MontageScriptGameTest {
     private static CompoundTag variableMontageScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        var attackVar = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                model.createVariable(
-                        "attack",
-                        String.class,
-                        "",
-                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
-        attackVar.setDataTypeHandle(com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
-                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.MONTAGE));
-        attackVar.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
+        var attackVar =
+                (VariableDeclarationModelBase) model.createVariable("attack", String.class, "", VariableKind.LOCAL);
+        attackVar.setDataTypeHandle(EsAssetTypeHandles.of(ESAssetKinds.MONTAGE));
+        attackVar.setScope(VariableScope.EXPOSED);
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
         NodeModel playing =
                 addFunction(model, AnimationBlueprintComponent.class, "montageIsPlaying", new Vector2f(0, 150));
-        NodeModel branch =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
+        NodeModel branch = addNode(model, BranchNode.class, new Vector2f(300, 0));
         wire(model, playing, MemberNodes.RESULT, branch, "cond");
         wire(model, tick, "next", branch, "in");
         var read = model.createVariableNode(attackVar, new Vector2f(300, 150), null, null);
@@ -1361,7 +1350,7 @@ public final class MontageScriptGameTest {
         CompoundTag script = replayScript();
         Montage montage = attack();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 slotBlueprint(),
@@ -1417,8 +1406,7 @@ public final class MontageScriptGameTest {
         wire(model, play, "next", setPlayed(model, "played", play, "instanceId", 600, 0), "trigger");
         NodeModel completed = setPlayed(model, "completed", play, "instanceId", 600, 300);
         wire(model, play, "onCompleted", completed, "trigger");
-        NodeModel once =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.DoOnceNode.class, new Vector2f(900, 300));
+        NodeModel once = addNode(model, DoOnceNode.class, new Vector2f(900, 300));
         wire(model, completed, "next", once, "in");
         wire(model, once, "out", play, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -1445,10 +1433,7 @@ public final class MontageScriptGameTest {
         wire(model, play, "onCompleted", completed, "trigger");
         wire(model, play, "onInterrupted", setPlayed(model, "interrupted", play, "instanceId", 600, 750), "trigger");
         // a Custom Script Event that only publishes its arguments; On Completed reads them long after
-        NodeModel tag = addNode(
-                model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
-                new Vector2f(0, 900));
+        NodeModel tag = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 900));
         setOption(tag, "name", "tag");
         declareIntParam(tag);
         wire(model, completed, "next", setFrom(model, "completedArgs", tag, "p0", 900, 600), "trigger");

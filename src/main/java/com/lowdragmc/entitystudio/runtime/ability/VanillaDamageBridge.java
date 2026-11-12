@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamageSource;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -16,6 +17,7 @@ import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Minecraft's damage sequence, as numbers the ability system owns — the other direction from
@@ -60,8 +62,7 @@ public final class VanillaDamageBridge {
      * How much of {@code rule} a body has — its ability system's dial, on whichever side asks; Minecraft's whole for a
      * body with none. What the client's hurt sound is scaled by ({@link VanillaRule#HURT_SOUND}).
      */
-    public static float factor(
-            @org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity body, VanillaRule rule) {
+    public static float factor(@Nullable Entity body, VanillaRule rule) {
         AbilitySystemComponent system = AbilitySystems.of(body);
         return system == null ? rule.defaultValue() : Math.max(0f, system.vanillaFactor(rule));
     }

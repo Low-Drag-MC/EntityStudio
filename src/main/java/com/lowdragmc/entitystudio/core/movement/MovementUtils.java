@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import org.joml.Quaterniond;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -388,8 +390,7 @@ public final class MovementUtils {
     }
 
     /** Per thread, for the helpers above — the solver runs on whichever thread ticks the entity. */
-    private static final ThreadLocal<org.joml.Quaternionf> SCRATCH_Q =
-            ThreadLocal.withInitial(org.joml.Quaternionf::new);
+    private static final ThreadLocal<Quaternionf> SCRATCH_Q = ThreadLocal.withInitial(Quaternionf::new);
 
     private static final ThreadLocal<Vector3f> SCRATCH_V = ThreadLocal.withInitial(Vector3f::new);
 
@@ -421,7 +422,7 @@ public final class MovementUtils {
      * stale — neither {@code SetUpDirectionOverride} nor a change of physics volume refreshes it;
      * its Chaos mover recomputes it every tick for that reason.
      */
-    public static org.joml.Quaternionf worldToGravity(Vector3fc up, org.joml.Quaternionf dest) {
+    public static Quaternionf worldToGravity(Vector3fc up, Quaternionf dest) {
         // about the axis world-up × up, by the angle between them. Not joml's rotationTo, whose
         // "opposite" branch opens at a dot of -1 + 1e-6 and so turns an up a thousandth of a radian
         // off straight down into straight down
@@ -457,18 +458,13 @@ public final class MovementUtils {
      * @return degrees to add to the yaw
      */
     public static float twistDegrees(Vector3fc from, Vector3fc to, float yaw) {
-        org.joml.Quaternionf fromFrame = worldToGravity(from, new org.joml.Quaternionf());
-        org.joml.Quaternionf arc = shortestArc(
-                from,
-                to,
-                fromFrame.transform(Orientation.forward(yaw, 0f, new Vector3f())),
-                new org.joml.Quaternionf());
+        Quaternionf fromFrame = worldToGravity(from, new Quaternionf());
+        Quaternionf arc = shortestArc(
+                from, to, fromFrame.transform(Orientation.forward(yaw, 0f, new Vector3f())), new Quaternionf());
         // what is left of the arc once both frames are taken out: a turn about +y by θ, which is
         // (0, sin θ/2, 0, cos θ/2) — and a yaw of −θ, yaw being a left-handed turn (Orientation)
-        org.joml.Quaternionf twist = worldToGravity(to, new org.joml.Quaternionf())
-                .conjugate()
-                .mul(arc)
-                .mul(fromFrame);
+        Quaternionf twist =
+                worldToGravity(to, new Quaternionf()).conjugate().mul(arc).mul(fromFrame);
         double theta = 2.0 * StrictMath.atan2(twist.y, twist.w);
         return wrapDegrees((float) -StrictMath.toDegrees(theta));
     }
@@ -478,8 +474,7 @@ public final class MovementUtils {
      * opposite, the half turn about {@code axisIfOpposite} (which must be at right angles to
      * {@code from}). In doubles, through {@link StrictMath}, for {@link #worldToGravity}'s reasons.
      */
-    public static org.joml.Quaternionf shortestArc(
-            Vector3fc from, Vector3fc to, Vector3fc axisIfOpposite, org.joml.Quaternionf dest) {
+    public static Quaternionf shortestArc(Vector3fc from, Vector3fc to, Vector3fc axisIfOpposite, Quaternionf dest) {
         double ax = (double) from.y() * to.z() - (double) from.z() * to.y();
         double ay = (double) from.z() * to.x() - (double) from.x() * to.z();
         double az = (double) from.x() * to.y() - (double) from.y() * to.x();
@@ -521,7 +516,7 @@ public final class MovementUtils {
     }
 
     /** The rotation a thing facing {@code yaw} degrees is turned by, about the world's up — through {@link StrictMath}. */
-    public static org.joml.Quaterniond yawRotation(double yaw, org.joml.Quaterniond dest) {
+    public static Quaterniond yawRotation(double yaw, Quaterniond dest) {
         double half = -StrictMath.toRadians(yaw) * 0.5;
         return dest.set(0.0, StrictMath.sin(half), 0.0, StrictMath.cos(half));
     }

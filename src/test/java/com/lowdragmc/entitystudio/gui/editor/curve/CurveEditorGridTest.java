@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.curve;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -27,8 +28,8 @@ class CurveEditorGridTest {
 
     @Test
     void valueSnapsToTheNearestLineTheFirstFoundOfTwoAsNear() {
-        CurveEditorGrid.Lines lines = new CurveEditorGrid.Lines(
-                List.of(0.0, 1.0), java.util.Arrays.asList("0", "1"), List.of(0.25, 0.5, 0.75));
+        CurveEditorGrid.Lines lines =
+                new CurveEditorGrid.Lines(List.of(0.0, 1.0), Arrays.asList("0", "1"), List.of(0.25, 0.5, 0.75));
         assertEquals(0.5f, CurveEditorGrid.snapValue(0.6, lines));
         assertEquals(0.0f, CurveEditorGrid.snapValue(0.125, lines), "as near 0 as 0.25: the major line, found first");
         assertEquals(0.0f, CurveEditorGrid.snapValue(-5, lines), "beyond the lines: the nearest");
@@ -65,7 +66,7 @@ class CurveEditorGridTest {
         // 2 px a unit: (6 + 3) / 2 = 4.5 → every 6, so 2 and 4 go unlabelled
         CurveEditorGrid.Lines sparse = CurveEditorGrid.fixedValueLines(0, 6, 2, 0.5, 6);
         assertEquals(List.of(0.0, 2.0, 4.0, 6.0), sparse.major());
-        assertEquals(java.util.Arrays.asList("0", null, null, "6"), sparse.labels());
+        assertEquals(Arrays.asList("0", null, null, "6"), sparse.labels());
         CurveEditorGrid.Lines refused = CurveEditorGrid.fixedValueLines(0, 3, 50, 0, 6);
         assertTrue(
                 refused.major().isEmpty() && refused.minor().isEmpty(),

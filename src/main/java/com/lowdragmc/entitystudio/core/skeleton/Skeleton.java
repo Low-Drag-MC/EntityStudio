@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.joml.Matrix4f;
 
 /**
  * An immutable joint hierarchy, its reference (bind) pose, and the per-bone tables authored
@@ -150,7 +151,7 @@ public final class Skeleton {
      * {@code GetRefPoseArray()[index]}. For the one reader that wants a single bone's reference
      * pose per frame (a control measuring "how far from the bind pose"), without copying the rig.
      */
-    public org.joml.Matrix4f bindTransform(int joint, org.joml.Matrix4f dest) {
+    public Matrix4f bindTransform(int joint, Matrix4f dest) {
         return dest.translationRotateScale(
                 bindPose.tx(joint),
                 bindPose.ty(joint),
@@ -170,7 +171,7 @@ public final class Skeleton {
      * bone it marks the tail of). Recursion down the parent chain with two scratch matrices, so no
      * whole-rig pose is built for one number; not for per-frame use.
      */
-    public org.joml.Matrix4f bindComponentTransform(int joint, org.joml.Matrix4f dest, org.joml.Matrix4f scratch) {
+    public Matrix4f bindComponentTransform(int joint, Matrix4f dest, Matrix4f scratch) {
         int parent = joints[joint].parent();
         if (parent < 0) {
             return bindTransform(joint, dest);

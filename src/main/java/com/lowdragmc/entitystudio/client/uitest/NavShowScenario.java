@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import java.util.ArrayList;
 import java.util.List;
@@ -189,7 +190,7 @@ public class NavShowScenario implements UIScenario {
      * Grass far below leads by about 30 and is left out, so the baseline is small.
      */
     private static int greenPixels() {
-        try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {
+        try (var frame = FrameCapture.grab()) {
             int count = 0;
             for (int y = 0; y < frame.getHeight(); y++) {
                 for (int x = 0; x < frame.getWidth(); x++) {

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
+import java.util.Arrays;
+
 /**
  * <b>How often one entity's animation is allowed to be recomputed</b> — Unreal's Update Rate
  * Optimization, {@code FAnimUpdateRateParameters} ({@code Engine/Classes/Engine/EngineTypes.h:2707},
@@ -143,7 +145,7 @@ public final class ESUpdateRate {
         for (int i = 1; i < descendingScreenRadiiSquared.length; i++) {
             if (descendingScreenRadiiSquared[i] >= descendingScreenRadiiSquared[i - 1]) {
                 throw new IllegalArgumentException(
-                        "thresholds must descend, got " + java.util.Arrays.toString(descendingScreenRadiiSquared));
+                        "thresholds must descend, got " + Arrays.toString(descendingScreenRadiiSquared));
             }
         }
         this.thresholds = descendingScreenRadiiSquared.clone();

@@ -1,23 +1,30 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
+import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.GraphLayeredMove;
 import com.lowdragmc.entitystudio.gui.editor.example.KnockUpExample;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
@@ -160,8 +167,7 @@ public class MpProxyArcScenario implements MPScenario {
             // very next tick: the move contributes nothing, the lent mover hands itself back, and the
             // body simply does not go anywhere. Measured, before this line: "started=true", and half
             // a flight later "lent=false" with the pig still on the ground.
-            CompiledMoveGraph graph = com.lowdragmc.entitystudio.runtime.prefab.ESAssets.server()
-                    .get(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.COMPILED_MOVE_GRAPH, sc.get(GRAPH_REF));
+            CompiledMoveGraph graph = ESAssets.server().get(ESAssetKinds.COMPILED_MOVE_GRAPH, sc.get(GRAPH_REF));
             if (graph == null) {
                 sc.log("the server cannot resolve " + sc.<String>get(GRAPH_REF));
                 return;
@@ -191,7 +197,7 @@ public class MpProxyArcScenario implements MPScenario {
                 // faster than the client draws, so without this the same frame is recorded several
                 // times over and every repeat counts as "it did not move". Every smoothness number
                 // this scenario produced before this line was measuring the polling rate.
-                int frame = com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frame();
+                int frame = ESFrameDriver.frame();
                 if (frame == ctx.<Integer>get(LAST_FRAME)) {
                     return System.currentTimeMillis() >= ctx.<Long>get(WATCH_UNTIL);
                 }
@@ -329,16 +335,15 @@ public class MpProxyArcScenario implements MPScenario {
      * getting it wrong is a file nothing looks at rather than an error.
      */
     private static String writeGraph() {
-        java.io.File file =
-                new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(), "MpKnockUp.move_graph.nbt");
-        if (!com.lowdragmc.entitystudio.runtime.asset.AssetFile.write(
+        File file = new File(LDLib2.getAssetsDir(), "MpKnockUp.move_graph.nbt");
+        if (!AssetFile.write(
                 file,
                 "move_graph",
                 MoveGraphResource.INSTANCE.serializeGraphResource(
                         KnockUpExample.graph().duration(DURATION).graph()))) {
             throw new IllegalStateException("could not write the knock-up graph into " + file);
         }
-        return com.lowdragmc.entitystudio.runtime.asset.AssetFile.refFor(file);
+        return AssetFile.refFor(file);
     }
 
     /**
@@ -395,7 +400,7 @@ public class MpProxyArcScenario implements MPScenario {
      */
     private static double drawnHeight(TestContext ctx, Entity entity) {
         float partial = ctx.mc().getTimer().getGameTimeDeltaPartialTick(true);
-        return net.minecraft.util.Mth.lerp(partial, entity.yOld, entity.getY());
+        return Mth.lerp(partial, entity.yOld, entity.getY());
     }
 
     private static Entity clientPig(TestContext ctx) {

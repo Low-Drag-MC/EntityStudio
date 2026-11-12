@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -249,7 +250,7 @@ public class ClipCurveBlendTest {
                 "locomotion",
                 new BlendSpace.Axis("Speed", 0f, 10f),
                 null,
-                java.util.List.of(new BlendSpace.Sample("walk", 0f, 0f), new BlendSpace.Sample("run", 10f, 0f)));
+                List.of(new BlendSpace.Sample("walk", 0f, 0f), new BlendSpace.Sample("run", 10f, 0f)));
 
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);

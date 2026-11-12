@@ -11,6 +11,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.Collection;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -65,7 +66,7 @@ class NavRegistryLimitsTest {
             Class<?> capabilities = Class.forName(PACKAGE + "NavCapabilities", true, loader);
             Method register = capabilities.getMethod("register", String.class);
             Method all = capabilities.getMethod("all");
-            for (int i = 0; ((java.util.Collection<?>) all.invoke(null)).size() < Integer.SIZE; i++) {
+            for (int i = 0; ((Collection<?>) all.invoke(null)).size() < Integer.SIZE; i++) {
                 register.invoke(null, "entitystudio_test:filler_" + i);
             }
             Object last = capabilities.getMethod("byId", String.class).invoke(null, "entitystudio_test:filler_23");

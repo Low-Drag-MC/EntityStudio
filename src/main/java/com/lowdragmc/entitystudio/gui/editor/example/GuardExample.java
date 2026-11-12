@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.notify.CollisionWindowNotify;
@@ -31,10 +32,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
-import com.lowdragmc.entitystudio.runtime.script.EsAnimVariableNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -220,8 +218,7 @@ public final class GuardExample {
         NodeModel stand = InputExample.playMontage(model, guardRef, 800, 0);
         wire(model, armed, "next", stand, "trigger");
 
-        NodeModel struck = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(
-                model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_TAKE_HIT, new Vector2f(0, 400));
+        NodeModel struck = GraphAuthoring.addEvent(model, Body.ON_TAKE_HIT, new Vector2f(0, 400));
         NodeModel blocked = addNode(model, BranchNode.class, new Vector2f(260, 400));
         wire(model, struck, "next", blocked, "in");
         wire(model, struck, "blocked", blocked, "cond");

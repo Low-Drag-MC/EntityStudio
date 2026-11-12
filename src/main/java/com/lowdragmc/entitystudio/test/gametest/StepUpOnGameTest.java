@@ -41,6 +41,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * <b>Can Character Step Up On</b> (MineBox3D doc 04 §11.2 #1, as Unreal's Mover): a vanilla mob and a body set to push walk
@@ -111,11 +112,11 @@ public final class StepUpOnGameTest {
     private static void tipWest(StudioEntity seesaw) {
         Body board = rigidBody(seesaw).currentBody();
         // about the hinge, which is the board's middle, SEESAW_HEIGHT above the body's origin (its entity, at the foot)
-        org.joml.Vector3f up = new org.joml.Vector3f(0, PhysicsAssetExample.SEESAW_HEIGHT, 0);
+        Vector3f up = new Vector3f(0, PhysicsAssetExample.SEESAW_HEIGHT, 0);
         Quaternionf was = board.rotation(new Quaternionf());
-        Vector3d hinge = board.position(new Vector3d()).add(was.transform(new org.joml.Vector3f(up)));
+        Vector3d hinge = board.position(new Vector3d()).add(was.transform(new Vector3f(up)));
         Quaternionf turned = new Quaternionf().rotationAxis(0.2f, 0, 0, 1).mul(was);
-        org.joml.Vector3f toHinge = turned.transform(new org.joml.Vector3f(up));
+        Vector3f toHinge = turned.transform(new Vector3f(up));
         board.setTransform(hinge.x - toHinge.x, hinge.y - toHinge.y, hinge.z - toHinge.z, turned, true);
         board.setLinearVelocity(0, 0, 0);
         board.setAngularVelocity(0, 0, 0);
@@ -123,8 +124,8 @@ public final class StepUpOnGameTest {
 
     /** How far up the board's east end points: the sine of its tip, whichever way its entity faces. */
     private static float eastEndUp(StudioEntity seesaw) {
-        org.joml.Vector3f along =
-                rigidBody(seesaw).currentBody().rotation(new Quaternionf()).transform(new org.joml.Vector3f(1, 0, 0));
+        Vector3f along =
+                rigidBody(seesaw).currentBody().rotation(new Quaternionf()).transform(new Vector3f(1, 0, 0));
         return along.x >= 0 ? along.y : -along.y;
     }
 

@@ -7,7 +7,10 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -16,6 +19,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.client.CameraType;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.levelgen.Heightmap;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -69,8 +73,7 @@ public class RigidBodyWalkScenario implements UIScenario {
                     double x = player.getX() + 200, z = player.getZ() - 200;
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level()
-                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 0f);
                     player.setDeltaMovement(0, 0, 0);
                 })
@@ -158,16 +161,11 @@ public class RigidBodyWalkScenario implements UIScenario {
         }
         AnimGraphInstance instance = blueprint.instance();
         if (instance == null) {
-            var tree = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
-                    ctx.mc().player, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+            var tree = ESEntityRuntime.instance(ctx.mc().player, ESMount.BODY);
             var assets = tree == null ? null : tree.assets();
             return "blueprint " + blueprint.blueprintRef() + " not running: skeleton '" + blueprint.skeletonRef()
                     + "' resolves " + (blueprint.poseSkeleton() != null) + ", its IR resolves "
-                    + (assets != null
-                            && assets.get(
-                                            com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLUEPRINT_IR,
-                                            blueprint.blueprintRef())
-                                    != null)
+                    + (assets != null && assets.get(ESAssetKinds.BLUEPRINT_IR, blueprint.blueprintRef()) != null)
                     + ", enabled " + blueprint.isEnabled();
         }
         StringBuilder text = new StringBuilder("blueprint " + blueprint.blueprintRef() + ", its physics asset '"

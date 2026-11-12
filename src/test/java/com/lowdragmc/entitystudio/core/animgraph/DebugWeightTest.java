@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
@@ -265,7 +266,7 @@ public class DebugWeightTest {
         g.layer("Ramp", layer.build());
 
         CompiledAnimGraph graph = compileOk(g.build());
-        List<com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode> copies = graph.debugNodes(player.id());
+        List<AnimNode> copies = graph.debugNodes(player.id());
         assertTrue(copies.size() >= 2, "every copy is kept, not the first: " + copies.size());
 
         AnimGraphInstance instance =

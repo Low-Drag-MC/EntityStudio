@@ -4,6 +4,9 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
@@ -15,11 +18,15 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.montage.MontagePreviewGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
@@ -55,34 +62,22 @@ public final class MontageGameTest {
         // Assembled in Java now rather than compiled from IR, so this asks the compiled graph
         // directly — which is also the stronger question: the mode the runtime will use, not the
         // mode a tag claimed on the way in.
-        var graph = com.lowdragmc.entitystudio.gui.editor.montage.MontagePreviewGraph.build(
-                MontageSlotTrack.DEFAULT_SLOT, null);
+        var graph = MontagePreviewGraph.build(MontageSlotTrack.DEFAULT_SLOT, null);
         assertEq(
                 helper,
                 "the preview graph's root motion mode",
-                com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
                 graph.rootMotionMode());
-        var slot = graph.mainRoot() instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode out
-                ? out.input()
-                : null;
-        assertTrue(
-                helper,
-                "and it is Slot -> Output",
-                slot instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode);
-        assertEq(
-                helper,
-                "playing the preview slot",
-                MontageSlotTrack.DEFAULT_SLOT,
-                ((com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode) slot).slotName());
+        var slot = graph.mainRoot() instanceof OutputPoseNode out ? out.input() : null;
+        assertTrue(helper, "and it is Slot -> Output", slot instanceof SlotNode);
+        assertEq(helper, "playing the preview slot", MontageSlotTrack.DEFAULT_SLOT, ((SlotNode) slot).slotName());
         // ⚠️ A host may ask for a different mode (the viewport's Process Root Motion toggle), and a
         // source that ignored it would hand a shared binding back in the wrong one.
         assertEq(
                 helper,
                 "and an override is honoured",
-                com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.IGNORE_ROOT_MOTION,
-                com.lowdragmc.entitystudio.gui.editor.montage.MontagePreviewGraph.build(
-                                MontageSlotTrack.DEFAULT_SLOT,
-                                com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.IGNORE_ROOT_MOTION)
+                RootMotionMode.IGNORE_ROOT_MOTION,
+                MontagePreviewGraph.build(MontageSlotTrack.DEFAULT_SLOT, RootMotionMode.IGNORE_ROOT_MOTION)
                         .rootMotionMode());
         helper.succeed();
     }
@@ -125,7 +120,7 @@ public final class MontageGameTest {
     private static AnimationBlueprintComponent onAPig(
             GameTestHelper helper, AnimationBlueprint blueprint, Clip... clips) {
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(pig, blueprint, clipLibrary(ref -> {
             if ("idle".equals(ref)) {
                 return constX("idle", "spine", 1f, 1f, true);
@@ -145,7 +140,7 @@ public final class MontageGameTest {
         return component;
     }
 
-    private static net.minecraft.world.entity.Entity pigOf;
+    private static Entity pigOf;
 
     /**
      * The whole chain on a server entity: play → the tick advances the montage → the Slot node
@@ -177,11 +172,9 @@ public final class MontageGameTest {
         Montage montage = ESGameTestHelpers.montageOf(
                 "swing_montage",
                 swing,
-                NotifyEvent.instant(
-                                1, 0.15f, 0, new com.lowdragmc.entitystudio.runtime.notify.NamedNotify("branch_hit"))
+                NotifyEvent.instant(1, 0.15f, 0, new NamedNotify("branch_hit"))
                         .withTickType(NotifyTickType.BRANCHING_POINT),
-                NotifyEvent.instant(
-                        2, 0.3f, 0, new com.lowdragmc.entitystudio.runtime.notify.NamedNotify("queued_hit")));
+                NotifyEvent.instant(2, 0.3f, 0, new NamedNotify("queued_hit")));
         int id = montages.play(montage);
         assertTrue(helper, "the montage started", id > 0 && montages.isPlaying(montage));
 

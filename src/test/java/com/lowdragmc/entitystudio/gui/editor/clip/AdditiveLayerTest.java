@@ -4,11 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.TestGraphs;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import com.lowdragmc.entitystudio.core.clip.Track;
-import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.clip.*;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -338,7 +337,7 @@ class AdditiveLayerTest {
                 document(track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2f, 2f, 2f, 2f, 2f, 2f}));
         doc.setForceRootLock(true);
         doc.setEnableRootMotion(true);
-        doc.setAdditiveType(com.lowdragmc.entitystudio.core.clip.AdditiveType.LOCAL_SPACE);
+        doc.setAdditiveType(AdditiveType.LOCAL_SPACE);
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
         key(doc, channel, 0f, 3f, 3f, 3f);
 
@@ -347,10 +346,7 @@ class AdditiveLayerTest {
             assertEquals(6f, scaleAt(baked, "bone", 0f).x, EPS, "the correction is in");
             assertTrue(baked.forceRootLock(), "Force Root Lock");
             assertTrue(baked.enableRootMotion(), "Enable Root Motion");
-            assertEquals(
-                    com.lowdragmc.entitystudio.core.clip.AdditiveType.LOCAL_SPACE,
-                    baked.additive().type(),
-                    "the additive settings");
+            assertEquals(AdditiveType.LOCAL_SPACE, baked.additive().type(), "the additive settings");
         }
     }
 
@@ -364,11 +360,9 @@ class AdditiveLayerTest {
                 new Track[] {track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2f, 2f, 2f, 2f, 2f, 2f})
                 },
                 Clip.NO_NOTIFIES,
-                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[] {
-                    new com.lowdragmc.entitystudio.core.notify.NotifyTrack("Steps")
-                },
-                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
-                new com.lowdragmc.entitystudio.core.clip.SyncMarker[0],
+                new NotifyTrack[] {new NotifyTrack("Steps")},
+                new ClipCurve[0],
+                new SyncMarker[0],
                 null);
         ClipDocument doc = ClipDocument.fromAsset(named);
         assertEquals("Steps", doc.toAsset().notifyTrack(0).name(), "the control: uncorrected, the name is there");
@@ -466,11 +460,9 @@ class AdditiveLayerTest {
                 true,
                 new Track[] {track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2f, 2f, 2f, 2f, 2f, 2f})
                 },
-                new NotifyEvent[] {com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.4f, "footstep")},
-                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
-                new com.lowdragmc.entitystudio.core.clip.SyncMarker[] {
-                    new com.lowdragmc.entitystudio.core.clip.SyncMarker(0.2f, "LeftFoot")
-                },
+                new NotifyEvent[] {TestNotifies.point(0.4f, "footstep")},
+                new ClipCurve[0],
+                new SyncMarker[] {new SyncMarker(0.2f, "LeftFoot")},
                 null);
         ClipDocument doc = ClipDocument.fromAsset(base);
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);

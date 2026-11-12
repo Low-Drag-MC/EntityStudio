@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -326,8 +327,7 @@ class ReferenceVariableTest {
 
     private static float spineX(AnimGraphInstance instance) {
         instance.update(0f);
-        com.lowdragmc.entitystudio.core.skeleton.LocalPose pose =
-                new com.lowdragmc.entitystudio.core.skeleton.LocalPose(3);
+        LocalPose pose = new LocalPose(3);
         instance.evaluate(pose);
         return pose.tx(1);
     }

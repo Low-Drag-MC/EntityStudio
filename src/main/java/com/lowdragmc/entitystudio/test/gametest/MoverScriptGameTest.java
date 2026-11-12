@@ -30,6 +30,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -151,8 +152,8 @@ public final class MoverScriptGameTest {
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 if (dx != 0 || dz != 0) {
-                    helper.setBlock(at.offset(dx, 0, dz), net.minecraft.world.level.block.Blocks.STONE);
-                    helper.setBlock(at.offset(dx, 1, dz), net.minecraft.world.level.block.Blocks.STONE);
+                    helper.setBlock(at.offset(dx, 0, dz), Blocks.STONE);
+                    helper.setBlock(at.offset(dx, 1, dz), Blocks.STONE);
                 }
             }
         }
@@ -184,8 +185,8 @@ public final class MoverScriptGameTest {
         MoverPrefabs.walk(entity, 0f);
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
-                helper.setBlock(at.offset(dx, 0, dz), net.minecraft.world.level.block.Blocks.AIR);
-                helper.setBlock(at.offset(dx, 1, dz), net.minecraft.world.level.block.Blocks.AIR);
+                helper.setBlock(at.offset(dx, 0, dz), Blocks.AIR);
+                helper.setBlock(at.offset(dx, 1, dz), Blocks.AIR);
             }
         }
         moving.queueLayeredMove(LinearVelocityMove.push(new Vector3f(0f, 0f, 3f), -1f, MoveMixMode.ADDITIVE_VELOCITY));

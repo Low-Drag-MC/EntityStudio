@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.runtime.script.MoveInputDocs;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -408,7 +409,7 @@ class MoveInputFieldTest {
             assertTrue(lang.has(MovementModes.labelKey(mode)), MovementModes.labelKey(mode));
         }
         for (MoveInputField.Merge merge : MoveInputField.Merge.values()) {
-            String key = com.lowdragmc.entitystudio.runtime.script.MoveInputDocs.mergeKey(merge);
+            String key = MoveInputDocs.mergeKey(merge);
             assertTrue(lang.has(key), key);
         }
     }

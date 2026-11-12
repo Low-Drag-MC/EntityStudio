@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodies;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -248,9 +249,8 @@ public class RadialForceComponent extends ESComponent {
             }
             // its rigid bodies, each from where its centre is, living or not — Unreal's reaches every simulating
             // primitive in range; one its root body moves is moved by that alone
-            com.lowdragmc.entitystudio.runtime.physics.RigidBodies.Pushed pushed =
-                    com.lowdragmc.entitystudio.runtime.physics.RigidBodies.pushRadially(
-                            body, middle.x, middle.y, middle.z, radius, innerRadius, change, falloff);
+            RigidBodies.Pushed pushed =
+                    RigidBodies.pushRadially(body, middle.x, middle.y, middle.z, radius, innerRadius, change, falloff);
             if (pushed.any()) {
                 reached.add(body);
             }

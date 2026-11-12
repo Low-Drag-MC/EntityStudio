@@ -1,8 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.eventgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.BindableRunEnvironment;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope;
 import com.lowdragmc.kilagraph.graph.exec.EvaluationEnvironment;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.kilagraph.graph.exec.VariableStore;
@@ -31,7 +35,7 @@ import org.jetbrains.annotations.Nullable;
  * one starts from nothing on every call. One that has to remember goes in the graph itself.
  */
 public final class EsEvalEnvironment extends EvaluationEnvironment
-        implements BindableRunEnvironment, com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope.Holder {
+        implements BindableRunEnvironment, MemberCallScope.Holder {
 
     @Nullable
     private AnimGraphInstance instance;
@@ -45,7 +49,7 @@ public final class EsEvalEnvironment extends EvaluationEnvironment
      * node pulled by the editor to draw its pins is not inside a dispatch.
      */
     @Nullable
-    private com.lowdragmc.entitystudio.core.notify.NotifyFire currentFire;
+    private NotifyFire currentFire;
     /**
      * Where a subgraph's environment reads the current delivery from — its parent, <b>live</b>.
      *
@@ -127,13 +131,13 @@ public final class EsEvalEnvironment extends EvaluationEnvironment
     }
 
     /** Sets, or clears, the delivery a notify entry is currently being run for. */
-    void bindFire(@Nullable com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+    void bindFire(@Nullable NotifyFire fire) {
         this.currentFire = fire;
     }
 
     /** The delivery being handled right now, or null outside a notify dispatch. */
     @Nullable
-    public com.lowdragmc.entitystudio.core.notify.NotifyFire currentFire() {
+    public NotifyFire currentFire() {
         return eventSource != null ? eventSource.currentFire() : currentFire;
     }
 
@@ -146,15 +150,15 @@ public final class EsEvalEnvironment extends EvaluationEnvironment
      * this: only the entering run's is ever made, on first use.
      */
     @Nullable
-    private com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope memberCalls;
+    private MemberCallScope memberCalls;
 
     @Override
-    public com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope memberCalls() {
+    public MemberCallScope memberCalls() {
         if (eventSource != null) {
             return eventSource.memberCalls();
         }
         if (memberCalls == null) {
-            memberCalls = new com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope();
+            memberCalls = new MemberCallScope();
         }
         return memberCalls;
     }
@@ -228,10 +232,8 @@ public final class EsEvalEnvironment extends EvaluationEnvironment
             contextHost = host;
             contextBlueprint = blueprint;
             context = ScriptContext.clocked(
-                    host instanceof com.lowdragmc.entitystudio.runtime.prefab.ESObject object ? object : null,
-                    blueprint instanceof com.lowdragmc.entitystudio.runtime.prefab.ESComponent component
-                            ? component
-                            : null,
+                    host instanceof ESObject object ? object : null,
+                    blueprint instanceof ESComponent component ? component : null,
                     this::deltaSeconds,
                     null,
                     blueprintRun);

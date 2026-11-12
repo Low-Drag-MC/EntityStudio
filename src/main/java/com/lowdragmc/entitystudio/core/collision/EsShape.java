@@ -12,6 +12,8 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurato
 import java.lang.reflect.Field;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * The geometry of one collider, in blocks, in its own local space.
@@ -62,7 +64,7 @@ public final class EsShape implements IConfigurable {
     @ConfigNumber(
             range = {MIN_RADIUS, MAX_SIZE},
             wheel = 0.05)
-    public org.joml.Vector3f halfExtents = new org.joml.Vector3f(0.25f, 0.25f, 0.25f);
+    public Vector3f halfExtents = new Vector3f(0.25f, 0.25f, 0.25f);
 
     /** Radius for {@link Kind#SPHERE} and {@link Kind#CAPSULE}, in blocks. */
     @Configurable(name = "es.collider.radius", tips = "es.collider.radius.tips")
@@ -279,7 +281,7 @@ public final class EsShape implements IConfigurable {
      *
      * <p>A uniform scale gives exactly what {@link #scaled(float, EsShape)} does.
      */
-    public EsShape scaled(org.joml.Vector3fc scale, EsShape dest) {
+    public EsShape scaled(Vector3fc scale, EsShape dest) {
         float sx = Math.abs(scale.x()), sy = Math.abs(scale.y()), sz = Math.abs(scale.z());
         float across = Math.min(sx, sz);
         float length = (halfHeight + radius) * sy;

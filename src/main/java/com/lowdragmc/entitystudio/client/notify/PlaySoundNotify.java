@@ -1,11 +1,7 @@
 package com.lowdragmc.entitystudio.client.notify;
 
-import com.lowdragmc.entitystudio.core.notify.BoneLocator;
-import com.lowdragmc.entitystudio.core.notify.NotifyContext;
-import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
-import com.lowdragmc.entitystudio.core.notify.NotifyKind;
-import com.lowdragmc.entitystudio.core.notify.NotifyType;
-import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
+import com.lowdragmc.entitystudio.core.notify.*;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.runtime.notify.ConfiguredInstantNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -47,8 +43,7 @@ import org.joml.Vector3f;
  * <p>The sound is chosen from the game's registry ({@link SoundPickers}), so the row is a search
  * box over registered ids and a Play button rather than a text field.
  */
-public final class PlaySoundNotify extends ConfiguredInstantNotify
-        implements com.lowdragmc.entitystudio.core.notify.AttachedNotify {
+public final class PlaySoundNotify extends ConfiguredInstantNotify implements AttachedNotify {
 
     public static final String ID = "es:play_sound";
     public static final NotifyType<PlaySoundNotify> TYPE =
@@ -78,8 +73,7 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
     private boolean follow = false;
 
     @Configurable(name = "es.notify.bone", tips = "es.notify.bone.tips")
-    private com.lowdragmc.entitystudio.core.skeleton.BoneName bone =
-            com.lowdragmc.entitystudio.core.skeleton.BoneName.EMPTY;
+    private BoneName bone = BoneName.EMPTY;
 
     @Configurable(name = "es.notify.preview_2d", tips = "es.notify.preview_2d.tips")
     private boolean previewIgnoreAttenuation = true;
@@ -109,7 +103,7 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
 
     @Override
     public void setBone(String bone) {
-        this.bone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(bone);
+        this.bone = BoneName.of(bone);
     }
 
     @Override

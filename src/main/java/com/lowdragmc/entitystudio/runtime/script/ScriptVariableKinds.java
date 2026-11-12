@@ -14,6 +14,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.TypeConstant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import com.lowdragmc.lowdraglib2.utils.ReflectionUtils;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
@@ -518,7 +519,7 @@ public final class ScriptVariableKinds {
         Configurator row = ((IConfiguratorAccessor<Object>) accessor)
                 .create(
                         name,
-                        com.lowdragmc.lowdraglib2.utils.ReflectionUtils.getRawType(declaration.getDataType()),
+                        ReflectionUtils.getRawType(declaration.getDataType()),
                         () -> {
                             Object own = stored.get();
                             return own == null ? fallback : own;

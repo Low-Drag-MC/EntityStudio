@@ -9,6 +9,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.Locale;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -85,7 +86,7 @@ public final class BuiltInWorldUIs {
         root.layout(layout -> {
             layout.widthPercent(100);
             layout.heightPercent(100);
-            layout.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.COLUMN);
+            layout.flexDirection(FlexDirection.COLUMN);
             layout.gapAll(1);
         });
 

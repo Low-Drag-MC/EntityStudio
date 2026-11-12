@@ -28,6 +28,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -522,7 +523,7 @@ public class StateMachineScenario implements UIScenario {
         if (view == null) {
             return List.of();
         }
-        List<IRWire> wires = new java.util.ArrayList<>();
+        List<IRWire> wires = new ArrayList<>();
         for (IRGraph nested :
                 AnimGraphFrontend.translate(view.blueprint()).nested().values()) {
             if (!IRGraph.STATE_MACHINE.equals(nested.graphType())) {

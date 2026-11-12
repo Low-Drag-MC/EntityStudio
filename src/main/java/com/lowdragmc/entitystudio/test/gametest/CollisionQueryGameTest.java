@@ -15,8 +15,18 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import com.lowdragmc.entitystudio.runtime.collision.TraceQuery;
+import com.lowdragmc.entitystudio.runtime.combat.Attacks;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.function.BiFunction;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.Entity;
@@ -74,13 +84,13 @@ public final class CollisionQueryGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         var tree = MoverPrefabs.giveBody(body, () -> {
-            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("body");
+            var root = new ESObject("body");
             root.addChild(volume("High", 3f));
             root.addChild(volume("Low", 1f));
             return root;
         });
         assertTrue(helper, "the tree built", tree != null);
-        List<ColliderComponent> on = new java.util.ArrayList<>();
+        List<ColliderComponent> on = new ArrayList<>();
         tree.root().getComponentsInChildren(ColliderComponent.class, on);
         assertEq(helper, "two volumes are on it", 2, on.size());
         ESGameTestHelpers.tick(body);
@@ -89,8 +99,8 @@ public final class CollisionQueryGameTest {
         return new Stack(body, on.get(0), on.get(1));
     }
 
-    private static com.lowdragmc.entitystudio.runtime.prefab.ESObject volume(String name, float y) {
-        var carrier = new com.lowdragmc.entitystudio.runtime.prefab.ESObject(name);
+    private static ESObject volume(String name, float y) {
+        var carrier = new ESObject(name);
         ColliderComponent collider = ColliderComponent.hurtBox(EsShape.sphere(0.4f));
         collider.offset().set(0f, y, 0f);
         carrier.addComponent(collider);
@@ -223,9 +233,9 @@ public final class CollisionQueryGameTest {
     private static List<ColliderComponent> fanned(GameTestHelper helper, Pig body) {
         CollisionProfiles.bootstrap();
         var tree = MoverPrefabs.giveBody(body, () -> {
-            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("fan");
+            var root = new ESObject("fan");
             for (int k = 0; k < 4; k++) {
-                var carrier = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("V" + k);
+                var carrier = new ESObject("V" + k);
                 ColliderComponent collider = ColliderComponent.hurtBox(EsShape.sphere(0.4f));
                 collider.offset().set((k % 3 - 1) * 0.35f, 0.6f + k * 0.6f, 0f);
                 carrier.addComponent(collider);
@@ -234,13 +244,13 @@ public final class CollisionQueryGameTest {
             return root;
         });
         assertTrue(helper, "the tree built", tree != null);
-        List<ColliderComponent> on = new java.util.ArrayList<>();
+        List<ColliderComponent> on = new ArrayList<>();
         tree.root().getComponentsInChildren(ColliderComponent.class, on);
         assertEq(helper, "four volumes are on it", 4, on.size());
         ESGameTestHelpers.tick(body);
         ESGameTestHelpers.tick(body);
         // document order is bottom-up, and the cast comes down from above
-        java.util.Collections.reverse(on);
+        Collections.reverse(on);
         return on;
     }
 
@@ -270,7 +280,7 @@ public final class CollisionQueryGameTest {
         List<ColliderComponent> fan = fanned(helper, body);
 
         // ---- the cast itself: all four, nearest first, however the tree walked them ----
-        List<ColliderComponent> reported = new java.util.ArrayList<>();
+        List<ColliderComponent> reported = new ArrayList<>();
         CollisionWorld world = CollisionWorld.existing(body.level());
         world.castAll(
                 null,
@@ -385,9 +395,9 @@ public final class CollisionQueryGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig target = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         var tree = MoverPrefabs.giveBody(target, () -> {
-            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("body");
+            var root = new ESObject("body");
             for (int i = 0; i < 2; i++) {
-                var carrier = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Volume" + i);
+                var carrier = new ESObject("Volume" + i);
                 ColliderComponent collider = ColliderComponent.hurtBox(EsShape.sphere(0.5f));
                 collider.offset().set(0f, 1f + i * 0.2f, 0f);
                 carrier.addComponent(collider);
@@ -396,7 +406,7 @@ public final class CollisionQueryGameTest {
             return root;
         });
         assertTrue(helper, "the tree built", tree != null);
-        List<ColliderComponent> onIt = new java.util.ArrayList<>();
+        List<ColliderComponent> onIt = new ArrayList<>();
         tree.root().getComponentsInChildren(ColliderComponent.class, onIt);
         assertEq(helper, "with two volumes on it", 2, onIt.size());
         ESGameTestHelpers.tick(target);
@@ -420,8 +430,8 @@ public final class CollisionQueryGameTest {
                 "and they are its two volumes",
                 found.stream()
                         .map(OverlapResult::volume)
-                        .collect(java.util.stream.Collectors.toSet())
-                        .equals(new java.util.HashSet<>(onIt)));
+                        .collect(Collectors.toSet())
+                        .equals(new HashSet<>(onIt)));
 
         assertTrue(
                 helper,
@@ -444,15 +454,14 @@ public final class CollisionQueryGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aVolumeOnAPrefabStandingByItselfIsFoundWhereItStands(GameTestHelper helper) {
-        var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("standing");
-        var carrier = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Volume");
+        var root = new ESObject("standing");
+        var carrier = new ESObject("Volume");
         ColliderComponent collider = ColliderComponent.hurtBox(EsShape.sphere(0.5f));
         carrier.transform().localPosition().set(0f, 1f, 0f);
         carrier.addComponent(collider);
         root.addChild(carrier);
         Vec3 at = helper.absoluteVec(new Vec3(2.5, 2, 2.5));
-        var tree = com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs.spawn(
-                helper.getLevel(), root, at, new Quaternionf(), null);
+        var tree = LocalPrefabs.spawn(helper.getLevel(), root, at, new Quaternionf(), null);
         try {
             tree.updateTick();
             List<OverlapResult> found = Collision.overlap(
@@ -478,7 +487,7 @@ public final class CollisionQueryGameTest {
                             .stream()
                             .noneMatch(r -> r.volume() == collider));
         } finally {
-            com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs.destroy(tree);
+            LocalPrefabs.destroy(tree);
         }
         helper.succeed();
     }
@@ -549,15 +558,15 @@ public final class CollisionQueryGameTest {
         // volume as well as growing it — correctly, since an offset is a distance in the object's own
         // space — and a probe at a fixed point then cannot tell "it grew" from "it moved".
         var tree = MoverPrefabs.giveBody(body, () -> {
-            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("body");
-            var carrier = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Ball");
+            var root = new ESObject("body");
+            var carrier = new ESObject("Ball");
             carrier.transform().localPosition(0f, 1f, 0f);
             carrier.addComponent(ColliderComponent.hurtBox(EsShape.sphere(0.4f)));
             root.addChild(carrier);
             return root;
         });
         assertTrue(helper, "the tree built", tree != null);
-        List<ColliderComponent> on = new java.util.ArrayList<>();
+        List<ColliderComponent> on = new ArrayList<>();
         tree.root().getComponentsInChildren(ColliderComponent.class, on);
         assertEq(helper, "one volume is on it", 1, on.size());
         ColliderComponent ball = on.get(0);
@@ -620,13 +629,13 @@ public final class CollisionQueryGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         var tree = MoverPrefabs.giveBody(body, () -> {
-            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("body");
-            var blade = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Blade");
+            var root = new ESObject("body");
+            var blade = new ESObject("Blade");
             blade.transform().localPosition(1.5f, 1.5f, 0f);
             blade.transform().localScale(1f, 3f, 1f);
             blade.addComponent(ColliderComponent.hurtBox(EsShape.box(0.25f, 0.25f, 0.25f)));
             root.addChild(blade);
-            var ball = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Ball");
+            var ball = new ESObject("Ball");
             ball.transform().localPosition(-1.5f, 1.5f, 0f);
             ball.transform().localScale(1f, 3f, 1f);
             ball.addComponent(ColliderComponent.hurtBox(EsShape.sphere(0.25f)));
@@ -634,7 +643,7 @@ public final class CollisionQueryGameTest {
             return root;
         });
         assertTrue(helper, "the tree built", tree != null);
-        List<ColliderComponent> on = new java.util.ArrayList<>();
+        List<ColliderComponent> on = new ArrayList<>();
         tree.root().getComponentsInChildren(ColliderComponent.class, on);
         assertEq(helper, "two volumes are on it", 2, on.size());
         ColliderComponent blade = on.stream()
@@ -696,8 +705,8 @@ public final class CollisionQueryGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         var tree = MoverPrefabs.giveBody(body, () -> {
-            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("body");
-            var carrier = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Ball");
+            var root = new ESObject("body");
+            var carrier = new ESObject("Ball");
             carrier.transform().localPosition(0f, 1f, 0f);
             carrier.addComponent(ColliderComponent.hurtBox(EsShape.sphere(0.4f)));
             root.addChild(carrier);
@@ -1117,7 +1126,7 @@ public final class CollisionQueryGameTest {
         CollisionProfiles.bootstrap();
         ESGameTestHelpers.buildFloor(helper);
         BlockPos wall = new BlockPos(5, 2, 3);
-        helper.setBlock(wall, net.minecraft.world.level.block.Blocks.STONE);
+        helper.setBlock(wall, Blocks.STONE);
         try {
             var level = helper.getLevel();
             EsShape ball = EsShape.sphere(0.25f);
@@ -1168,7 +1177,7 @@ public final class CollisionQueryGameTest {
                             .multi()
                             .isEmpty());
         } finally {
-            helper.setBlock(wall, net.minecraft.world.level.block.Blocks.AIR);
+            helper.setBlock(wall, Blocks.AIR);
         }
         helper.succeed();
     }
@@ -1288,11 +1297,7 @@ public final class CollisionQueryGameTest {
         assertTrue(
                 helper,
                 "and so does an attack swinging it",
-                com.lowdragmc.entitystudio.runtime.combat.Attacks.by(thrower)
-                        .volume(knife)
-                        .sweep(above, through)
-                        .stream()
-                        .anyMatch(h -> h.target() == target));
+                Attacks.by(thrower).volume(knife).sweep(above, through).stream().anyMatch(h -> h.target() == target));
 
         knife.ignoreWhenOverlapping(target, true);
         assertTrue(
@@ -1302,11 +1307,7 @@ public final class CollisionQueryGameTest {
         assertTrue(
                 helper,
                 "nor does the attack",
-                com.lowdragmc.entitystudio.runtime.combat.Attacks.by(thrower)
-                        .volume(knife)
-                        .sweep(above, through)
-                        .stream()
-                        .noneMatch(h -> h.target() == target));
+                Attacks.by(thrower).volume(knife).sweep(above, through).stream().noneMatch(h -> h.target() == target));
 
         knife.ignoreWhenOverlapping(target, false);
         assertTrue(
@@ -1362,11 +1363,10 @@ public final class CollisionQueryGameTest {
         Vec3 inside = new Vec3(body.getX(), body.getY() + 3.0, body.getZ());
         Vec3 below = new Vec3(body.getX(), body.getY() + 0.2, body.getZ());
         EsShape bead = EsShape.sphere(0.1f);
-        java.util.function.Supplier<TraceQuery> sweep =
-                () -> Collision.sweep(body.level(), bead, UPRIGHT, inside, below)
-                        .byChannel(CollisionChannels.ATTACK_ID)
-                        .world(false)
-                        .filter(entity -> entity == body);
+        Supplier<TraceQuery> sweep = () -> Collision.sweep(body.level(), bead, UPRIGHT, inside, below)
+                .byChannel(CollisionChannels.ATTACK_ID)
+                .world(false)
+                .filter(entity -> entity == body);
 
         List<HitResult> multi = sweep.get().multi();
         assertEq(helper, "a sweep's multi reports the blocker it starts in, and goes on: " + multi, 2, multi.size());
@@ -1432,7 +1432,7 @@ public final class CollisionQueryGameTest {
         double z = (box.minZ + box.maxZ) / 2;
         Vec3 beside = new Vec3(box.maxX + 0.5, y, z);
         EsShape capsule = EsShape.capsule(0.1f, 0.8f);
-        java.util.function.BiFunction<Vec3, Vec3, TraceQuery> sweep =
+        BiFunction<Vec3, Vec3, TraceQuery> sweep =
                 (from, to) -> Collision.sweep(pig.level(), capsule, UPRIGHT, from, to)
                         .byChannel(CollisionChannels.ATTACK_ID)
                         .world(false)
@@ -1604,8 +1604,8 @@ public final class CollisionQueryGameTest {
         var level = helper.getLevel();
         Vec3 here = pig.getBoundingBox().getCenter();
         Vec3 far = here.add(2000.0, 0.0, 0.0);
-        int farX = net.minecraft.core.SectionPos.blockToSectionCoord(far.x);
-        int farZ = net.minecraft.core.SectionPos.blockToSectionCoord(far.z);
+        int farX = SectionPos.blockToSectionCoord(far.x);
+        int farZ = SectionPos.blockToSectionCoord(far.z);
         assertTrue(
                 helper,
                 "the far chunk is not loaded to begin with",

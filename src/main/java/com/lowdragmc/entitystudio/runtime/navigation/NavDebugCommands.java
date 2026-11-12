@@ -4,8 +4,11 @@ import com.lowdragmc.entitystudio.core.navigation.NavAreas;
 import com.lowdragmc.entitystudio.core.navigation.NavCell;
 import com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
+import com.lowdragmc.entitystudio.runtime.navigation.bench.NavBench;
+import com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchCommands;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.commands.CommandSourceStack;
@@ -34,8 +37,8 @@ public final class NavDebugCommands {
 
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
         LiteralArgumentBuilder<CommandSourceStack> nav = navCommands();
-        if (com.lowdragmc.entitystudio.runtime.navigation.bench.NavBench.enabled()) {
-            nav.then(com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchCommands.create());
+        if (NavBench.enabled()) {
+            nav.then(NavBenchCommands.create());
         }
         return nav;
     }
@@ -80,8 +83,7 @@ public final class NavDebugCommands {
                 }));
     }
 
-    private static int show(CommandSourceStack source, int radius, int regions)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+    private static int show(CommandSourceStack source, int radius, int regions) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         if (!NavDebug.mayView(player)) {
             source.sendFailure(
@@ -102,8 +104,7 @@ public final class NavDebugCommands {
         return 1;
     }
 
-    private static int showAir(CommandSourceStack source, int radius)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+    private static int showAir(CommandSourceStack source, int radius) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         if (!NavDebug.mayView(player)) {
             source.sendFailure(
@@ -118,7 +119,7 @@ public final class NavDebugCommands {
         return 1;
     }
 
-    private static int cell(CommandSourceStack source) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+    private static int cell(CommandSourceStack source) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         ServerLevel level = player.serverLevel();
         NavigationSystem system = NavigationSystem.of(level);

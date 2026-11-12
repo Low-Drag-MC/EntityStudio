@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -53,7 +54,7 @@ public final class AnimationLibrary {
         float z = velocity.z();
         if (up.lengthSquared() > 1e-12f && !(up.x() == 0f && up.z() == 0f && up.y() > 0f)) {
             Vector3f local = new Vector3f(velocity);
-            com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(new Vector3f(up).normalize(), local);
+            MovementUtils.worldToLocal(new Vector3f(up).normalize(), local);
             x = local.x;
             z = local.z;
         }

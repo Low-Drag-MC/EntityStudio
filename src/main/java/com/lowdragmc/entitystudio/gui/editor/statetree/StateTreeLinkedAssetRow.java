@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import java.util.Objects;
@@ -62,7 +63,7 @@ final class StateTreeLinkedAssetRow extends AssetRefConfigurator<CompoundTag> {
 
     /** Edit only opens the tree: it works in a tree that cannot be written too. */
     @Override
-    protected boolean onlyOpens(com.lowdragmc.lowdraglib2.gui.ui.UIElement child) {
+    protected boolean onlyOpens(UIElement child) {
         return child == edit;
     }
 

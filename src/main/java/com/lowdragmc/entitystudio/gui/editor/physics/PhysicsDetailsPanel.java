@@ -44,6 +44,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -629,7 +630,7 @@ public class PhysicsDetailsPanel extends UIElement {
                     List<PhysicsBody> bodies = state.asset().bodies;
                     String first = bodies.isEmpty() ? null : bodies.getFirst().physicalMaterial;
                     for (PhysicsBody body : bodies) {
-                        if (!java.util.Objects.equals(first, body.physicalMaterial)) {
+                        if (!Objects.equals(first, body.physicalMaterial)) {
                             return "";
                         }
                     }

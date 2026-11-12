@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
@@ -22,20 +23,10 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
-import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
-import com.lowdragmc.entitystudio.core.effects.ActiveEffects;
-import com.lowdragmc.entitystudio.core.effects.BuiltInEffects;
-import com.lowdragmc.entitystudio.core.effects.EffectComponent;
-import com.lowdragmc.entitystudio.core.effects.EffectComponents;
-import com.lowdragmc.entitystudio.core.effects.EffectContext;
-import com.lowdragmc.entitystudio.core.effects.EffectCue;
-import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.effects.EffectDuration;
-import com.lowdragmc.entitystudio.core.effects.EffectModifier;
-import com.lowdragmc.entitystudio.core.effects.EffectQuery;
-import com.lowdragmc.entitystudio.core.effects.EffectRemovalInfo;
-import com.lowdragmc.entitystudio.core.effects.EffectSpec;
-import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
+import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.combo.ComboStart;
+import com.lowdragmc.entitystudio.core.effects.*;
 import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
@@ -53,6 +44,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
@@ -61,8 +53,12 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.tags.TagWire;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.Thrown;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun;
 import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
-import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
+import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
+import com.lowdragmc.entitystudio.runtime.body.BodyDeath;
+import com.lowdragmc.entitystudio.runtime.combat.*;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -77,6 +73,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
+import com.lowdragmc.entitystudio.runtime.script.CalculationExecution;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -91,15 +88,11 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.damagesource.DamageSource;
@@ -108,6 +101,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>The one place gameplay state lives on a body</b> — Unreal's {@code UAbilitySystemComponent}.
@@ -128,10 +122,7 @@ import org.jetbrains.annotations.Nullable;
  */
 @ScriptClass(category = "es_abilities")
 public class AbilitySystemComponent extends ESComponent
-        implements EffectComponent.EffectTarget,
-                com.lowdragmc.entitystudio.runtime.combat.HitReceiver,
-                com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface,
-                com.lowdragmc.entitystudio.runtime.body.BodyDeath {
+        implements EffectComponent.EffectTarget, HitReceiver, GameplayTagAssetInterface, BodyDeath {
 
     public static final String TYPE = "ability_system";
 
@@ -421,7 +412,7 @@ public class AbilitySystemComponent extends ESComponent
 
     private record EncodedSource(@Nullable java.lang.ref.WeakReference<Object> reference, @Nullable CompoundTag tag) {}
     /** For a chance-to-apply — rolled where {@code canApply} runs, the authority's and a predicting client's. */
-    private static final java.util.Random RANDOM = new java.util.Random();
+    private static final Random RANDOM = new Random();
 
     /**
      * Which abilities this body is granted when it loads, with no input — the grants a script, a
@@ -1145,7 +1136,7 @@ public class AbilitySystemComponent extends ESComponent
      * missing); any other {@code Error} goes on out.
      */
     private void triggeredThrew(AbilitySpec spec, String startedBy, Throwable thrown) {
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+        WarnOnce.warn(
                 "ability-triggered-threw-" + threwAt(spec.def().id(), thrown),
                 thrown,
                 "'{}', started by {}, threw as it started; the others went on without it",
@@ -1292,7 +1283,7 @@ public class AbilitySystemComponent extends ESComponent
      * Blueprint's broken handler costs Unreal's broadcast nothing. What is kept is what {@link #triggeredThrew} keeps.
      */
     void listenerThrew(String what, Throwable thrown) {
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+        WarnOnce.warn(
                 "asc-listener-threw-" + threwAt(what, thrown),
                 thrown,
                 "something waiting on {} threw; the others are told all the same",
@@ -1331,7 +1322,7 @@ public class AbilitySystemComponent extends ESComponent
         try {
             registration.listener.onTagCountChanged(tag, now, was);
         } catch (Exception | LinkageError e) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "asc-tag-listener-threw-" + threwAt(tag.name(), e),
                     e,
                     "something listening to '{}' threw; the change goes on without it",
@@ -1399,7 +1390,7 @@ public class AbilitySystemComponent extends ESComponent
         for (String id : attributeSets()) {
             AttributeSetDef set = assets().get(ESAssetKinds.ATTRIBUTE_SET, id);
             if (set == null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "attribute-set-" + id,
                         "[es] no attribute set called '%s', in the registry or the library — "
                                 + "this body has none of its attributes",
@@ -1421,7 +1412,7 @@ public class AbilitySystemComponent extends ESComponent
         for (String ref : isAuthority() ? abilityRefs() : List.<String>of()) {
             AbilityDef ability = resolveAbility(ref);
             if (ability == null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "ability-ref-" + ref, "[es] no ability asset called '%s' — this body was not granted it", ref);
                 continue;
             }
@@ -1430,7 +1421,7 @@ public class AbilitySystemComponent extends ESComponent
         for (String ref : isAuthority() ? abilitySetRefs() : List.<String>of()) {
             AbilitySetDef set = assets().get(ESAssetKinds.ABILITY_SET, ref);
             if (set == null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "ability-set-ref-" + ref,
                         "[es] no ability set asset called '%s' — this body was not given it",
                         ref);
@@ -1513,7 +1504,7 @@ public class AbilitySystemComponent extends ESComponent
      * attacker's library: who you hit never decides whether your attack exists.
      */
     @Override
-    public void onHit(com.lowdragmc.entitystudio.runtime.combat.Hit hit) {
+    public void onHit(Hit hit) {
         if (hit == null || !hit.authority() || !isAuthority() || !hit.actions().runFor(hit)) {
             return;
         }
@@ -1533,10 +1524,10 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
-    private void applyHitEffect(com.lowdragmc.entitystudio.runtime.combat.Hit hit, String ref, EffectContext context) {
+    private void applyHitEffect(Hit hit, String ref, EffectContext context) {
         EffectDef def = resolveEffect(ref);
         if (def == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "hit-effect-" + ref,
                     "[es] the attack '{}' names the effect '{}', which is not in this prefab's library "
                             + "— the hit landed and applied nothing of it",
@@ -1559,7 +1550,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         // a body with no ability system still takes it — see PlainBodyTarget; almost nothing a character fights in
         // Minecraft has one
-        var plain = com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget.of(hit.target(), hostEntity());
+        var plain = PlainBodyTarget.of(hit.target(), hostEntity());
         if (plain != null) {
             plain.apply(spec, sourceId);
         }
@@ -1569,11 +1560,7 @@ public class AbilitySystemComponent extends ESComponent
      * One of an attack's events, to {@code to} — Unreal's {@code SendGameplayEventToActor}: the attack's tags as the
      * instigator's, the struck body's own as the target's, and the hit as one {@code SingleTargetHit} of target data.
      */
-    private static void sendHitEvent(
-            AbilitySystemComponent to,
-            GameplayTag tag,
-            com.lowdragmc.entitystudio.runtime.combat.Hit hit,
-            EffectContext context) {
+    private static void sendHitEvent(AbilitySystemComponent to, GameplayTag tag, Hit hit, EffectContext context) {
         if (!tag.isValid()) {
             return;
         }
@@ -1682,7 +1669,7 @@ public class AbilitySystemComponent extends ESComponent
         for (AbilitySetDef.Entry entry : set.abilities()) {
             AbilityDef ability = resolveAbility(entry.ability());
             if (ability == null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "ability-set-row-" + set.id() + "/" + entry.ability(),
                         "[es] ability set '%s' names an ability '%s' the library does not have — that row "
                                 + "was not granted",
@@ -1736,7 +1723,7 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         if (level < 1) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "attribute-level-below-one",
                     "Init Attribute Set Defaults at level {}: there is no level below one — nothing set",
                     level);
@@ -1779,7 +1766,7 @@ public class AbilitySystemComponent extends ESComponent
                 continue;
             }
             if (!def.hasBaseAt(attributeLevel)) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "attribute-level-" + id,
                         "the attribute '{}' has no base at level {} — its level curve runs from {} to {}; left "
                                 + "as it is",
@@ -1824,7 +1811,7 @@ public class AbilitySystemComponent extends ESComponent
      * world.
      */
     private long gameTick() {
-        net.minecraft.world.level.Level level = level();
+        Level level = level();
         return level == null ? 0L : level.getGameTime();
     }
 
@@ -1835,26 +1822,22 @@ public class AbilitySystemComponent extends ESComponent
      * for "the author saved" — so a hit does not deserialise the whole graph.
      */
     @Nullable
-    public com.lowdragmc.entitystudio.core.effects.Executions.Execution calculation(String ref) {
-        net.minecraft.nbt.CompoundTag payload = assets().get(ESAssetKinds.CALCULATION, ref);
+    public Executions.Execution calculation(String ref) {
+        CompoundTag payload = assets().get(ESAssetKinds.CALCULATION, ref);
         if (payload == null) {
             return null;
         }
         var cached = calculations.get(ref);
         if (cached == null || !cached.isFor(payload)) {
             // a document: the graph and the class defaults beside it (doc 33 §24)
-            cached = com.lowdragmc.entitystudio.runtime.script.CalculationExecution.of(
-                    ref,
-                    payload,
-                    com.lowdragmc.entitystudio.runtime.asset.CalculationCodec.readSettings(
-                            payload.getCompound("settings")));
+            cached = CalculationExecution.of(
+                    ref, payload, CalculationCodec.readSettings(payload.getCompound("settings")));
             calculations.put(ref, cached);
         }
         return cached;
     }
 
-    private final Map<String, com.lowdragmc.entitystudio.runtime.script.CalculationExecution> calculations =
-            new HashMap<>(0);
+    private final Map<String, CalculationExecution> calculations = new HashMap<>(0);
 
     /**
      * Gives this body an ability and hands back the grant's handle. ⚠️ Granting the same ability twice gives two grants,
@@ -1916,7 +1899,7 @@ public class AbilitySystemComponent extends ESComponent
         if (!isAuthority()) {
             // Unreal's GiveAbility: "called on ability %s on the client, not allowed!"
             // (AbilitySystemComponent_Abilities.cpp:301-306)
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "ability-grant-client-" + ability.id(),
                     "a client asked to grant '{}'; only the server grants abilities — its owner is told",
                     ability.id());
@@ -2009,7 +1992,7 @@ public class AbilitySystemComponent extends ESComponent
             refusedOutsideWindows = why == OUTSIDE_INTERRUPT_WINDOWS;
             return why == null;
         } catch (Exception | LinkageError e) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "ability-gate-threw-" + threwAt(spec.def().id(), e),
                     e,
                     "whether '{}' may start could not be asked — what it asks threw; the start is refused",
@@ -2019,7 +2002,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /** The grants whose kept instance was told it was given — the only ones whose instance is told it was taken away. */
-    private final java.util.Set<Integer> toldGiven = new java.util.HashSet<>(0);
+    private final Set<Integer> toldGiven = new HashSet<>(0);
 
     /**
      * The kept instance just made for a grant is told it was given, once — as Unreal tells its {@code OnGiveAbility} at
@@ -2042,7 +2025,7 @@ public class AbilitySystemComponent extends ESComponent
      * still goes to whoever asked for the start ({@link #callActivateAbility}).
      */
     private void couldNotMake(AbilitySpec spec, Throwable thrown) {
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+        WarnOnce.warn(
                 "ability-make-threw-" + threwAt(spec.def().id(), thrown),
                 thrown,
                 "'{}' could not be made; it is given all the same, and a start that cannot make it is refused",
@@ -2104,7 +2087,7 @@ public class AbilitySystemComponent extends ESComponent
      * per tag, in the order the first of its listeners came, gone once the last has
      * ({@code AbilitySystemComponent_Abilities.cpp:2607-2643}) — so one listened on again comes last.
      */
-    private final Map<GameplayTag, List<EventRegistration>> eventListeners = new java.util.LinkedHashMap<>(0);
+    private final Map<GameplayTag, List<EventRegistration>> eventListeners = new LinkedHashMap<>(0);
 
     /**
      * Hears events sent to this body with {@code tag} or any tag under it — Unreal's
@@ -2200,7 +2183,7 @@ public class AbilitySystemComponent extends ESComponent
         try {
             registration.listener().onGameplayEvent(event);
         } catch (Exception | LinkageError e) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "asc-event-listener-threw-" + threwAt(event.tag().name(), e),
                     e,
                     "something listening for '{}' threw; the others hear it all the same",
@@ -2226,7 +2209,7 @@ public class AbilitySystemComponent extends ESComponent
         // it pressed the combo going or started it: a start at the child's tag is not then pressed again at the
         // parent's,
         // and the start already asked every tag above (ComboAbilityBody.shouldRespondToEvent) (doc 57 §11.4)
-        java.util.Set<AbilitySpec> combos = null;
+        Set<AbilitySpec> combos = null;
         for (GameplayTag level = event.tag(); level != null && !level.isNone(); level = level.parent()) {
             for (AbilitySpec spec : granted) {
                 if (!triggeredOn(spec, level) || !hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
@@ -2237,7 +2220,7 @@ public class AbilitySystemComponent extends ESComponent
                         continue;
                     }
                     if (combos == null) {
-                        combos = new java.util.HashSet<>(2);
+                        combos = new HashSet<>(2);
                     }
                     combos.add(spec);
                     // the event's own tag: a link takes a press of a tag under its own (ComboRules.takes)
@@ -2302,7 +2285,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         if (!isAuthority()) {
             // Unreal's ClearAbility: "Attempted to call ClearAbility() on the client"
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "ability-revoke-client-" + spec.def().id(),
                     "a client asked to revoke '{}'; only the server takes abilities away",
                     spec.def().id());
@@ -2556,31 +2539,21 @@ public class AbilitySystemComponent extends ESComponent
             if (!spec.def().settings().hasComboGraph()) {
                 continue;
             }
-            com.lowdragmc.entitystudio.core.combo.ComboGraph graph = GameplayAssets.get(
+            ComboGraph graph = GameplayAssets.get(
                     ESAssetKinds.COMBO_GRAPH, this, spec.def().settings().comboGraph());
-            com.lowdragmc.entitystudio.core.combo.ComboMove at = graph == null ? null : graph.moveNamed(move);
+            ComboMove at = graph == null ? null : graph.moveNamed(move);
             if (at == null) {
                 continue; // a body may carry several combos — the one whose graph has the move is the one asked
             }
-            com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun going = goingCombo(spec);
+            ComboRun going = goingCombo(spec);
             if (going != null) {
                 return going.goTo(move);
             }
-            if (com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun.onCooldown(this, at)
-                    || !hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
+            if (ComboRun.onCooldown(this, at) || !hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
                 return false;
             }
             GameplayEventData start = new GameplayEventData(
-                    GameplayTag.NONE,
-                    hostEntity(),
-                    null,
-                    0f,
-                    null,
-                    null,
-                    null,
-                    null,
-                    new com.lowdragmc.entitystudio.core.combo.ComboStart(move),
-                    null);
+                    GameplayTag.NONE, hostEntity(), null, 0f, null, null, null, null, new ComboStart(move), null);
             return internalTryActivateAbility(spec.handle(), scopedPredictionKey, start);
         }
         return false;
@@ -2599,7 +2572,7 @@ public class AbilitySystemComponent extends ESComponent
         for (AbilitySpec spec : abilities) {
             if (spec.def().settings().hasComboGraph()
                     && (abilityTags == null || spec.def().settings().assetTags().hasAll(abilityTags))) {
-                com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun going = goingCombo(spec);
+                ComboRun going = goingCombo(spec);
                 if (going != null && going.move() != null) {
                     return going.move().name();
                 }
@@ -2610,9 +2583,9 @@ public class AbilitySystemComponent extends ESComponent
 
     /** The combo of one of the grant's runs that is going, or null. */
     @Nullable
-    public com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun goingCombo(AbilitySpec spec) {
+    public ComboRun goingCombo(AbilitySpec spec) {
         for (AbilityActivation run : activations(spec.handle())) {
-            com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo = run.combo();
+            ComboRun combo = run.combo();
             if (combo != null && combo.isGoing()) {
                 return combo;
             }
@@ -2630,7 +2603,7 @@ public class AbilitySystemComponent extends ESComponent
         if (!spec.def().settings().hasComboGraph()) {
             return false;
         }
-        com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun going = goingCombo(spec);
+        ComboRun going = goingCombo(spec);
         if (going == null) {
             return false;
         }
@@ -2649,7 +2622,7 @@ public class AbilitySystemComponent extends ESComponent
             PredictionKey key,
             PredictionKey from,
             GameplayTag input,
-            java.util.UUID link,
+            UUID link,
             float position) {
         rpc(
                 SERVER_COMBO_PRESS,
@@ -2674,9 +2647,9 @@ public class AbilitySystemComponent extends ESComponent
             PredictionKey key,
             PredictionKey from,
             GameplayTag input,
-            @Nullable java.util.UUID link,
+            @Nullable UUID link,
             float position) {
-        com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo = comboHeard(handle, activationKey);
+        ComboRun combo = comboHeard(handle, activationKey);
         if (combo == null || link == null || input.isNone() || !key.isLocalClientKey()) {
             rejectComboPress(handle, activationKey, key);
             return;
@@ -2691,7 +2664,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /** The owner's combo began a move it waited for — on the server, begun there now too ({@code ComboRun.clientWentOn}). */
     public void serverComboWentOn(int handle, PredictionKey activationKey, PredictionKey key) {
-        com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo = comboHeard(handle, activationKey);
+        ComboRun combo = comboHeard(handle, activationKey);
         if (combo != null) {
             combo.clientWentOn(key);
         }
@@ -2702,8 +2675,7 @@ public class AbilitySystemComponent extends ESComponent
      * before ({@link #catchUpCombos}); null for a grant its client does not predict, or a run gone.
      */
     @Nullable
-    private com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun comboHeard(
-            int handle, PredictionKey activationKey) {
+    private ComboRun comboHeard(int handle, PredictionKey activationKey) {
         // a message under a held start's key: the client has started it — so does the server (doc 57 §10.6)
         startIfHeld(activationKey);
         catchUpCombos();
@@ -2714,7 +2686,7 @@ public class AbilitySystemComponent extends ESComponent
             return null;
         }
         AbilityActivation run = runningUnder(handle, activationKey);
-        com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo = run == null ? null : run.combo();
+        ComboRun combo = run == null ? null : run.combo();
         return combo != null && combo.isGoing() ? combo : null;
     }
 
@@ -2732,7 +2704,7 @@ public class AbilitySystemComponent extends ESComponent
             if (!spec.def().settings().hasComboGraph()) {
                 continue;
             }
-            com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun going = goingCombo(spec);
+            ComboRun going = goingCombo(spec);
             if (going != null && going.clientPressesHeld() > 0) {
                 going.catchUp();
             }
@@ -2766,7 +2738,7 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         AbilityActivation run = runningUnder(handle, activationKey);
-        com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo = run == null ? null : run.combo();
+        ComboRun combo = run == null ? null : run.combo();
         if (combo != null) {
             combo.refused(key);
         }
@@ -2781,10 +2753,10 @@ public class AbilitySystemComponent extends ESComponent
         if (!spec.def().settings().hasComboGraph()) {
             return;
         }
-        com.lowdragmc.entitystudio.core.combo.ComboGraph graph = GameplayAssets.get(
+        ComboGraph graph = GameplayAssets.get(
                 ESAssetKinds.COMBO_GRAPH, this, spec.def().settings().comboGraph());
         if (graph == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "combo-graph-missing-" + spec.def().id(),
                     "the ability '{}' names the combo graph '{}', which this library does not have; nothing presses it",
                     spec.def().id(),
@@ -3147,7 +3119,7 @@ public class AbilitySystemComponent extends ESComponent
         try {
             return satisfiesTagRequirements(spec, keptSource(spec), null, null, null);
         } catch (Exception | LinkageError e) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "ability-gate-threw-" + threwAt(spec.def().id(), e),
                     e,
                     "whether '{}' may start could not be asked — what it asks threw; it is left out",
@@ -3426,7 +3398,7 @@ public class AbilitySystemComponent extends ESComponent
                 && (policy == NetExecutionPolicy.LOCAL_ONLY
                         || (policy == NetExecutionPolicy.LOCAL_PREDICTED && !key.isValidKey()))) {
             // "If we have a valid prediction key, the ability was started on the local client so it's okay"
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "ability-not-local-" + spec.def().id(),
                     "'{}' is {} and cannot be started on a copy nobody here is steering — its "
                             + "player's client starts it (use Try Activate Ability, which sends it there)",
@@ -4137,8 +4109,7 @@ public class AbilitySystemComponent extends ESComponent
     private void onClientActivateAbilityCaughtUp(int handle, int key) {
         AbilityActivation run = runningUnder(handle, key);
         if (run != null && run.mode() == AbilityActivation.ActivationMode.PREDICTING) {
-            com.lowdragmc.entitystudio.EntityStudio.LOGGER.debug(
-                    "[es] {} caught up to prediction key {} but is still predicting", run, key);
+            EntityStudio.LOGGER.debug("[es] {} caught up to prediction key {} but is still predicting", run, key);
         }
     }
 
@@ -4306,7 +4277,7 @@ public class AbilitySystemComponent extends ESComponent
                     event == null ? null : event.targetTags(),
                     null);
         } catch (Exception | LinkageError e) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "ability-gate-threw-" + threwAt(spec.def().id(), e),
                     e,
                     "whether '{}' may start could not be asked — what it asks threw",
@@ -4450,7 +4421,7 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         if (newInhibit && userAbilityActivationInhibited) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "ability-inhibited-twice-" + side(),
                     "the user's ability activation was inhibited while it already was; it is not counted, so the first "
                             + "lift lets every start through again");
@@ -4488,7 +4459,7 @@ public class AbilitySystemComponent extends ESComponent
     private EffectDef resolveCost(String ref) {
         EffectDef cost = resolveEffect(ref);
         if (cost == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "ability-cost-missing-" + ref,
                     "[es] an ability's cost names '%s', which is not an effect in the library — "
                             + "it is treated as free",
@@ -4547,7 +4518,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         if (cooldownTags.isEmpty()) {
             if (cooldownEffect != null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "ability-cooldown-no-tags-" + cooldownEffect.id(),
                         "the cooldown effect '{}' grants no tags, so nothing is ever cooling down by it — an effect is "
                                 + "a cooldown by the tags its Grant Tags To Target component grants",
@@ -5455,14 +5426,14 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /** The Per Execution grants found to have no question to answer — see {@link #questionSource}. */
-    private final java.util.Set<Integer> askingNothing = new java.util.HashSet<>(0);
+    private final Set<Integer> askingNothing = new HashSet<>(0);
 
     /**
      * Said out loud and refused rather than "activated" with nothing to run — success that does nothing would look
      * exactly like a working ability whose effect did not apply.
      */
     private static void warnNothingToRun(AbilitySpec spec) {
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+        WarnOnce.warn(
                 "ability-no-entry-" + spec.def().id(),
                 "the ability '{}' has no Activate Ability entry in its graph, so there is "
                         + "nothing to run — open the asset and add one",
@@ -5675,7 +5646,7 @@ public class AbilitySystemComponent extends ESComponent
             String what) {
         String problem = recipe.problem();
         if (problem != null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "dynamic-montage-invalid:" + what + ":" + recipe.ref(),
                     "[es] {} makes no montage of '{}': {}",
                     what,
@@ -6155,7 +6126,7 @@ public class AbilitySystemComponent extends ESComponent
      * no effect is on the body under it, as theirs is.
      */
     @Nullable
-    public com.lowdragmc.entitystudio.core.effects.ActiveEffectEvents activeEffectEvents(int handle) {
+    public ActiveEffectEvents activeEffectEvents(int handle) {
         ActiveEffect effect = effects.byHandle(handle);
         return effect == null ? null : effect.events();
     }
@@ -6698,7 +6669,7 @@ public class AbilitySystemComponent extends ESComponent
         if (def == null) {
             return;
         }
-        net.minecraft.world.level.Level world = level();
+        Level world = level();
         EffectContext context = world == null
                 ? EffectContext.NONE
                 : GameplayEventWire.readContext(payload.getCompound("context"), world);
@@ -6718,7 +6689,7 @@ public class AbilitySystemComponent extends ESComponent
 
     private boolean takePredictedCue(String effect, int key, GameplayCueEvent event) {
         forgetStalePredictedCues();
-        for (java.util.Iterator<PredictedCue> it = predictedCues.iterator(); it.hasNext(); ) {
+        for (Iterator<PredictedCue> it = predictedCues.iterator(); it.hasNext(); ) {
             PredictedCue cue = it.next();
             if (cue.key() == key && cue.event() == event && cue.effect().equals(effect)) {
                 it.remove();
@@ -6826,7 +6797,7 @@ public class AbilitySystemComponent extends ESComponent
             public void stacked(ActiveEffect effect, int stacks) {
                 // ⚠️ Once: a rejection is broadcast and then caught up as well (clientActivateAbilityFailed), and
                 // taking the stacks off twice would take off one the prediction did not add
-                java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+                AtomicBoolean done = new AtomicBoolean();
                 PredictionKeyDelegates.newRejectOrCaughtUpDelegate(key, () -> {
                     if (done.compareAndSet(false, true)) {
                         effects.unpredictStacks(effect, stacks);
@@ -7072,7 +7043,7 @@ public class AbilitySystemComponent extends ESComponent
 
     @Override
     @Nullable
-    public net.minecraft.world.level.Level level() {
+    public Level level() {
         return super.level();
     }
 
@@ -7083,7 +7054,7 @@ public class AbilitySystemComponent extends ESComponent
     @Override
     @Nullable
     public GameplayTagContainer instigatorTags(EffectContext context) {
-        net.minecraft.world.level.Level level = level();
+        Level level = level();
         if (level == null || context.instigatorId() == 0) {
             return null;
         }
@@ -7264,7 +7235,7 @@ public class AbilitySystemComponent extends ESComponent
                 incomingDamageEffect.ref(),
                 BuiltInEffects.incomingDamage(),
                 AttributeSets.DAMAGE,
-                com.lowdragmc.entitystudio.core.effects.DamageExecution.DAMAGE_CALLER,
+                DamageExecution.DAMAGE_CALLER,
                 attacker,
                 raw,
                 true);
@@ -7278,7 +7249,7 @@ public class AbilitySystemComponent extends ESComponent
                 incomingHealingEffect.ref(),
                 BuiltInEffects.incomingHealing(),
                 AttributeSets.HEALING,
-                com.lowdragmc.entitystudio.core.effects.IncomingHealingExecution.HEALING_CALLER,
+                IncomingHealingExecution.HEALING_CALLER,
                 null,
                 raw,
                 false);
@@ -7300,7 +7271,7 @@ public class AbilitySystemComponent extends ESComponent
             boolean damage) {
         EffectDef def = ref.isBlank() ? builtIn : resolveEffect(ref);
         if (def == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "incoming-effect-" + ref,
                     "[es] no effect asset called '%s' — this body's incoming %s is Minecraft's",
                     ref,
@@ -7310,7 +7281,7 @@ public class AbilitySystemComponent extends ESComponent
         if (!BuiltInEffects.produces(def, meta)) {
             // said once and the number left alone, rather than silently becoming zero: an effect with no such output is
             // almost always a mistake
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "incoming-effect-mute-" + def.id(),
                     "[es] '%s' is this body's incoming effect but writes no %s — "
                             + "leaving the number as Minecraft worked it out",
@@ -7392,8 +7363,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     private GameplayEventData deathEvent(DamageSource source, GameplayTagContainer targetTags) {
         Entity killer = source.getEntity();
-        EffectSpec spec =
-                source instanceof com.lowdragmc.entitystudio.runtime.combat.EsDamageSource ours ? ours.spec() : null;
+        EffectSpec spec = source instanceof EsDamageSource ours ? ours.spec() : null;
         AbilitySystemComponent killers = AbilitySystems.of(killer);
         GameplayTagContainer killerTags = spec != null
                 ? spec.capturedSourceTags()
@@ -7986,7 +7956,7 @@ public class AbilitySystemComponent extends ESComponent
                 + (getActiveGameplayEffectTotalDuration(activeHandle) < 0f
                         ? "infinite"
                         : String.format(
-                                java.util.Locale.ROOT,
+                                Locale.ROOT,
                                 "%.2fs of %.2fs left",
                                 effects.timeRemaining(effect),
                                 getActiveGameplayEffectTotalDuration(activeHandle)))
@@ -8076,8 +8046,7 @@ public class AbilitySystemComponent extends ESComponent
     @Nullable
     private AbilitySystemComponent receiverOf(@Nullable ScriptContext context, @Nullable Entity named, String what) {
         if (named == null) {
-            com.lowdragmc.entitystudio.runtime.combat.Hit hit =
-                    context == null ? null : context.extra(com.lowdragmc.entitystudio.runtime.combat.Hit.class);
+            Hit hit = context == null ? null : context.extra(Hit.class);
             named = hit == null ? null : hit.target();
         }
         if (named == null) {
@@ -8208,8 +8177,7 @@ public class AbilitySystemComponent extends ESComponent
             // and what its grant came from, as the ability's own MakeEffectContext says (GameplayAbility.cpp:1907-1928)
             made = running.withGrantSource(made.withAbility(running.spec().def().id(), running.level()));
         }
-        com.lowdragmc.entitystudio.runtime.combat.Hit hit =
-                context == null ? null : context.extra(com.lowdragmc.entitystudio.runtime.combat.Hit.class);
+        Hit hit = context == null ? null : context.extra(Hit.class);
         return hit == null ? made : made.withHit(hit);
     }
 
@@ -8292,7 +8260,7 @@ public class AbilitySystemComponent extends ESComponent
     private int applyToTargets(
             @Nullable TargetDataHandle targets,
             @Nullable List<Integer> handles,
-            java.util.function.Function<TargetData, EffectSpec> specFor) {
+            Function<TargetData, EffectSpec> specFor) {
         // Unreal's ApplyGameplayEffectSpecToTarget: the server, or a client predicting under this body's window
         PredictionKey key = targetPredictionKey();
         if (targets == null || targets.isEmpty() || !isAuthority() && !key.isValidForMorePrediction()) {
@@ -8316,7 +8284,7 @@ public class AbilitySystemComponent extends ESComponent
                     }
                     continue;
                 }
-                var plain = com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget.of(actor, hostEntity());
+                var plain = PlainBodyTarget.of(actor, hostEntity());
                 // counted only when it landed — the count is the node's output. A body with no ability system has
                 // nothing a client could predict into
                 if (plain != null && isAuthority() && plain.apply(spec, sourceId)) {
@@ -8513,7 +8481,7 @@ public class AbilitySystemComponent extends ESComponent
             return false;
         }
         if (spec.def().settings().net().securityPolicy().refusesClientExecution()) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "ability-security-execution-" + spec.def().id(),
                     "a client asked to start '{}', whose security policy lets only the server start it; refused",
                     spec.def().id());
@@ -8532,7 +8500,7 @@ public class AbilitySystemComponent extends ESComponent
     private void remoteStartThrew(int handle, String startedBy, Throwable thrown) {
         AbilitySpec spec = ability(handle);
         String named = spec == null ? "#" + handle : spec.def().id();
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+        WarnOnce.warn(
                 "ability-remote-threw-" + threwAt(named, thrown),
                 thrown,
                 "'{}', started by {}, threw as it started; it was gone past",
@@ -8712,7 +8680,7 @@ public class AbilitySystemComponent extends ESComponent
             } catch (Exception | LinkageError e) {
                 AbilitySpec spec = ability(info.handle());
                 String named = spec == null ? "#" + info.handle() : spec.def().id();
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "ability-pending-threw-" + threwAt(named, e),
                         e,
                         "'{}', started by the server and waiting for its grant, threw as it started; the rest of what the "
@@ -8720,7 +8688,7 @@ public class AbilitySystemComponent extends ESComponent
                         named);
             }
             if (!pendingServerActivatedAbilities.isEmpty()) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "ability-pending-dropped-" + info.handle(),
                         "the server started ability #{} on this client, and its grant still had not arrived "
                                 + "when the next ones did; the activation is dropped",
@@ -8969,7 +8937,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Hears the run's target data arrive — Unreal's {@code AbilityTargetDataSetDelegate}. */
     public Runnable addTargetDataSetListener(
-            int handle, PredictionKey key, java.util.function.BiConsumer<TargetDataHandle, GameplayTag> listener) {
+            int handle, PredictionKey key, BiConsumer<TargetDataHandle, GameplayTag> listener) {
         AbilityReplicatedDataCache cache = findOrAdd(handle, key);
         cache.targetSetListeners.add(listener);
         return () -> cache.targetSetListeners.remove(listener);
@@ -9088,7 +9056,7 @@ public class AbilitySystemComponent extends ESComponent
             int handle,
             PredictionKey key,
             PredictionKey currentKey,
-            @Nullable org.joml.Vector3f payload) {
+            @Nullable Vector3f payload) {
         AbilityReplicatedDataCache cache = findOrAdd(handle, key);
         AbilityReplicatedDataCache.ReplicatedEvent event = cache.event(type);
         event.triggered = true;
@@ -9184,7 +9152,7 @@ public class AbilitySystemComponent extends ESComponent
             int handle,
             PredictionKey key,
             PredictionKey currentKey,
-            @Nullable org.joml.Vector3f payload) {
+            @Nullable Vector3f payload) {
         catchUpCombos();
         startIfHeld(key);
         startIfHeld(currentKey);
@@ -9258,11 +9226,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Unreal's {@code ServerSetReplicatedEventWithPayload}, sent. */
     public void sendServerSetReplicatedEventWithPayload(
-            GenericReplicatedEvent type,
-            int handle,
-            PredictionKey key,
-            PredictionKey currentKey,
-            org.joml.Vector3f payload) {
+            GenericReplicatedEvent type, int handle, PredictionKey key, PredictionKey currentKey, Vector3f payload) {
         rpc(
                 SERVER_SET_REPLICATED_EVENT_WITH_PAYLOAD,
                 type.ordinal(),
@@ -9705,7 +9669,7 @@ public class AbilitySystemComponent extends ESComponent
 
     @Nullable
     private GameplayEventData eventArg(Object tag) {
-        net.minecraft.world.level.Level level = level();
+        Level level = level();
         return level == null ? null : GameplayEventWire.readOptional((CompoundTag) tag, level);
     }
 
@@ -9845,7 +9809,7 @@ public class AbilitySystemComponent extends ESComponent
                                 (Integer) args[1],
                                 key(args[2], args[3]),
                                 key(args[4], false),
-                                (org.joml.Vector3f) args[5]),
+                                (Vector3f) args[5]),
                         (self, args, call) -> validEvent(args[0]))
                 .client(
                         CLIENT_SET_REPLICATED_EVENT,
@@ -9925,7 +9889,7 @@ public class AbilitySystemComponent extends ESComponent
     static final String MULTICAST_TAG_CUE = "multicast_tag_cue";
 
     private TargetDataHandle targetDataArg(Object tag) {
-        net.minecraft.world.level.Level level = level();
+        Level level = level();
         return level == null ? TargetDataHandle.EMPTY : TargetDataTypes.read((CompoundTag) tag, level);
     }
 
@@ -9937,12 +9901,12 @@ public class AbilitySystemComponent extends ESComponent
 
     /** ⚠️ A client wrote it too: what is not an id is none, not a thrown handler. */
     @Nullable
-    private static java.util.UUID uuidArg(Object written) {
+    private static UUID uuidArg(Object written) {
         if (!(written instanceof String text) || text.isEmpty()) {
             return null;
         }
         try {
-            return java.util.UUID.fromString(text);
+            return UUID.fromString(text);
         } catch (IllegalArgumentException e) {
             return null;
         }
@@ -10123,7 +10087,7 @@ public class AbilitySystemComponent extends ESComponent
             }
             AbilityDef def = resolveAbility(id);
             if (def == null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "ability-client-missing-" + id,
                         "the server granted '{}', which this client has no ability called — it cannot run here",
                         id);
@@ -10399,7 +10363,7 @@ public class AbilitySystemComponent extends ESComponent
             }
             EffectDef def = resolveEffect(entry.id());
             if (def == null || def.modifiers().size() != entry.single().length) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "effect-mirror-" + entry.id(),
                         "the server holds the effect '{}', which this client {}",
                         entry.id(),
@@ -10431,7 +10395,7 @@ public class AbilitySystemComponent extends ESComponent
             if (held.level() != entry.level()
                     || !held.dynamicAssetTags().equals(entry.assetTags())
                     || !held.dynamicGrantedTags().equals(entry.grantedTags())
-                    || !java.util.Arrays.equals(copy.replicatedContext(), entry.contextBytes())) {
+                    || !Arrays.equals(copy.replicatedContext(), entry.contextBytes())) {
                 effects.respecMirror(
                         copy,
                         new EffectSpec(copy.def(), entry.level(), decodeContext(entry.contextBytes()), null)

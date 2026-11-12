@@ -43,7 +43,10 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.GameType;
@@ -343,7 +346,7 @@ public class DebuggerScenario implements UIScenario {
                     fine &= !card.overlaps(cards.get(j));
                 }
                 for (var line : card.lines()) {
-                    if (line.colour() != com.lowdragmc.entitystudio.client.debug.DebugLine.COMPONENT) {
+                    if (line.colour() != DebugLine.COMPONENT) {
                         continue;
                     }
                     where.append("\n    ").append(line.text());
@@ -392,7 +395,7 @@ public class DebuggerScenario implements UIScenario {
                 "⭐ the other components the body carries — its scripts and its input — each say something, "
                         + "and none could not",
                 ctx -> {
-                    java.util.Set<String> kinds = new java.util.HashSet<>();
+                    Set<String> kinds = new HashSet<>();
                     StringBuilder failed = new StringBuilder();
                     for (DebugOverlayLayout.Placed card : DebugOverlay.lastLayoutForTests()) {
                         for (var line : card.lines()) {
@@ -979,7 +982,7 @@ public class DebuggerScenario implements UIScenario {
     }
 
     /** What the throwing section was asked, in order. */
-    private static final List<String> THROWING_STATE = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final List<String> THROWING_STATE = new CopyOnWriteArrayList<>();
 
     private static final ComponentDebugger<AbilitySystemComponent> THROWING = new ComponentDebugger<>() {
         @Override

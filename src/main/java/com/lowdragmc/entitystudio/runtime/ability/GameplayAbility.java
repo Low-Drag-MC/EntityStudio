@@ -1,8 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -217,7 +220,7 @@ public interface GameplayAbility {
      * @param run  the run making it
      * @param spec the spec, its context this ability's
      */
-    default void editSpecValues(AbilityActivation run, com.lowdragmc.entitystudio.core.effects.EffectSpec spec) {}
+    default void editSpecValues(AbilityActivation run, EffectSpec spec) {}
 
     /**
      * What a spec this ability makes carries from it — Unreal's {@code ApplyAbilityTagsToGameplayEffectSpec}
@@ -233,9 +236,7 @@ public interface GameplayAbility {
      * @param grant the run's grant, or null when it has gone
      */
     default void applyAbilityTagsToGameplayEffectSpec(
-            AbilityActivation run,
-            com.lowdragmc.entitystudio.core.effects.EffectSpec spec,
-            @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
+            AbilityActivation run, EffectSpec spec, @Nullable AbilitySpec grant) {
         run.applyAbilityTagsToSpec(spec, grant);
     }
 
@@ -305,7 +306,7 @@ public interface GameplayAbility {
      *
      * @return whether it was handled, so that "nobody listened" can be told from "it did nothing"
      */
-    default boolean onCustomScriptEvent(AbilityActivation run, String name, java.util.Map<String, Object> args) {
+    default boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args) {
         return false;
     }
 }

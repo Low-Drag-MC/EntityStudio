@@ -6,8 +6,10 @@ import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
+import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.animation.PlayMontageTask;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
@@ -18,9 +20,12 @@ import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
 import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
@@ -34,6 +39,7 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
@@ -342,8 +348,7 @@ public final class InputExample {
         GraphAuthoring.wire(model, request, "next", serve, "trigger");
         GraphAuthoring.wire(model, request, EventParams.portId(0), serve, "predictionKey");
         // 3. the window: every copy hears it; the server is where a hit would be judged
-        NodeModel window = GraphAuthoring.addEvent(
-                model, com.lowdragmc.entitystudio.runtime.animation.MontageEvents.NOTIFY_BEGIN, new Vector2f(0, 2200));
+        NodeModel window = GraphAuthoring.addEvent(model, MontageEvents.NOTIFY_BEGIN, new Vector2f(0, 2200));
         NodeModel side = GraphAuthoring.addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(320, 2200));
         GraphAuthoring.wire(model, window, "next", side, "trigger");
         NodeModel judge = GraphAuthoring.addNode(model, PrintNode.class, new Vector2f(620, 2200));
@@ -402,7 +407,7 @@ public final class InputExample {
 
     /** Declares an rpc entry's parameters, the way the list on the node writes them. */
     static void declare(NodeModel entry, EventParams.Param... params) {
-        GraphAuthoring.setOption(entry, EventParams.OPTION, EventParams.write(java.util.List.of(params)));
+        GraphAuthoring.setOption(entry, EventParams.OPTION, EventParams.write(List.of(params)));
     }
 
     /** A script's {@code Play Montage} with its montage set, on the script's own body. */
@@ -439,11 +444,8 @@ public final class InputExample {
      * with its montage pin set; the target unwired, which is the script's own blueprint.
      */
     static NodeModel montageFunction(CustomGraphModelImpl model, String function, String montage, float x, float y) {
-        NodeModel node = GraphAuthoring.addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class,
-                function,
-                new Vector2f(x, y));
+        NodeModel node =
+                GraphAuthoring.addFunction(model, AnimationBlueprintComponent.class, function, new Vector2f(x, y));
         GraphAuthoring.setInputConstant(node, "montage", montage);
         return node;
     }
@@ -453,9 +455,9 @@ public final class InputExample {
      * swizzle is how the second one gets there. The same shape the four movement keys use to feed
      * one 2D Move.
      */
-    static com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier swizzleForLook() {
-        var swizzle = new com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier();
-        swizzle.order = com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier.Order.YXZ;
+    static SwizzleModifier swizzleForLook() {
+        var swizzle = new SwizzleModifier();
+        swizzle.order = SwizzleModifier.Order.YXZ;
         return swizzle;
     }
 
@@ -497,15 +499,9 @@ public final class InputExample {
     static void faceTravelWhileSprinting(CustomGraphModelImpl model, float y) {
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, y));
         NodeModel sprinting = GraphAuthoring.addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent.class,
-                "isSprinting",
-                new Vector2f(0, y + 140));
-        NodeModel face = GraphAuthoring.addSetter(
-                model,
-                com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.class,
-                "orientToMovement",
-                new Vector2f(320, y));
+                model, CharacterMovementComponent.class, "isSprinting", new Vector2f(0, y + 140));
+        NodeModel face =
+                GraphAuthoring.addSetter(model, PlayerInputComponent.class, "orientToMovement", new Vector2f(320, y));
         GraphAuthoring.wire(model, tick, "next", face, "trigger");
         GraphAuthoring.wire(model, sprinting, MemberNodes.RESULT, face, MemberNodes.VALUE);
     }

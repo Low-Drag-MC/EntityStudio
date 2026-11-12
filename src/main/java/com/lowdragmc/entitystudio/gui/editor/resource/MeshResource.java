@@ -17,6 +17,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.io.File;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
@@ -148,8 +149,7 @@ public class MeshResource extends Resource<Mesh> {
         bufferSource.endBatch();
     }
 
-    private static void emitEdge(
-            com.mojang.blaze3d.vertex.VertexConsumer consumer, PoseStack.Pose pose, float[] positions, int a, int b) {
+    private static void emitEdge(VertexConsumer consumer, PoseStack.Pose pose, float[] positions, int a, int b) {
         float ax = positions[a * 3], ay = positions[a * 3 + 1], az = positions[a * 3 + 2];
         float bx = positions[b * 3], by = positions[b * 3 + 1], bz = positions[b * 3 + 2];
         Vector3f direction = new Vector3f(bx - ax, by - ay, bz - az);

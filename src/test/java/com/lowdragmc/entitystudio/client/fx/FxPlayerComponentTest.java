@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -54,9 +55,7 @@ class FxPlayerComponentTest {
         ESComponent component = loaded.components().get(0);
         assertTrue(component instanceof UnknownComponent, "stood in for, not dropped: " + component);
         assertEquals(PhotonFxPlayerComponent.TYPE, component.type());
-        assertFalse(
-                component instanceof com.lowdragmc.entitystudio.runtime.fx.FxPlayer,
-                "and a script's Play FX node finds nothing to drive");
+        assertFalse(component instanceof FxPlayer, "and a script's Play FX node finds nothing to drive");
         CompoundTag written = loaded.serialize();
         CompoundTag back = written.getList("components", 10).getCompound(0);
         assertEquals(PhotonFxPlayerComponent.TYPE, back.getString("type"));

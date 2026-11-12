@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.lowdraglib2.Platform;
 import java.io.File;
+import java.io.IOException;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -161,7 +162,7 @@ public final class CacheClipLookupGameTest {
         try {
             File dir = new File(SourceCache.cacheDir(uuid), "animation");
             if (!dir.isDirectory() && !dir.mkdirs()) {
-                throw new java.io.IOException("cannot create " + dir);
+                throw new IOException("cannot create " + dir);
             }
             Clip clip = ESGameTestHelpers.constX(CLIP_NAME, "root", 0f, 1f, true);
             CompoundTag wrapper = new CompoundTag();

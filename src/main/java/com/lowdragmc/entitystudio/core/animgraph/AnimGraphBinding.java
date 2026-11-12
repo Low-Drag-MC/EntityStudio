@@ -15,9 +15,10 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.BranchFilterWeights;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A compiled graph bound to a concrete skeleton: clip slots resolved (via the injected
@@ -62,7 +63,7 @@ public final class AnimGraphBinding {
      * arrays too. A node caches its own {@code int[]} once at state creation, which is why the hot
      * path never touches this table.
      */
-    private final java.util.IdentityHashMap<Clip, int[]> curveSlots;
+    private final IdentityHashMap<Clip, int[]> curveSlots;
 
     private static final int[] NO_CURVE_SLOTS = new int[0];
 
@@ -80,11 +81,9 @@ public final class AnimGraphBinding {
      * <p>⚠️ Concurrent because a binding is shared by a crowd that updates in parallel (doc 23 §4).
      * Bounded and cleared wholesale — the same rule and number as a Slot node's clip cache.
      */
-    private final java.util.concurrent.ConcurrentHashMap<String, Object> dynamicClips =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Object> dynamicClips = new ConcurrentHashMap<>();
     /** The same, for a Blend Space Player whose asset pin is driven — see {@link #dynamicBlendSpace}. */
-    private final java.util.concurrent.ConcurrentHashMap<String, Object> dynamicSpaces =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Object> dynamicSpaces = new ConcurrentHashMap<>();
 
     private final BlendSpaceResolver blendSpaceResolver;
     private static final Object UNRESOLVED = new Object();
@@ -97,11 +96,7 @@ public final class AnimGraphBinding {
      * {@code -1} and the player skips it. The table — and every instance's curve array — is sized
      * at bind time, so a run-time clip can raise a known curve and cannot invent a new one.
      */
-    public record BoundClip(
-            Clip clip,
-            ClipBinding binding,
-            @org.jetbrains.annotations.Nullable AdditiveSampler additive,
-            int[] curveSlots) {}
+    public record BoundClip(Clip clip, ClipBinding binding, @Nullable AdditiveSampler additive, int[] curveSlots) {}
 
     private AnimGraphBinding(
             CompiledAnimGraph graph,
@@ -114,7 +109,7 @@ public final class AnimGraphBinding {
             Map<String, BlendSpaceBinding> blendSpaces,
             List<String> diagnostics,
             String[] curveNames,
-            java.util.IdentityHashMap<Clip, int[]> curveSlots,
+            IdentityHashMap<Clip, int[]> curveSlots,
             ClipResolver resolver,
             BlendSpaceResolver blendSpaceResolver) {
         this.resolver = resolver;
@@ -191,7 +186,7 @@ public final class AnimGraphBinding {
         Map<String, BlendSpaceBinding> blendSpaces =
                 bindBlendSpaces(graph, skeleton, resolver, blendSpaceResolver, diagnostics);
         List<String> curveNames = new ArrayList<>();
-        java.util.IdentityHashMap<Clip, int[]> curveSlots = new java.util.IdentityHashMap<>();
+        IdentityHashMap<Clip, int[]> curveSlots = new IdentityHashMap<>();
         for (Clip clip : clips) {
             indexCurves(clip, curveNames, curveSlots);
         }
@@ -229,8 +224,8 @@ public final class AnimGraphBinding {
      *
      * @return the bound clip, or {@code null} for a blank name or one that resolves to nothing
      */
-    @org.jetbrains.annotations.Nullable
-    public BoundClip dynamicClip(@org.jetbrains.annotations.Nullable String ref) {
+    @Nullable
+    public BoundClip dynamicClip(@Nullable String ref) {
         if (ref == null || ref.isEmpty()) {
             return null;
         }
@@ -243,16 +238,14 @@ public final class AnimGraphBinding {
             // remembered as a miss: a variable holding a deleted reference must not re-run the
             // library lookup on every frame of every entity
             store(ref, UNRESOLVED);
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
-                    "dynamic-clip:" + ref, "a graph variable names a clip that does not resolve: {}", ref);
+            WarnOnce.warn("dynamic-clip:" + ref, "a graph variable names a clip that does not resolve: {}", ref);
             return null;
         }
         ClipBinding clipBinding = ClipBinding.bind(clip, skeleton);
         // the same thing bind() reports for a clip the graph named itself — a clip chosen at run
         // time can be as wrong for this rig, and silence there is a character that just stops moving
         for (String joint : clipBinding.unresolvedJoints()) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
-                    "dynamic-clip-joint:" + ref + ":" + joint, "clip {}: joint not in skeleton: {}", ref, joint);
+            WarnOnce.warn("dynamic-clip-joint:" + ref + ":" + joint, "clip {}: joint not in skeleton: {}", ref, joint);
         }
         AdditiveSampler additive = null;
         if (clip.additive().isAdditive()) {
@@ -261,7 +254,7 @@ public final class AnimGraphBinding {
                     : resolver.resolve(clip.additive().baseClipRef());
             additive = AdditiveSampler.of(clip, clipBinding, skeleton, base);
             if (additive != null && !additive.issue().isEmpty()) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("dynamic-additive:" + ref, "{}", additive.issue());
+                WarnOnce.warn("dynamic-additive:" + ref, "{}", additive.issue());
             }
         }
         BoundClip bound = new BoundClip(clip, clipBinding, additive, mapCurvesOntoTable(clip));
@@ -350,8 +343,7 @@ public final class AnimGraphBinding {
         }
     }
 
-    private static void checkAdditiveClip(
-            @org.jetbrains.annotations.Nullable Clip clip, boolean wantsMeshSpace, List<String> diagnostics) {
+    private static void checkAdditiveClip(@Nullable Clip clip, boolean wantsMeshSpace, List<String> diagnostics) {
         if (clip == null) {
             return;
         }
@@ -418,7 +410,7 @@ public final class AnimGraphBinding {
     }
 
     /** Interns one clip's curve names and records its own order → binding order map. */
-    private static void indexCurves(Clip clip, List<String> names, java.util.IdentityHashMap<Clip, int[]> slots) {
+    private static void indexCurves(Clip clip, List<String> names, IdentityHashMap<Clip, int[]> slots) {
         if (clip == null || slots.containsKey(clip)) {
             return;
         }
@@ -449,7 +441,7 @@ public final class AnimGraphBinding {
             List<String> diagnostics) {
         // insertion-ordered: the curve name table is built by walking this, and an index order that
         // depended on hash iteration would differ between two runs of the same build
-        Map<String, BlendSpaceBinding> bound = new java.util.LinkedHashMap<>();
+        Map<String, BlendSpaceBinding> bound = new LinkedHashMap<>();
         // every root, not just Main: a blend space used only inside an animation layer is still
         // going to be evaluated — by whichever blueprint links to that layer; and inside a pose
         // cache too
@@ -495,8 +487,8 @@ public final class AnimGraphBinding {
      * {@link #dynamicClip(String)}. Curves behave the same way too: a sample's curve that the
      * graph's table has no column for is skipped.
      */
-    @org.jetbrains.annotations.Nullable
-    public BlendSpaceBinding dynamicBlendSpace(@org.jetbrains.annotations.Nullable String ref) {
+    @Nullable
+    public BlendSpaceBinding dynamicBlendSpace(@Nullable String ref) {
         if (ref == null || ref.isEmpty()) {
             return null;
         }
@@ -511,7 +503,7 @@ public final class AnimGraphBinding {
         BlendSpace space = blendSpaceResolver.resolve(ref);
         if (space == null) {
             storeSpace(ref, UNRESOLVED);
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "dynamic-space:" + ref, "a graph variable names a blend space that does not resolve: {}", ref);
             return null;
         }
@@ -532,7 +524,7 @@ public final class AnimGraphBinding {
      * run time. Public because the node caches it per sample, the same as it does for a bind-time
      * one — where {@link #curveSlotsFor(Clip)} already knows the answer.
      */
-    public int[] runtimeCurveSlotsFor(@org.jetbrains.annotations.Nullable Clip clip) {
+    public int[] runtimeCurveSlotsFor(@Nullable Clip clip) {
         if (clip == null) {
             return NO_CURVE_SLOTS;
         }
@@ -561,7 +553,7 @@ public final class AnimGraphBinding {
      * How to sample the slot's clip as a delta, or {@code null} when it is an ordinary clip — a
      * null is the signal to take the absolute path, which is every clip written before doc 30.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public AdditiveSampler additiveSampler(int slot) {
         return additiveSamplers[slot];
     }

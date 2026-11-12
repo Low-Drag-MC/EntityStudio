@@ -4,6 +4,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.modifier.PlaneConstraintModifier;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -183,8 +184,7 @@ public final class PlanarConstraintGameTest {
         ESGameTestHelpers.tick(entity);
         MovementComponent mover = entity.movement();
         Vector3f normal = new Vector3f(0f, 0f, 1f);
-        double plane = com.lowdragmc.entitystudio.core.movement.MovementUtils.planeOffset(
-                entity.getX(), entity.getY(), entity.getZ(), normal);
+        double plane = MovementUtils.planeOffset(entity.getX(), entity.getY(), entity.getZ(), normal);
 
         mover.queueModifier(PlaneConstraintModifier.of(normal, plane, 0.75f));
         for (int i = 0; i < 6; i++) {

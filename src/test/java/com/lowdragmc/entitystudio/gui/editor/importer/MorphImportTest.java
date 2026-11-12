@@ -5,12 +5,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.runtime.asset.MeshCodec;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -161,10 +163,8 @@ class MorphImportTest {
     @Test
     void theShapesSurviveTheAssetTheImporterWrites() throws IOException {
         SubMesh submesh = only(importWith(1f, false));
-        var tag = com.lowdragmc.entitystudio.runtime.asset.MeshCodec.write(
-                new Mesh("face", new String[0], new org.joml.Matrix4f[0], new SubMesh[] {submesh}));
-        SubMesh back =
-                com.lowdragmc.entitystudio.runtime.asset.MeshCodec.read(tag).submesh(0);
+        var tag = MeshCodec.write(new Mesh("face", new String[0], new Matrix4f[0], new SubMesh[] {submesh}));
+        SubMesh back = MeshCodec.read(tag).submesh(0);
         assertEquals("Smile", back.morphTarget(0).name());
         assertEquals(1f, back.morphTarget(0).positionDeltas()[0], EPS);
     }

@@ -5,6 +5,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionStats;
@@ -100,7 +101,7 @@ public final class CollisionStatsGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig carrier = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 3));
         ColliderComponent trigger = ColliderGameTest.mounted(helper, carrier, c -> {
-            c.setProfile(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.TRIGGER);
+            c.setProfile(CollisionProfiles.TRIGGER);
             c.setGenerateOverlapEvents(true);
             c.shape().radius = 0.8f;
             c.offset().set(0f, 3f, 0f);
@@ -113,7 +114,7 @@ public final class CollisionStatsGameTest {
         Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(5, 2, 3));
         walker.setNoGravity(true);
         ColliderComponent blade = ColliderGameTest.mounted(helper, walker, c -> {
-            c.setProfile(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.ATTACK_VOLUME);
+            c.setProfile(CollisionProfiles.ATTACK_VOLUME);
             c.setCollisionEnabled(true);
             c.setGenerateOverlapEvents(true);
             c.shape().radius = 0.3f;

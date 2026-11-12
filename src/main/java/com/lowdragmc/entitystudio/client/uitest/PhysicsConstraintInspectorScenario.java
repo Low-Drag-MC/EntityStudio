@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -19,6 +20,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.network.chat.Component;
@@ -128,7 +130,7 @@ public class PhysicsConstraintInspectorScenario implements UIScenario {
         s.teardown("delete the prefab this wrote", ctx -> {
             ResourceLocation prefab = ctx.get(PREFAB);
             if (prefab != null) {
-                java.io.File file = PrefabLoader.fileFor(prefab);
+                File file = PrefabLoader.fileFor(prefab);
                 if (file.isFile() && !file.delete()) {
                     ctx.log("could not delete " + file);
                 }
@@ -148,7 +150,7 @@ public class PhysicsConstraintInspectorScenario implements UIScenario {
     private static <T extends UIElement> T rowNamed(TestContext ctx, Class<T> type, String key) {
         String label = Component.translatable(key).getString();
         for (T row : rows(ctx, type)) {
-            if (row instanceof com.lowdragmc.lowdraglib2.configurator.ui.Configurator configurator
+            if (row instanceof Configurator configurator
                     && configurator.getLabel() != null
                     && label.equals(configurator.getLabel().getString())) {
                 return row;

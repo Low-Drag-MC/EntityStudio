@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.navigation.NavAreaName;
 import com.lowdragmc.entitystudio.core.navigation.NavFilterName;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
@@ -89,10 +91,9 @@ public final class PinTypes {
      * One {@code AttributeRef} per id a pin has carried, so a Get Float Attribute pulled every frame off a constant
      * allocates nothing. Ids are what graphs name — a handful — and a runaway wire of made-up text is cut off.
      */
-    private static final Map<String, com.lowdragmc.entitystudio.core.attributes.AttributeRef> ATTRIBUTE_REFS =
-            new ConcurrentHashMap<>();
+    private static final Map<String, AttributeRef> ATTRIBUTE_REFS = new ConcurrentHashMap<>();
 
-    private static com.lowdragmc.entitystudio.core.attributes.AttributeRef attributeRef(String id) {
+    private static AttributeRef attributeRef(String id) {
         var known = ATTRIBUTE_REFS.get(id);
         if (known != null) {
             return known;
@@ -100,7 +101,7 @@ public final class PinTypes {
         if (ATTRIBUTE_REFS.size() > 4096) {
             ATTRIBUTE_REFS.clear();
         }
-        known = com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(id);
+        known = AttributeRef.of(id);
         ATTRIBUTE_REFS.put(id, known);
         return known;
     }
@@ -160,16 +161,12 @@ public final class PinTypes {
                         value -> ((GameplayTagQuery) value).write()));
         // an attribute rides as its id, as a tag rides as its name: a String wires in, and the pin draws the picker
         register(
-                com.lowdragmc.entitystudio.core.attributes.AttributeRef.class,
+                AttributeRef.class,
                 new PinType(
                         EsScriptTypeHandles.ATTRIBUTE,
-                        value -> value instanceof com.lowdragmc.entitystudio.core.attributes.AttributeRef ref
-                                ? ref
-                                : attributeRef(value.toString()),
-                        value -> ((com.lowdragmc.entitystudio.core.attributes.AttributeRef) value).id()));
-        registerZero(
-                com.lowdragmc.entitystudio.core.attributes.AttributeRef.class,
-                () -> com.lowdragmc.entitystudio.core.attributes.AttributeRef.EMPTY);
+                        value -> value instanceof AttributeRef ref ? ref : attributeRef(value.toString()),
+                        value -> ((AttributeRef) value).id()));
+        registerZero(AttributeRef.class, () -> AttributeRef.EMPTY);
         // a query filter rides as its id the same way: the picker of registered filters, blank for the default one
         register(
                 NavFilterName.class,
@@ -190,9 +187,7 @@ public final class PinTypes {
         registerZero(GameplayTagContainer.class, GameplayTagContainer::new);
         registerZero(GameplayTagQuery.class, () -> GameplayTagQuery.EMPTY);
         // requirements nobody wired ask nothing, as Unreal's default struct does
-        registerZero(
-                com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements.class,
-                com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements::new);
+        registerZero(GameplayTagRequirements.class, GameplayTagRequirements::new);
         // a position kept in doubles — a teleport's target — rides the graph's vector, which is floats: as accurate as
         // anything a graph worked out, and copied both ways as every vector is
         register(

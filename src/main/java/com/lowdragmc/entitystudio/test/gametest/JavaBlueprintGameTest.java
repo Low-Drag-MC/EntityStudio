@@ -15,9 +15,12 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.LoopMode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInBlueprints;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -247,12 +250,11 @@ public final class JavaBlueprintGameTest {
 
     /** Puts a {@link KnightAbp} on a tree that can see the clip library, and resolves it. */
     private static AnimationBlueprintComponent adoptKnight(GameTestHelper helper) {
-        var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
+        var root = new ESObject();
         KnightAbp abp = new KnightAbp();
         abp.setSkeletonRef("s");
         root.addComponent(abp);
-        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(clipLibrary())
-                .adopt(root);
+        PrefabInstance.in(clipLibrary()).adopt(root);
         abp.resolveNow();
         return abp;
     }
@@ -335,8 +337,7 @@ public final class JavaBlueprintGameTest {
     /** Update + evaluate one frame, then read the spine's translation-x. */
     private static float spineOf(AnimationBlueprintComponent abp) {
         abp.advance(1f / 20f);
-        var pose = new com.lowdragmc.entitystudio.core.skeleton.LocalPose(
-                abp.instance().binding().skeleton().jointCount());
+        var pose = new LocalPose(abp.instance().binding().skeleton().jointCount());
         abp.instance().evaluate(pose);
         return pose.tx(SPINE);
     }

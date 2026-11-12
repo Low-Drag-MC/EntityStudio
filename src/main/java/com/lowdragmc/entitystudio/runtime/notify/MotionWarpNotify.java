@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.warp.WarpWindowSource;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>Motion Warping</b> — Unreal's {@code UAnimNotifyState_MotionWarping} carrying its default
@@ -43,7 +44,7 @@ public final class MotionWarpNotify extends ConfiguredStateNotify<Void> implemen
     private WarpPointProvider warpPointProvider = WarpPointProvider.NONE;
 
     @Configurable(name = "es.notify.warp.point_position", tips = "es.notify.warp.point_position.tips")
-    private org.joml.Vector3f warpPointPosition = new org.joml.Vector3f();
+    private Vector3f warpPointPosition = new Vector3f();
 
     @Configurable(name = "es.notify.warp.point_yaw", tips = "es.notify.warp.point_yaw.tips")
     @ConfigNumber(
@@ -192,7 +193,7 @@ public final class MotionWarpNotify extends ConfiguredStateNotify<Void> implemen
 
     public MotionWarpNotify setStaticWarpPoint(float x, float y, float z, float yaw) {
         this.warpPointProvider = WarpPointProvider.STATIC;
-        this.warpPointPosition = new org.joml.Vector3f(x, y, z);
+        this.warpPointPosition = new Vector3f(x, y, z);
         this.warpPointYaw = yaw;
         return this;
     }

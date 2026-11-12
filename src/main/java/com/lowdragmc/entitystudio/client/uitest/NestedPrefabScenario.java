@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
+import com.lowdragmc.entitystudio.gui.editor.view.ESObjectTreeNode;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
@@ -12,19 +13,20 @@ import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
-import com.lowdragmc.lowdraglib2.uitest.TestContext;
-import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.*;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -146,14 +148,12 @@ public class NestedPrefabScenario implements UIScenario {
         s.click("#es_component_icon_mesh_renderer");
         s.waitUntil(
                 "the renderer's instancing switch is laid out",
-                ctx -> com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(
-                                        fieldRow(ctx, "gpuInstancing").toggle.toggleButton)
+                ctx -> ElementBounds.of(fieldRow(ctx, "gpuInstancing").toggle.toggleButton)
                                 .width()
                         > 0);
         // the switch's own button: the rest of a Toggle is its (empty) label
         EsUiTest.clickPoint(s, "click the renderer's instancing switch", ctx -> {
-            var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(
-                    fieldRow(ctx, "gpuInstancing").toggle.toggleButton);
+            var bounds = ElementBounds.of(fieldRow(ctx, "gpuInstancing").toggle.toggleButton);
             return new float[] {bounds.centerX(), bounds.centerY()};
         });
         s.waitUntil("the sword draws uninstanced now", ctx -> !renderer(swordTop(ctx))
@@ -166,7 +166,7 @@ public class NestedPrefabScenario implements UIScenario {
                                 && groupOf(fieldRow(ctx, "gpuInstancing")) != null
                                 && groupOf(fieldRow(ctx, "gpuInstancing")).isOverridden());
         s.step("right-click the switch's row", ctx -> {
-            var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(fieldRow(ctx, "gpuInstancing").label);
+            var bounds = ElementBounds.of(fieldRow(ctx, "gpuInstancing").label);
             ctx.input().moveTo(bounds.centerX(), bounds.centerY());
             ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_RIGHT);
             ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_RIGHT);
@@ -444,7 +444,7 @@ public class NestedPrefabScenario implements UIScenario {
             for (String key : List.of(SWORD, KNIGHT)) {
                 ResourceLocation id = ctx.get(key);
                 if (id != null) {
-                    java.io.File file = PrefabLoader.fileFor(id);
+                    File file = PrefabLoader.fileFor(id);
                     if (file.isFile() && !file.delete()) {
                         ctx.log("could not delete " + file);
                     }
@@ -459,9 +459,7 @@ public class NestedPrefabScenario implements UIScenario {
     private static void openKnight(ScenarioBuilder s, String label) {
         s.step(label, ctx -> {
                     var file = PrefabLoader.fileFor(ctx.get(KNIGHT));
-                    ctx.put(
-                            BEFORE,
-                            java.util.Optional.ofNullable(EsUiTest.editor(ctx).prefabRoot()));
+                    ctx.put(BEFORE, Optional.ofNullable(EsUiTest.editor(ctx).prefabRoot()));
                     try {
                         EsUiTest.editor(ctx).loadProject(ESPrefabProject.TYPE.loadProjectFromFile(file), file);
                     } catch (Exception e) {
@@ -473,7 +471,7 @@ public class NestedPrefabScenario implements UIScenario {
         // answer an author re-reading a file gives is "no — here", which is the dialog's reject button
         s.step(label + " :here, not in a new editor", ctx -> {
             for (var button : ctx.query().select(".__reject-button__").list()) {
-                var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(button.element());
+                var bounds = ElementBounds.of(button.element());
                 ctx.input().moveTo(bounds.centerX(), bounds.centerY());
                 ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
                 ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
@@ -483,7 +481,7 @@ public class NestedPrefabScenario implements UIScenario {
         // waiting for "a hand" would have passed on it and checked nothing (it did, once)
         s.waitUntil("the knight is read into the editor, hand and all", ctx -> {
             ESObject root = EsUiTest.editor(ctx).prefabRoot();
-            java.util.Optional<ESObject> before = ctx.get(BEFORE);
+            Optional<ESObject> before = ctx.get(BEFORE);
             return root != null
                     && (before == null || before.isEmpty() || before.get() != root)
                     && root.findByName("Hand") != null
@@ -493,9 +491,9 @@ public class NestedPrefabScenario implements UIScenario {
     }
 
     /** The centre of a configurator's label — where a right-click reaches the row rather than its field. */
-    private static java.util.function.Function<TestContext, float[]> labelOf(String selector) {
+    private static Function<TestContext, float[]> labelOf(String selector) {
         return ctx -> {
-            var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(configurator(ctx, selector).label);
+            var bounds = ElementBounds.of(configurator(ctx, selector).label);
             return new float[] {bounds.centerX(), bounds.centerY()};
         };
     }
@@ -602,16 +600,14 @@ public class NestedPrefabScenario implements UIScenario {
     }
 
     /** The Hierarchy's row for {@code object}, as the Hierarchy builds its rows from the root. */
-    private static com.lowdragmc.entitystudio.gui.editor.view.ESObjectTreeNode treeNode(
-            TestContext ctx, ESObject object) {
-        var found = findNode(new com.lowdragmc.entitystudio.gui.editor.view.ESObjectTreeNode(root(ctx)), object);
+    private static ESObjectTreeNode treeNode(TestContext ctx, ESObject object) {
+        var found = findNode(new ESObjectTreeNode(root(ctx)), object);
         ctx.require("the Hierarchy has a row for " + object.name(), found != null);
         return found;
     }
 
     @Nullable
-    private static com.lowdragmc.entitystudio.gui.editor.view.ESObjectTreeNode findNode(
-            com.lowdragmc.entitystudio.gui.editor.view.ESObjectTreeNode node, ESObject object) {
+    private static ESObjectTreeNode findNode(ESObjectTreeNode node, ESObject object) {
         if (node.getKey() == object) {
             return node;
         }
@@ -639,7 +635,7 @@ public class NestedPrefabScenario implements UIScenario {
     @Nullable
     private static Configurator groupOf(Configurator row) {
         for (UIElement at = row.getParent(); at != null; at = at.getParent()) {
-            if (at instanceof com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group) {
+            if (at instanceof ConfiguratorGroup group) {
                 return group;
             }
         }

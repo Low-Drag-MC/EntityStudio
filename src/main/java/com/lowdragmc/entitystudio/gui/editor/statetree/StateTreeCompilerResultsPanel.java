@@ -8,6 +8,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 
@@ -72,7 +73,7 @@ final class StateTreeCompilerResultsPanel extends UIElement {
         line.setId("es_st_result_" + index);
         Label severity = new Label();
         severity.setText(Component.translatable("es.state_tree.editor.results."
-                        + message.severity().name().toLowerCase(java.util.Locale.ROOT))
+                        + message.severity().name().toLowerCase(Locale.ROOT))
                 .withStyle(
                         switch (message.severity()) {
                             case ERROR -> ChatFormatting.RED;

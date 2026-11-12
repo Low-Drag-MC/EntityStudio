@@ -8,21 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorColor;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorValidation;
-import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
-import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
+import com.lowdragmc.entitystudio.core.statetree.*;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeUnknownNode;
@@ -152,7 +138,7 @@ class StateTreeCodecEditorTest {
         StateTreeEditorState a1 =
                 data.subTrees.getFirst().children.getFirst().children.getFirst();
         StateTreeEditorTransition transition = a1.transitions.getFirst();
-        transition.priority = com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority.HIGH;
+        transition.priority = StateTreeTypes.TransitionPriority.HIGH;
         List<StateTreeEditorPropertyBinding> bindings =
                 StateTreeEditorOps.bindingsIntoTransitions(data, List.of(transition));
         String text = StateTreeCodec.writeEditorData(List.of(), List.of(transition), bindings)
@@ -176,7 +162,7 @@ class StateTreeCodecEditorTest {
                 data.subTrees.getFirst().children.getFirst().children.getFirst();
         StateTreeEditorNode<?> guard = a1.transitions.getFirst().conditions.getFirst();
         guard.expressionIndent = 2;
-        guard.expressionOperand = com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand.OR;
+        guard.expressionOperand = StateTreeTypes.ExpressionOperand.OR;
         guard.<StateTreeCommonConditions.CompareInt.Data>getInstanceData().right = 7;
         guard.getNode().name = "Guard";
         List<StateTreeEditorPropertyBinding> bindings = StateTreeEditorOps.bindingsIntoNodes(data, List.of(guard));

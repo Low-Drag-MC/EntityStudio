@@ -1,9 +1,6 @@
 package com.lowdragmc.entitystudio.core.animgraph.compile;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 
 /**
  * Collected compiler diagnostics. Any error means no compiled graph is produced.
@@ -15,7 +12,7 @@ import java.util.UUID;
  */
 public final class CompileReport {
     private final List<CompileMessage> messages = new ArrayList<>();
-    private final java.util.Set<CompileMessage> seen = new java.util.HashSet<>();
+    private final Set<CompileMessage> seen = new HashSet<>();
 
     public void error(UUID node, String text) {
         add(new CompileMessage(CompileMessage.Severity.ERROR, node, text));

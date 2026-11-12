@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -131,7 +132,7 @@ public final class SkeletonWarpPoints implements WarpPointResolver {
             return index;
         }
         // the end of a window sits on the shared instant past the last segment: use the segment ending there
-        java.util.List<MontageSegment> list = track.segments();
+        List<MontageSegment> list = track.segments();
         for (int i = list.size() - 1; i >= 0; i--) {
             if (Math.abs(list.get(i).endPos() - trackTime) < 1e-4f) {
                 return i;

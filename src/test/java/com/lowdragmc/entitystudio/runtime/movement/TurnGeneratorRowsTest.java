@@ -7,6 +7,13 @@ import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.turn.ExactDampedTurnGenerator;
 import com.lowdragmc.entitystudio.core.movement.turn.LinearTurnGenerator;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -110,13 +117,12 @@ class TurnGeneratorRowsTest {
      * in the dropdown, which reads as a broken build rather than a missing translation.
      */
     @Test
-    void everyKindInThePickerHasALabel() throws java.io.IOException {
-        String lang = java.nio.file.Files.readString(
-                java.nio.file.Path.of("src/main/resources/assets/entitystudio/lang/en_us.json"),
-                java.nio.charset.StandardCharsets.UTF_8);
+    void everyKindInThePickerHasALabel() throws IOException {
+        String lang = Files.readString(
+                Path.of("src/main/resources/assets/entitystudio/lang/en_us.json"), StandardCharsets.UTF_8);
 
-        java.util.List<String> unnamed = new java.util.ArrayList<>();
-        for (String id : com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators.ids()) {
+        List<String> unnamed = new ArrayList<>();
+        for (String id : TurnGenerators.ids()) {
             String key = TurnGeneratorRows.label(id);
             if (!lang.contains('"' + key + '"')) {
                 unnamed.add(id + " wants " + key);

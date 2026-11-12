@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.movement;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import java.util.List;
+import java.util.function.Consumer;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
@@ -189,7 +190,7 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
     }
 
     /** Every button field whose bit is in {@code flags} — what a raw flag write means in fields. */
-    static void buttonsIn(int flags, java.util.function.Consumer<MoveInputField> each) {
+    static void buttonsIn(int flags, Consumer<MoveInputField> each) {
         for (int i = 0; i < BUTTON_BITS.length; i++) {
             if ((flags & BUTTON_BITS[i]) != 0) {
                 each.accept(BUTTONS.get(i));

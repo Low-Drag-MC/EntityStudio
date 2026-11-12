@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel;
 import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
@@ -8,10 +9,13 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarat
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The blueprint's exposed variables, as the component needs to see them</b> — design doc 39 §6.
@@ -76,8 +80,8 @@ public final class ExposedVariables {
      * replication says who needs to be told its value. The sword's {@code Armed} is nobody's to edit
      * and still has to reach the other client, because only the server knows the blade came out.
      */
-    public static java.util.Set<String> replicatedNames(@org.jetbrains.annotations.Nullable ListTag list) {
-        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+    public static Set<String> replicatedNames(@Nullable ListTag list) {
+        Set<String> names = new LinkedHashSet<>();
         if (list == null) {
             return names;
         }
@@ -118,7 +122,7 @@ public final class ExposedVariables {
             // deliberate untick indistinguishable from one of those.
             tag.putBoolean(
                     REPLICATED,
-                    com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel.isReplicated(declaration)
+                    EsVariableDeclarationModel.isReplicated(declaration)
                             && EsVarTypes.canReplicate(declaration.getDataTypeHandle()));
             Constant initial = declaration.getInitializationModel();
             if (initial != null) {

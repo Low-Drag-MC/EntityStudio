@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.movement.modes.*;
 import com.lowdragmc.entitystudio.core.movement.transitions.*;
+import java.util.List;
 
 /** The ids this package ships, so nothing has to spell them as literals. */
 public final class MovementModes {
@@ -34,8 +35,8 @@ public final class MovementModes {
      * prefab may carry one nobody here has heard of — anything offering this list has to go on
      * accepting a value that is not in it.
      */
-    public static java.util.List<String> ids() {
-        return java.util.List.of(WALKING, FALLING, SWIMMING, CLIMBING, FLYING, GLIDING);
+    public static List<String> ids() {
+        return List.of(WALKING, FALLING, SWIMMING, CLIMBING, FLYING, GLIDING);
     }
 
     /**
@@ -103,19 +104,19 @@ public final class MovementModes {
                 .starting(FALLING); // start airborne; the first tick finds the floor
         // a fresh rule per placement, not one shared: each placement's numbers are its own.
         // ⚠️ Flight first — the order a mode's rules are added in is the order they are asked in
-        for (String mode : java.util.List.of(WALKING, FALLING, SWIMMING, CLIMBING, GLIDING)) {
+        for (String mode : List.of(WALKING, FALLING, SWIMMING, CLIMBING, GLIDING)) {
             table.transition(mode, new EnterFlightTransition());
         }
-        for (String mode : java.util.List.of(WALKING, FALLING, CLIMBING, GLIDING)) {
+        for (String mode : List.of(WALKING, FALLING, CLIMBING, GLIDING)) {
             table.transition(mode, new EnterFluidTransition());
         }
-        for (String mode : java.util.List.of(WALKING, FALLING, CLIMBING)) {
+        for (String mode : List.of(WALKING, FALLING, CLIMBING)) {
             table.transition(mode, new EnterGlideTransition());
         }
-        for (String mode : java.util.List.of(WALKING, CLIMBING)) {
+        for (String mode : List.of(WALKING, CLIMBING)) {
             table.transition(mode, new LevitationTransition());
         }
-        for (String mode : java.util.List.of(WALKING, FALLING)) {
+        for (String mode : List.of(WALKING, FALLING)) {
             table.transition(mode, new EnterClimbableTransition());
         }
         return table;

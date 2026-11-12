@@ -5,9 +5,13 @@ import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /**
  * <b>What a movement graph declares, readable from a node while the script is being edited.</b>
@@ -103,9 +107,9 @@ public final class MoveGraphAssets {
         }
         return switch (width) {
             case 1 -> defaults[slot];
-            case 2 -> new org.joml.Vector2f(defaults[slot], defaults[slot + 1]);
-            case 3 -> new org.joml.Vector3f(defaults[slot], defaults[slot + 1], defaults[slot + 2]);
-            case 4 -> new org.joml.Vector4f(defaults[slot], defaults[slot + 1], defaults[slot + 2], defaults[slot + 3]);
+            case 2 -> new Vector2f(defaults[slot], defaults[slot + 1]);
+            case 3 -> new Vector3f(defaults[slot], defaults[slot + 1], defaults[slot + 2]);
+            case 4 -> new Vector4f(defaults[slot], defaults[slot + 1], defaults[slot + 2], defaults[slot + 3]);
             default -> null;
         };
     }
@@ -116,7 +120,7 @@ public final class MoveGraphAssets {
      * <p>⚠️ An INT parameter gets a FLOAT pin, because the machine underneath has only floats and a
      * pin that promised an integer would be promising something the move cannot keep.
      */
-    private static com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle handleOf(VarType type) {
+    private static TypeHandle handleOf(VarType type) {
         return EsTypeHandles.forVarType(type);
     }
 }

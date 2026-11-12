@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -41,12 +42,12 @@ public record AttributeDef(
         boolean initialOnly) {
 
     public AttributeDef {
-        id = id == null ? "" : id.toLowerCase(java.util.Locale.ROOT);
+        id = id == null ? "" : id.toLowerCase(Locale.ROOT);
         if (meta) {
             // A meta attribute is never persisted or sent; enforced here rather than by every caller.
             replicate = false;
         }
-        maxAttribute = maxAttribute == null ? "" : maxAttribute.toLowerCase(java.util.Locale.ROOT);
+        maxAttribute = maxAttribute == null ? "" : maxAttribute.toLowerCase(Locale.ROOT);
         if (maxAttribute.equals(id)) {
             maxAttribute = ""; // its own ceiling bounds nothing
         }

@@ -22,6 +22,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -146,7 +147,7 @@ public final class PinExpansionGameTest {
     public static void anExpandedPinNamedAsTheFunctionsOwnParameterIsLeftOut(GameTestHelper helper) {
         CustomGraphModelImpl model = new EsScriptGraph().graphModel;
         NodeModel node = GraphAuthoring.addFunction(model, Shapes.class, "sizedWithHeight", new Vector2f());
-        List<String> pins = new java.util.ArrayList<>();
+        List<String> pins = new ArrayList<>();
         for (var port : node.getInputsByDisplayOrder()) {
             pins.add(port.getPortId());
         }

@@ -11,6 +11,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -351,7 +352,7 @@ public final class AttackReports {
         return out;
     }
 
-    private static boolean finite(net.minecraft.world.phys.Vec3 point) {
+    private static boolean finite(Vec3 point) {
         return Double.isFinite(point.x) && Double.isFinite(point.y) && Double.isFinite(point.z);
     }
 }

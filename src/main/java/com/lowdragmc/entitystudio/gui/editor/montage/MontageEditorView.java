@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
+import com.lowdragmc.entitystudio.gui.editor.DocumentFocus;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -9,13 +12,17 @@ import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
@@ -95,9 +102,7 @@ public class MontageEditorView extends View implements TimelineHost {
         View basicSettingsPane = pane("es.montage.pane.basic", Icons.SETTINGS, basicSettings);
         dock(leftColumn, basicSettingsPane);
         // the previewed rig's bones, beside the settings: dragged onto a notify's Bone field
-        dock(
-                leftColumn,
-                pane("es.montage.pane.skeleton", com.lowdragmc.entitystudio.gui.editor.ESIcons.SKELETON, skeleton));
+        dock(leftColumn, pane("es.montage.pane.skeleton", ESIcons.SKELETON, skeleton));
         dock(previewWindow, pane("es.montage.pane.preview", Icons.MESH, preview));
         dock(timelineWindow, pane("es.montage.pane.timeline", Icons.NODE, timeline));
         dock(detailsWindow, pane("editor.view.inspector", Icons.SETTINGS, details));
@@ -114,7 +119,7 @@ public class MontageEditorView extends View implements TimelineHost {
         });
 
         // So the editor's transport shortcuts can tell this tab is the one being worked in.
-        com.lowdragmc.entitystudio.gui.editor.DocumentFocus.claimFor(this);
+        DocumentFocus.claimFor(this);
 
         setDynamicName(this::tabName);
         state.addListener(this::onStateChanged);
@@ -141,8 +146,8 @@ public class MontageEditorView extends View implements TimelineHost {
         row.layout(l -> {
             l.widthPercent(100);
             l.height(18);
-            l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
-            l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
+            l.flexDirection(FlexDirection.ROW);
+            l.alignItems(AlignItems.CENTER);
             l.gapAll(3);
             l.paddingHorizontal(3);
         });
@@ -153,14 +158,13 @@ public class MontageEditorView extends View implements TimelineHost {
 
         Label status = new Label();
         status.setId("es_montage_status");
-        status.bindDataSource(
-                com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(() -> Component.translatable(
-                        state.writable
-                                ? (isDirty() ? "es.montage.status.unsaved" : "es.montage.status.saved")
-                                : "es.montage.status.read_only")));
+        status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(
+                state.writable
+                        ? (isDirty() ? "es.montage.status.unsaved" : "es.montage.status.saved")
+                        : "es.montage.status.read_only")));
         status.textStyle(
                 style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
-                        .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
+                        .textAlignVertical(Vertical.CENTER));
         status.layout(l -> l.flex(1).heightPercent(100));
 
         row.addChildren(save, status);
@@ -187,9 +191,8 @@ public class MontageEditorView extends View implements TimelineHost {
     }
 
     private Component tabName() {
-        String name = assetPath == null
-                ? Component.translatable(VIEW_NAME).getString()
-                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
+        String name =
+                assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
         if (!state.writable) {
             return Component.literal(name);
         }

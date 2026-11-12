@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -175,12 +177,12 @@ public final class ExecutionContext {
         // ⚠️ Unreal's RelevantAttributesToCapture: an attribute the formula did not declare reads as nothing — said
         // out loud, as "the formula decided zero" is the same number
         if (declaredByGraph && !declared.allows(capture)) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "capture-undeclared-" + capture.attribute().id() + "-" + capture.side(),
                     "[es] a formula read %s on the %s without declaring it, so it read 0 — "
                             + "add it to Relevant Attributes To Capture in the formula's Details",
                     capture.attribute().id(),
-                    capture.side().name().toLowerCase(java.util.Locale.ROOT));
+                    capture.side().name().toLowerCase(Locale.ROOT));
             return 0f;
         }
         Float adjusted = scopedCaptures.get(keyOf(capture));
@@ -292,7 +294,7 @@ public final class ExecutionContext {
      */
     @ScriptCallable(pure = true)
     public float captureAttribute(
-            com.lowdragmc.entitystudio.core.attributes.AttributeRef attribute,
+            AttributeRef attribute,
             @ScriptPin(defaultValue = "TARGET") AttributeCapture.Side side,
             @ScriptPin(defaultValue = "MAGNITUDE") AttributeCapture.Calculation calculation,
             @ScriptPin(defaultValue = "true") boolean snapshot) {

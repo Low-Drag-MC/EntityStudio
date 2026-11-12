@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.io.AssetNames;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -15,34 +16,24 @@ import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.Colors;
-import de.javagl.jgltf.model.AccessorByteData;
-import de.javagl.jgltf.model.AccessorData;
-import de.javagl.jgltf.model.AccessorFloatData;
-import de.javagl.jgltf.model.AccessorIntData;
-import de.javagl.jgltf.model.AccessorModel;
-import de.javagl.jgltf.model.AccessorShortData;
-import de.javagl.jgltf.model.AnimationModel;
-import de.javagl.jgltf.model.GltfModel;
-import de.javagl.jgltf.model.ImageModel;
-import de.javagl.jgltf.model.MaterialModel;
-import de.javagl.jgltf.model.MeshModel;
-import de.javagl.jgltf.model.MeshPrimitiveModel;
-import de.javagl.jgltf.model.NodeModel;
-import de.javagl.jgltf.model.SkinModel;
-import de.javagl.jgltf.model.TextureModel;
+import de.javagl.jgltf.model.*;
 import de.javagl.jgltf.model.io.GltfModelReader;
 import de.javagl.jgltf.model.v2.MaterialModelV2;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -183,14 +174,14 @@ public final class GltfImporter implements ModelImporter {
         boolean skeletonFromNodes;
         /** Model-space bind matrices of {@link #skeleton}'s joints, built on first use. */
         @Nullable
-        com.lowdragmc.entitystudio.core.skeleton.ModelPose bindModel;
+        ModelPose bindModel;
         /**
          * Topological indices of every joint some vertex is weighted to — the deform hierarchy.
          * Filled by {@link #convertMeshes}, read by {@link #rootMotionJoint}: a rig's IK targets,
          * aim helpers and pole vectors sit at the top level next to the real root and are animated
          * in every clip, and they must not be allowed to decide where the character's travel is.
          */
-        final java.util.Set<Integer> deformJoints = new java.util.HashSet<>();
+        final Set<Integer> deformJoints = new HashSet<>();
 
         // bake: applied to roots and static vertices; identity when disabled
         final Quaternionf bakeRotation;
@@ -199,9 +190,9 @@ public final class GltfImporter implements ModelImporter {
 
         final List<Mesh> meshes = new ArrayList<>();
         /** Per mesh, the material name behind each of its own slots — see {@link ImportResult#meshMaterials}. */
-        final Map<String, List<String>> meshMaterials = new java.util.LinkedHashMap<>();
+        final Map<String, List<String>> meshMaterials = new LinkedHashMap<>();
         /** A skinned primitive's joints as the file numbers them, kept where its skin has more than a byte names */
-        final Map<SubMesh, int[]> rawJointsOf = new java.util.IdentityHashMap<>();
+        final Map<SubMesh, int[]> rawJointsOf = new IdentityHashMap<>();
 
         final List<MaterialData> materials = new ArrayList<>();
         final Map<MaterialModel, Integer> materialSlots = new IdentityHashMap<>();
@@ -416,7 +407,7 @@ public final class GltfImporter implements ModelImporter {
             if (bindModel == null) {
                 LocalPose bind = new LocalPose(skeleton.jointCount());
                 skeleton.copyBindPoseTo(bind);
-                bindModel = new com.lowdragmc.entitystudio.core.skeleton.ModelPose(skeleton.jointCount());
+                bindModel = new ModelPose(skeleton.jointCount());
                 bindModel.computeFrom(skeleton, bind);
             }
             return new Matrix4f(bindModel.matrix(joint));
@@ -459,7 +450,7 @@ public final class GltfImporter implements ModelImporter {
                     // whose primitives use the file's second and third materials has two slots,
                     // not three with an empty first. Numbering slots by the file's list gave the
                     // weapon of hf_man a phantom first slot that nothing filled.
-                    Map<Integer, Integer> localSlotOf = new java.util.LinkedHashMap<>();
+                    Map<Integer, Integer> localSlotOf = new LinkedHashMap<>();
                     List<String> slotMaterials = new ArrayList<>();
                     // the shapes' names are the MESH's, not the primitive's — glTF has nowhere else
                     // to put them, so every primitive of this mesh shares the list (doc 31 §2.2)
@@ -809,7 +800,7 @@ public final class GltfImporter implements ModelImporter {
             if (count == 0) {
                 return null;
             }
-            int[] vertices = java.util.Arrays.copyOf(moved, count);
+            int[] vertices = Arrays.copyOf(moved, count);
             float[] positions = new float[count * 3];
             float[] normals = normalDeltas == null ? null : new float[count * 3];
             for (int i = 0; i < count; i++) {
@@ -1002,8 +993,8 @@ public final class GltfImporter implements ModelImporter {
                 return;
             }
             List<ReadClip> read = new ArrayList<>();
-            java.util.Set<Integer> animated = new java.util.TreeSet<>();
-            java.util.Set<Integer> translated = new java.util.HashSet<>();
+            Set<Integer> animated = new TreeSet<>();
+            Set<Integer> translated = new HashSet<>();
             for (AnimationModel animation : animations) {
                 ReadClip clip = readAnimation(animation, read.size());
                 if (clip != null) {
@@ -1065,7 +1056,7 @@ public final class GltfImporter implements ModelImporter {
             }
             LocalPose bind = new LocalPose(skeleton.jointCount());
             skeleton.copyBindPoseTo(bind);
-            java.util.Set<Integer> baked = new java.util.TreeSet<>();
+            Set<Integer> baked = new TreeSet<>();
             for (ReadClip clip : read) {
                 for (int helper : helpers) {
                     if (foldIntoChildren(clip.tracks(), helper, bind)) {
@@ -1191,7 +1182,7 @@ public final class GltfImporter implements ModelImporter {
 
         /** Every key time of the helper's and the child's curves, and a 60 Hz grid where one is not linear. */
         private static float[] foldTimes(Track[] own, Track[] theirs) {
-            java.util.TreeSet<Float> times = new java.util.TreeSet<>();
+            TreeSet<Float> times = new TreeSet<>();
             boolean dense = false;
             float first = Float.POSITIVE_INFINITY;
             float last = Float.NEGATIVE_INFINITY;
@@ -1244,8 +1235,8 @@ public final class GltfImporter implements ModelImporter {
                 String name,
                 List<Track> tracks,
                 float duration,
-                java.util.Set<Integer> animatedJoints,
-                java.util.Set<Integer> translatedJoints) {}
+                Set<Integer> animatedJoints,
+                Set<Integer> translatedJoints) {}
 
         @Nullable
         ReadClip readAnimation(AnimationModel animation, int index) {
@@ -1254,9 +1245,9 @@ public final class GltfImporter implements ModelImporter {
             float duration = 0;
             // every joint this clip animates, in topological (root-first) order — the root motion
             // joint is picked from them afterwards
-            java.util.Set<Integer> animatedJoints = new java.util.TreeSet<>();
+            Set<Integer> animatedJoints = new TreeSet<>();
             // and the ones it moves, not merely turns: only those can be where the travel is
-            java.util.Set<Integer> translatedJoints = new java.util.HashSet<>();
+            Set<Integer> translatedJoints = new HashSet<>();
             for (AnimationModel.Channel channel : animation.getChannels()) {
                 Integer topoIndex = topoIndexOf.get(channel.getNodeModel());
                 if (topoIndex == null) {
@@ -1370,7 +1361,7 @@ public final class GltfImporter implements ModelImporter {
          * @return the joint name, or null when no animated joint heads the deform hierarchy
          */
         @Nullable
-        String rootMotionJoint(java.util.Set<Integer> animatedJoints, java.util.Set<Integer> translatedJoints) {
+        String rootMotionJoint(Set<Integer> animatedJoints, Set<Integer> translatedJoints) {
             if (animatedJoints.isEmpty()) {
                 return null;
             }
@@ -1857,14 +1848,14 @@ public final class GltfImporter implements ModelImporter {
 
         static String nameOf(Object named, String fallback) {
             String name = null;
-            if (named instanceof de.javagl.jgltf.model.NamedModelElement element) {
+            if (named instanceof NamedModelElement element) {
                 name = element.getName();
             }
             return name == null || name.isBlank() ? fallback : name;
         }
 
         String uniqueName(String rawBase) {
-            String base = com.lowdragmc.entitystudio.core.io.AssetNames.fileSafe(rawBase);
+            String base = AssetNames.fileSafe(rawBase);
             if (base.isBlank()) base = "asset";
             Integer seen = usedNames.get(base);
             if (seen == null) {

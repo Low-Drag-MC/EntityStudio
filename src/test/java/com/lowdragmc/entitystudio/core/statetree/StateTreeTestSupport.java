@@ -5,10 +5,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.TestLog;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
 
 /**
  * <b>Unreal's test harness, ported</b> ({@code ue-test-suite.md} §2): a schema with no context and settable selection rules,
@@ -91,7 +88,7 @@ final class StateTreeTestSupport {
      * picks the new compile up the next time it enters it (L.29) without being compiled again itself.
      */
     static final class TestAssets implements StateTreeAssets {
-        private final java.util.Map<String, StateTree> trees = new java.util.HashMap<>();
+        private final Map<String, StateTree> trees = new HashMap<>();
 
         @Override
         public StateTree get(String ref) {

@@ -12,10 +12,16 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.InstantNotify;
+import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyType;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /** {@link MotionWarping}: the scan, the phases, the listener, and the state on the wire. */
@@ -45,17 +51,17 @@ class MotionWarpingTest {
         assertEquals(1, windows.size());
 
         float[] out = new float[4];
-        MotionWarping.travelScaled(montage, clips, 0f, 1f, windows, out, new org.joml.Vector3f());
+        MotionWarping.travelScaled(montage, clips, 0f, 1f, windows, out, new Vector3f());
         // 1 before the window, 2 inside it doubled to 4, 1 after — six, not the eight a whole-range
         // scale would give and not the four an ignored window would
         assertEquals(6f, out[2], EPS, "only the piece inside the window is stretched");
 
         float[] outside = new float[4];
-        MotionWarping.travelScaled(montage, clips, 0.75f, 1f, windows, outside, new org.joml.Vector3f());
+        MotionWarping.travelScaled(montage, clips, 0.75f, 1f, windows, outside, new Vector3f());
         assertEquals(1f, outside[2], EPS, "a range entirely past the window is untouched");
 
         float[] inside = new float[4];
-        MotionWarping.travelScaled(montage, clips, 0.25f, 0.75f, windows, inside, new org.joml.Vector3f());
+        MotionWarping.travelScaled(montage, clips, 0.25f, 0.75f, windows, inside, new Vector3f());
         assertEquals(4f, inside[2], EPS, "and one entirely inside it is doubled");
     }
 
@@ -81,22 +87,22 @@ class MotionWarpingTest {
                 0,
                 new NotifyEvent[] {
                     WarpFixtures.window(1, 0.2f, 0.3f, skew("a")),
-                    NotifyEvent.instant(2, 0.4f, 0, new com.lowdragmc.entitystudio.core.notify.InstantNotify() {
+                    NotifyEvent.instant(2, 0.4f, 0, new InstantNotify() {
                         @Override
-                        public com.lowdragmc.entitystudio.core.notify.NotifyType<?> type() {
+                        public NotifyType<?> type() {
                             return WarpFixtures.WindowNotify.TYPE;
                         }
 
                         @Override
-                        public net.minecraft.nbt.CompoundTag save() {
-                            return new net.minecraft.nbt.CompoundTag();
+                        public CompoundTag save() {
+                            return new CompoundTag();
                         }
 
                         @Override
-                        public void load(net.minecraft.nbt.CompoundTag tag) {}
+                        public void load(CompoundTag tag) {}
 
                         @Override
-                        public void notify(com.lowdragmc.entitystudio.core.notify.NotifyContext ctx) {}
+                        public void notify(NotifyContext ctx) {}
                     })
                 });
         List<WarpWindow> windows = MotionWarping.scan(montage, WarpFixtures.clipsOf(plain, withWindow));
@@ -216,12 +222,11 @@ class MotionWarpingTest {
             }
         });
         String said = "warp-no-target:" + montage.name() + ":missing";
-        assertFalse(com.lowdragmc.entitystudio.core.util.WarnOnce.said(said), "nothing said yet");
+        assertFalse(WarnOnce.said(said), "nothing said yet");
         body.tick(0.05f);
         assertEquals(RootMotionModifier.Phase.DISABLED, body.warping.stateOf(0).phase);
         assertTrue(
-                com.lowdragmc.entitystudio.core.util.WarnOnce.said(said),
-                "and it said so — which is the whole of what a body with no target gets to see");
+                WarnOnce.said(said), "and it said so — which is the whole of what a body with no target gets to see");
         assertEquals(List.of("begin", "end"), heard, "activated, then deactivated the same tick");
         assertFalse(body.warping.isWarping());
         body.targets.addOrUpdate(WarpTarget.at("missing", 8f, 0f, 0f));

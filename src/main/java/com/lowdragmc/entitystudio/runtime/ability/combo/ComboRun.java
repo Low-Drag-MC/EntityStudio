@@ -28,10 +28,7 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -180,7 +177,7 @@ public final class ComboRun implements AbilityTask {
     @Override
     public String debugString() {
         return "Combo: "
-                + (move == null ? "-" : move.name() + " @ " + String.format(java.util.Locale.ROOT, "%.2f", position()))
+                + (move == null ? "-" : move.name() + " @ " + String.format(Locale.ROOT, "%.2f", position()))
                 + (playedOut ? " (played out)" : "") + (pending == null ? "" : " → " + nameOf(pending.to()));
     }
 

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.animgraph;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -14,6 +15,7 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.joml.Quaternionf;
@@ -71,7 +73,7 @@ class AimOffsetGraphTest {
     }
 
     private static AnimGraphBinding bind(IRGraph ir, BlendSpace space, Clip... clips) {
-        Map<String, Clip> byName = new java.util.HashMap<>();
+        Map<String, Clip> byName = new HashMap<>();
         for (Clip clip : clips) {
             byName.put(clip.name(), clip);
         }
@@ -246,7 +248,7 @@ class AimOffsetGraphTest {
         g.wire(stand, "pose", aim, "base");
         g.wire(aim, "pose", out, "result");
 
-        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(g.build());
+        var result = AnimGraphCompiler.compile(g.build());
         assertFalse(result.success());
         assertTrue(
                 result.report().messages().stream().anyMatch(m -> m.text().contains("Aim Offset")),

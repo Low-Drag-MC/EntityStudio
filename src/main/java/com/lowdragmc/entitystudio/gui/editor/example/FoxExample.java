@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
@@ -20,14 +21,20 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNod
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
@@ -122,7 +129,7 @@ public final class FoxExample {
         // found. It has to go — two pose sources on one rig is two things writing one pose — but its
         // RIG comes across first: the skeleton it resolved and the bone objects it bound. Without
         // them the blueprint has nothing to pose and produces no chain, no pose and no error.
-        var clipPlayer = root.getComponent(com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent.class);
+        var clipPlayer = root.getComponent(AnimationComponent.class);
         var graph = new AnimationBlueprintComponent();
         if (clipPlayer != null) {
             graph.setSkeletonRef(clipPlayer.skeletonRef());
@@ -138,7 +145,7 @@ public final class FoxExample {
         // …and something to drive it, so `/es walk 3` moves this fox. It is the stand-in for an AI
         // and it is what makes the demo a demo: a tail that swings is a tail on a body that is going
         // somewhere, and a fox standing still only sags under its own gravity.
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        root.addComponent(new WalkForwardComponent());
 
         hurtVolumes(root);
         return CharacterExample.writePrefab(name, root);
@@ -181,7 +188,7 @@ public final class FoxExample {
         // whole reason a physics chain is a graph node at all. "Go rigid while this is happening" is
         // something the graph knows; wired to a pin it can be answered by a state, a curve or a
         // script, and the fox is where that is demonstrated as well as tested.
-        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.set(blueprint.addVariable(VarType.FLOAT), 1f);
+        EsVariableDefaults.set(blueprint.addVariable(VarType.FLOAT), 1f);
         blueprint.renameVariable(blueprint.variables().getLast(), TAIL_ALPHA);
         blueprint.refreshVariableTypedNodes();
 
@@ -198,22 +205,8 @@ public final class FoxExample {
         wire(event, entry, "next", guard, "in");
         // ⚠️ "trueExec", not "next": this is the first write after the guard, so it hangs off the
         // branch's true side. Everything after it would chain from "next".
-        NodeModel speed = CharacterExample.read(
-                event,
-                mover,
-                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
-                "getGroundSpeed",
-                -460,
-                -120);
-        CharacterExample.set(
-                event,
-                guard,
-                "trueExec",
-                SPEED,
-                speed,
-                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT,
-                -240,
-                -200);
+        NodeModel speed = CharacterExample.read(event, mover, MovementComponent.class, "getGroundSpeed", -460, -120);
+        CharacterExample.set(event, guard, "trueExec", SPEED, speed, MemberNodes.RESULT, -240, -200);
 
         // ---- the Anim Graph: locomotion, then the tail ----
         CustomGraphModelImpl model = main.graphModel;
@@ -224,8 +217,8 @@ public final class FoxExample {
         wire(model, speedIn, "out", player, "x");
 
         NodeModel tail = addNode(model, AnimDynamicsEditorNode.class, new Vector2f(-160, 0));
-        setOption(tail, "rootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(TAIL_ROOT));
-        setOption(tail, "tipBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(TAIL_TIP));
+        setOption(tail, "rootBone", BoneName.of(TAIL_ROOT));
+        setOption(tail, "tipBone", BoneName.of(TAIL_TIP));
         // ⚠️ Numbers that look right, not numbers that make a test's signal big. They were 75° and
         // double gravity for exactly that reason, and 75° per link over a three-link tail is 225° of
         // fold: the tail knotted and then wandered. A cone is the whole of what keeps a chain looking
@@ -233,7 +226,7 @@ public final class FoxExample {
         // Unreal's PhysicsBodyDefinitions — and one row authored for the root is the prototype the
         // rest of the chain is copied from, exactly as Unreal's UpdateChainPhysicsBodyDefinitions does.
         var tailBody = new AnimPhysBodyDefinition();
-        tailBody.boundBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(TAIL_ROOT);
+        tailBody.boundBone = BoneName.of(TAIL_ROOT);
         tailBody.coneAngle = TAIL_CONE_ANGLE;
         tailBody.sphereCollisionRadius = TAIL_SPHERE_RADIUS;
         setOption(tail, "bodies", AnimPhysBodyDefinition.write(tailBody));
@@ -263,7 +256,7 @@ public final class FoxExample {
      * editor, under F3+B, and in whatever a sword swing asks the collision world.
      */
     private static void hurtVolumes(ESObject root) {
-        Map<String, ESObject> byName = new java.util.HashMap<>();
+        Map<String, ESObject> byName = new HashMap<>();
         ESObject.collectByName(root, byName);
         hurtVolume(byName.get("b_Head_05"), 0.22f);
         hurtVolume(byName.get("b_Spine01_02"), 0.30f);

@@ -3,11 +3,7 @@ package com.lowdragmc.entitystudio.core.navigation;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.SplittableRandom;
+import java.util.*;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -467,7 +463,7 @@ class NavCorridorTest {
             sum += each;
         }
         return String.format(
-                java.util.Locale.ROOT,
+                Locale.ROOT,
                 "mean %d µs, p50 %d, p90 %d, p99 %d",
                 sum / sorted.length / 1000,
                 sorted[sorted.length / 2] / 1000,

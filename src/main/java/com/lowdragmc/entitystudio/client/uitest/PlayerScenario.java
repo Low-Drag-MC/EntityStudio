@@ -2,11 +2,14 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.client.input.ESInputRuntime;
+import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementView;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -16,6 +19,8 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.function.Consumer;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -379,9 +384,7 @@ public class PlayerScenario implements UIScenario {
             // is one tick of a stance that has not reached the speed yet.
             g.timeoutMs(15_000).waitUntil("the stance arrives", ctx -> {
                 MovementComponent mover = clientMover(ctx);
-                var stance = mover == null
-                        ? null
-                        : mover.state().peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+                var stance = mover == null ? null : mover.state().peek(CharacterMoveBlock.TYPE);
                 return stance != null && stance.prone;
             });
 
@@ -405,9 +408,7 @@ public class PlayerScenario implements UIScenario {
             // is prone is a server that decoded a bit it was told about — which is the whole claim.
             g.checkServer("and the server agrees, from the request alone", sc -> {
                 MovementComponent mover = serverMover(sc);
-                var stance = mover == null
-                        ? null
-                        : mover.state().peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+                var stance = mover == null ? null : mover.state().peek(CharacterMoveBlock.TYPE);
                 sc.log("server stance prone=" + (stance != null && stance.prone) + ", speed "
                         + (mover == null ? "none" : mover.horizontalSpeed()));
                 return stance != null && stance.prone;
@@ -422,9 +423,7 @@ public class PlayerScenario implements UIScenario {
             });
             g.timeoutMs(10_000).waitUntil("and the stance goes away when the key does", ctx -> {
                 MovementComponent mover = clientMover(ctx);
-                var stance = mover == null
-                        ? null
-                        : mover.state().peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+                var stance = mover == null ? null : mover.state().peek(CharacterMoveBlock.TYPE);
                 return stance == null || !stance.prone;
             });
         });
@@ -459,7 +458,7 @@ public class PlayerScenario implements UIScenario {
                 if (player == null) {
                     return;
                 }
-                ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+                ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
                 // releases first: it clears every override, and the pin has to survive it
                 HeldKeys.release(player);
                 ClientKeys.hold(KeySpec.axis(KeyCatalogue.MOUSE_X), 0f);
@@ -531,7 +530,7 @@ public class PlayerScenario implements UIScenario {
             });
             g.settleMs(600).check("and vanilla is moving the body again", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                return player != null && !com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.isDriven(player);
+                return player != null && !DrivenEntities.isDriven(player);
             });
 
             // ⚠️ …and the camera with it. The suppression is decided when the binding list is
@@ -579,7 +578,7 @@ public class PlayerScenario implements UIScenario {
             if (player != null) {
                 HeldKeys.release(player);
             }
-            ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+            ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
         });
         s.teardownServer("and take the mount off whatever happened above", sc -> {
             var source =
@@ -611,7 +610,7 @@ public class PlayerScenario implements UIScenario {
             String what,
             boolean orientToMovement,
             String screenshot,
-            java.util.function.Consumer<ScenarioBuilder> extra) {
+            Consumer<ScenarioBuilder> extra) {
         s.group("strafing, " + what, g -> {
             g.step("stop, and face " + (orientToMovement ? "the travel" : "the camera") + " on this client", ctx -> {
                 LocalPlayer player = ctx.mc().player;
@@ -629,7 +628,7 @@ public class PlayerScenario implements UIScenario {
                 // subject here is the player's own model, which the first-person camera does not
                 // draw at all — a shot that shows nothing is worse than no shot, because it goes in
                 // the report looking like evidence.
-                ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+                ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK);
             });
             g.server("square the player up on the server", sc -> {
                 // square on, facing +Z, so the numbers below are readable rather than merely relative
@@ -728,7 +727,6 @@ public class PlayerScenario implements UIScenario {
     }
 
     private static boolean sprinting(@Nullable MovementComponent mover) {
-        return mover instanceof com.lowdragmc.entitystudio.runtime.movement.CharacterMovementView legs
-                && legs.isSprinting();
+        return mover instanceof CharacterMovementView legs && legs.isSprinting();
     }
 }

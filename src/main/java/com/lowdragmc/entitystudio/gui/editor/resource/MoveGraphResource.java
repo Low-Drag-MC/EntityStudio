@@ -230,7 +230,7 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
         if (declared == Boolean.class || declared == boolean.class) {
             return VarType.BOOL;
         }
-        if (declared == org.joml.Vector3f.class) {
+        if (declared == Vector3f.class) {
             return VarType.VECTOR;
         }
         return null;

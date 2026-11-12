@@ -2,14 +2,10 @@ package com.lowdragmc.entitystudio.core.movement.turn;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSolver;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -26,8 +22,7 @@ class TurnGeneratorTest {
 
     private final MoveState state = new MoveState();
     private final MoveInput input = new MoveInput();
-    private final com.lowdragmc.entitystudio.core.movement.MoveEnv env =
-            new com.lowdragmc.entitystudio.core.movement.MoveEnv();
+    private final MoveEnv env = new MoveEnv();
     private final SharedSettings settings = SharedSettings.defaults();
     private final ProposedMove proposed = new ProposedMove();
     private final Vector3f out = new Vector3f();
@@ -241,7 +236,7 @@ class TurnGeneratorTest {
         LeashedTurnGenerator leashed = new LeashedTurnGenerator();
         leashed.leashDegrees = 50f;
         leashed.headingRate = 0f; // ⚠️ nothing but the leash may turn it, or this proves nothing
-        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+        input.flags |= MoveFlags.LOOK;
 
         state.yaw = 0f;
         input.controlYaw = 40f;
@@ -266,7 +261,7 @@ class TurnGeneratorTest {
         LeashedTurnGenerator leashed = new LeashedTurnGenerator();
         leashed.leashDegrees = 50f;
         leashed.headingRate = 10f; // 0.5 degrees in a tick, nowhere near enough
-        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+        input.flags |= MoveFlags.LOOK;
         state.yaw = 0f;
         input.controlYaw = 170f;
 
@@ -289,7 +284,7 @@ class TurnGeneratorTest {
         LeashedTurnGenerator leashed = new LeashedTurnGenerator();
         leashed.leashDegrees = 50f;
         leashed.headingRate = 500f; // 25 degrees in a tick
-        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+        input.flags |= MoveFlags.LOOK;
         state.yaw = 0f;
         input.controlYaw = 60f; // outside the leash now, inside it after the turn
 
@@ -308,7 +303,7 @@ class TurnGeneratorTest {
         leashed.headingRate = 500f;
         LinearTurnGenerator linear = new LinearTurnGenerator();
         linear.headingRate = 500f;
-        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+        input.flags |= MoveFlags.LOOK;
         state.yaw = 0f;
         input.controlYaw = 179f;
 
@@ -410,7 +405,7 @@ class TurnGeneratorTest {
         LeashedTurnGenerator leashed = new LeashedTurnGenerator();
         leashed.leashDegrees = -50f;
         leashed.headingRate = 0f;
-        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+        input.flags |= MoveFlags.LOOK;
         state.yaw = 0f;
         input.controlYaw = 90f;
 
@@ -469,7 +464,7 @@ class TurnGeneratorTest {
         MoveInput asked = new MoveInput(); // no orientation intent, no push
         asked.dt = DT;
         asked.controlYaw = 90f;
-        asked.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+        asked.flags |= MoveFlags.LOOK;
 
         MoveSolver.step(state, asked, env, SharedSettings.defaults(), modes, new OpenAir(), new MoveSolver.Scratch());
         assertEquals(90f, state.yaw, EPS, "dragged onto the camera by the leash alone");
@@ -483,7 +478,7 @@ class TurnGeneratorTest {
     }
 
     /** Nothing in the way: the turn is all these cases are about. */
-    private static final class OpenAir implements com.lowdragmc.entitystudio.core.movement.MoveExecutor {
+    private static final class OpenAir implements MoveExecutor {
         @Override
         public void sweep(Vector3f delta, SweepResult out) {
             out.reset();

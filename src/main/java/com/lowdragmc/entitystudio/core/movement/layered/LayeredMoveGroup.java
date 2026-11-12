@@ -1,11 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
@@ -15,6 +10,7 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * The layered moves one mover is running — <b>part of its state, and therefore part of its
@@ -92,7 +88,7 @@ public final class LayeredMoveGroup {
         if (queued.isEmpty() && !anyCancelled()) {
             return moves;
         }
-        List<LayeredMove> all = new java.util.ArrayList<>(size());
+        List<LayeredMove> all = new ArrayList<>(size());
         for (int i = 0; i < moves.size(); i++) {
             if (!moves.get(i).cancelRequested) {
                 all.add(moves.get(i));
@@ -147,7 +143,7 @@ public final class LayeredMoveGroup {
      * happen to a move as it ends happens in {@link #flush}, and nothing else may take a move out
      * of {@link #moves}.
      */
-    private final List<LayeredMove> queued = new java.util.ArrayList<>(2);
+    private final List<LayeredMove> queued = new ArrayList<>(2);
 
     /**
      * Ends every move — through {@link #flush}, as every end is: the queued ones never started and
@@ -295,7 +291,7 @@ public final class LayeredMoveGroup {
             MoveInput input,
             MoveEnv env,
             SharedSettings settings,
-            com.lowdragmc.entitystudio.core.movement.MovementMixer mixer,
+            MovementMixer mixer,
             ProposedMove out) {
         LayeredMove.Context context = contextOf(state, env, settings);
         flush(state, input, env, settings, context);
@@ -349,7 +345,7 @@ public final class LayeredMoveGroup {
      * The first <b>running</b> move that is a {@code kind}, subclasses included — Unreal's
      * {@code FLayeredMoveGroup::FindActiveMove}, which does not look in the queue.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public <T extends LayeredMove> T findActive(Class<T> kind) {
         for (int i = 0; i < moves.size(); i++) {
             if (kind.isInstance(moves.get(i))) {
@@ -434,7 +430,7 @@ public final class LayeredMoveGroup {
     /** Whether the move that left the residual was one that kept the mode's vertical velocity. */
     private boolean residualKeepsVertical;
 
-    private final org.joml.Vector3f residual = new org.joml.Vector3f();
+    private final Vector3f residual = new Vector3f();
     private float residualClamp = -1f;
     private boolean residualOverridden;
     private boolean clampOverridden;

@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.core.notify.StateNotify;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import java.util.List;
+import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -57,12 +58,12 @@ class InterruptWindowsTest {
         public void end(NotifyContext ctx, @Nullable Void state) {}
 
         @Override
-        public net.minecraft.nbt.CompoundTag save() {
-            return new net.minecraft.nbt.CompoundTag();
+        public CompoundTag save() {
+            return new CompoundTag();
         }
 
         @Override
-        public void load(net.minecraft.nbt.CompoundTag tag) {}
+        public void load(CompoundTag tag) {}
     }
 
     private static Montage montage(NotifyEvent... notifies) {

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.skeleton;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -114,7 +115,7 @@ class BranchFilterWeightsTest {
         StringBuilder said = new StringBuilder();
         float[] w = BranchFilterWeights.compute(rig(), new String[] {"elbow", "arm_l"}, new int[] {0, 0}, said::append);
         assertEquals(1f, weight(w, "arm_l"), EPS, "the entry that does resolve still applies");
-        org.junit.jupiter.api.Assertions.assertTrue(said.toString().contains("elbow"), () -> "diagnostics = " + said);
+        Assertions.assertTrue(said.toString().contains("elbow"), () -> "diagnostics = " + said);
     }
 
     @Test

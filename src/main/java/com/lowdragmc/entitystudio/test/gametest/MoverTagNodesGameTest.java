@@ -25,6 +25,8 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.event.ESEvents;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -32,12 +34,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
-import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
@@ -148,21 +145,17 @@ public final class MoverTagNodesGameTest {
         assertTrue(
                 helper,
                 "and so is the Event node",
-                EsScriptGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes.OnEvent.class));
+                EsScriptGraph.NODE_REGISTRY.getNodeClasses().contains(EsDelegateNodes.OnEvent.class));
         for (var event : List.of(MovementComponent.ON_GAMEPLAY_TAG_ADDED, MovementComponent.ON_GAMEPLAY_TAG_REMOVED)) {
             assertTrue(
                     helper,
                     event.id() + " is one of the events the Event node offers",
-                    com.lowdragmc.entitystudio.runtime.event.ESEvents.byId(event.id()) == event);
+                    ESEvents.byId(event.id()) == event);
         }
         // an Animation Blueprint reads the tag through the same member — and may write it, as Unreal's Event Graph
         // may call anything; a write only keeps that graph on the game thread
-        List<com.lowdragmc.entitystudio.runtime.script.member.Member> blueprintOffers = new java.util.ArrayList<>();
-        ScriptMembers.byCategory(com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph.class)
-                .values()
-                .forEach(blueprintOffers::addAll);
+        List<Member> blueprintOffers = new ArrayList<>();
+        ScriptMembers.byCategory(EsEventGraph.class).values().forEach(blueprintOffers::addAll);
         assertTrue(
                 helper,
                 "and Has Gameplay Tag is in the animation blueprint's menu",

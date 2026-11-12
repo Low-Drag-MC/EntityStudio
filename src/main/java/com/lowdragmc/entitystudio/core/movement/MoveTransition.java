@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -84,8 +85,8 @@ public abstract class MoveTransition {
      * deep enough to swim" and "this is how you swim" are one feature and one set of numbers, so the
      * depth belongs beside the swim speed rather than on the rule that reads it.
      */
-    public java.util.List<MovementSettingsType<?>> sharedSettingsClasses() {
-        return java.util.List.of();
+    public List<MovementSettingsType<?>> sharedSettingsClasses() {
+        return List.of();
     }
 
     /**

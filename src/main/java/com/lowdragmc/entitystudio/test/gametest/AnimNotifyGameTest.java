@@ -35,13 +35,18 @@ import com.lowdragmc.entitystudio.runtime.notify.ConfiguredStateNotify;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.ContainsNode;
+import com.lowdragmc.kilagraph.graph.core.PortIds;
+import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -129,7 +134,7 @@ public final class AnimNotifyGameTest {
         RecordingNotify.CALLS.clear();
 
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         // both routes out of one delivery: a named notify into the Event Graph, a typed notify's own code
         var component = giveBlueprint(
                 pig,
@@ -1014,10 +1019,7 @@ public final class AnimNotifyGameTest {
     }
 
     /** One of the three state entries, listening for one name. */
-    private static NodeModel addStateHandler(
-            AnimationBlueprint blueprint,
-            Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> entry,
-            String notify) {
+    private static NodeModel addStateHandler(AnimationBlueprint blueprint, Class<? extends Node> entry, String notify) {
         NodeModel handler = addNode(
                 blueprint.eventGraph().graphModel,
                 entry,
@@ -1040,10 +1042,9 @@ public final class AnimNotifyGameTest {
         var event = blueprint.eventGraph().graphModel;
         NodeModel get = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-700, 600));
         setOption(get, "var", "Ticks");
-        NodeModel add =
-                addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode.class, new Vector2f(-500, 600));
-        wire(event, get, "out", add, com.lowdragmc.kilagraph.graph.core.PortIds.in(1));
-        setInputConstant(add, com.lowdragmc.kilagraph.graph.core.PortIds.in(2), 1f);
+        NodeModel add = addNode(event, AddNode.class, new Vector2f(-500, 600));
+        wire(event, get, "out", add, PortIds.in(1));
+        setInputConstant(add, PortIds.in(2), 1f);
         NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-300, 600));
         setOption(set, "var", "Ticks");
         wire(event, add, "out", set, "value");
@@ -1055,8 +1056,7 @@ public final class AnimNotifyGameTest {
             GameTestHelper helper, AnimationBlueprint blueprint, String label, Clip... clips) {
         CompiledAnimGraph compiled = compile(helper, blueprint, label);
         AnimGraphInstance instance = instantiate(compiled, clips);
-        CompoundTag eventTag =
-                blueprint.eventGraph().graphModel.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+        CompoundTag eventTag = blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
         instance.setEventGraph(
                 EventGraphExecution.create(SharedEventGraphs.deserializeStandalone(eventTag, compiled.params()), true));
         assertTrue(helper, label + ": a runner was installed", instance.hasEventGraph());

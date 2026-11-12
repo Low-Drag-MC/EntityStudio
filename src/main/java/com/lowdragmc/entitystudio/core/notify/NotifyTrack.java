@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.notify;
 
+import java.util.function.IntFunction;
+
 /**
  * One notify track of an asset — Unreal's {@code FAnimNotifyTrack} ({@code AnimTypes.h:541}),
  * minus the colour nobody sets.
@@ -49,7 +51,7 @@ public record NotifyTrack(String name) {
      * The same, for an asset that hands its events out one at a time rather than as an array —
      * {@code Clip} and {@code Montage} both do, and the codecs were each counting this by hand.
      */
-    public static int tracksInUse(int count, java.util.function.IntFunction<NotifyEvent> events) {
+    public static int tracksInUse(int count, IntFunction<NotifyEvent> events) {
         int needed = 1;
         for (int i = 0; i < count; i++) {
             needed = Math.max(needed, events.apply(i).track() + 1);

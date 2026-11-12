@@ -20,7 +20,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
@@ -467,9 +469,7 @@ class PrefabNestingTest {
     @Test
     void aDamagedComponentIdIsNotReadAsAnObjectChange() {
         PrefabInstanceRecord.Modification change = new PrefabInstanceRecord.Modification(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                NbtPatch.Change.set(List.of("enabled"), net.minecraft.nbt.ByteTag.valueOf(false)));
+                UUID.randomUUID(), UUID.randomUUID(), NbtPatch.Change.set(List.of("enabled"), ByteTag.valueOf(false)));
         CompoundTag saved = new PrefabInstanceRecord(
                         SWORD, UUID.randomUUID(), List.of(change), List.of(), List.of(), List.of(), List.of())
                 .write();
@@ -590,7 +590,7 @@ class PrefabNestingTest {
         PrefabInstanceRecord.Modification renamed = new PrefabInstanceRecord.Modification(
                 swordBlade.uuid(),
                 swordBlade.getComponent(Stats.class).id(),
-                NbtPatch.Change.set(List.of("oldSpeed"), net.minecraft.nbt.FloatTag.valueOf(9)));
+                NbtPatch.Change.set(List.of("oldSpeed"), FloatTag.valueOf(9)));
         CompoundTag hand = files.get(KNIGHT)
                 .getCompound("root")
                 .getList("children", Tag.TAG_COMPOUND)

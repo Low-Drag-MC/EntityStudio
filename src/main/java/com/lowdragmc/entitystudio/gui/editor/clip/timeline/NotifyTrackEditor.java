@@ -1,13 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
-import com.lowdragmc.entitystudio.core.notify.Notify;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.NotifyKind;
-import com.lowdragmc.entitystudio.core.notify.NotifySource;
-import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
-import com.lowdragmc.entitystudio.core.notify.NotifyType;
-import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
+import com.lowdragmc.entitystudio.core.notify.*;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument.NotifyItem;
+import com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator;
 import com.lowdragmc.entitystudio.runtime.asset.NotifyCodec;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState;
@@ -29,9 +24,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Function;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * The Notifies tracks — Persona's notify panel ({@code SAnimNotifyPanel.cpp}), one {@link NotifyLane}
@@ -593,7 +590,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
      * nothing records nothing — the same rule {@code ClipRecorder} keeps for a bone.
      */
     private void placeInViewport(ClipTimelineContext ctx, NotifyDocument document, NotifyItem notify) {
-        if (!(notify.instance() instanceof com.lowdragmc.entitystudio.core.notify.PlacedNotify placed)) {
+        if (!(notify.instance() instanceof PlacedNotify placed)) {
             return;
         }
         // ⚠️⚠️ NOT gated on placed.isPlaced() here, and that was a real bug for one round: a notify
@@ -603,7 +600,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         // happened to be in at the moment it was clicked. The handle is therefore always handed over,
         // and whether it is live is reconciled per frame by the preview that owns the gizmo (see
         // PreviewAttackVolume.placementIsLive).
-        com.lowdragmc.entitystudio.core.notify.BoneLocator bones = ctx.previewBones();
+        BoneLocator bones = ctx.previewBones();
         if (bones == null) {
             return; // no preview driver: nothing to place against
         }
@@ -615,9 +612,9 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
             @Nullable
             private Object before;
 
-            private final org.joml.Vector3f offset = new org.joml.Vector3f();
-            private final org.joml.Vector3f rotation = new org.joml.Vector3f();
-            private final org.joml.Vector3f scale = new org.joml.Vector3f();
+            private final Vector3f offset = new Vector3f();
+            private final Vector3f rotation = new Vector3f();
+            private final Vector3f scale = new Vector3f();
 
             @Override
             public void began() {
@@ -647,16 +644,14 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
     }
 
     /** Every bone field under {@code element}, wherever the type's configurator put it. */
-    private static List<com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator> boneRows(
-            UIElement element) {
-        List<com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator> found = new ArrayList<>();
+    private static List<BoneNameConfigurator> boneRows(UIElement element) {
+        List<BoneNameConfigurator> found = new ArrayList<>();
         collectBoneRows(element, found);
         return found;
     }
 
-    private static void collectBoneRows(
-            UIElement element, List<com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator> out) {
-        if (element instanceof com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator row) {
+    private static void collectBoneRows(UIElement element, List<BoneNameConfigurator> out) {
+        if (element instanceof BoneNameConfigurator row) {
             out.add(row);
         }
         for (UIElement child : element.getChildren()) {
@@ -809,7 +804,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
                 && sameFloats(each(x, NotifyItem::duration), each(y, NotifyItem::duration));
     }
 
-    private static List<Float> each(List<NotifyItem> notifies, java.util.function.Function<NotifyItem, Float> of) {
+    private static List<Float> each(List<NotifyItem> notifies, Function<NotifyItem, Float> of) {
         List<Float> out = new ArrayList<>(notifies.size());
         for (NotifyItem notify : notifies) {
             out.add(of.apply(notify));

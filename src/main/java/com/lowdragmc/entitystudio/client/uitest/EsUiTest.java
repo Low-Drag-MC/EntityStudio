@@ -4,26 +4,36 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.debug.DebuggerWindow;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
+import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
+import com.lowdragmc.entitystudio.gui.editor.importer.CacheResourceProvider;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.montage.MontageEditorView;
+import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.editor.ui.view.ResourceView;
@@ -39,18 +49,20 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.io.File;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Function;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -128,7 +140,7 @@ public final class EsUiTest {
             }
         });
         s.teardown("put the editor's settings back", ctx -> {
-            if (ctx.get(EDITOR_PREFS) instanceof net.minecraft.nbt.CompoundTag saved) {
+            if (ctx.get(EDITOR_PREFS) instanceof CompoundTag saved) {
                 EditorPrefs.restore(saved);
             }
         });
@@ -316,7 +328,7 @@ public final class EsUiTest {
         for (var providers :
                 resource.getResourceInstance().getBuiltinProviders().values()) {
             for (var candidate : providers) {
-                if (candidate instanceof com.lowdragmc.entitystudio.gui.editor.importer.CacheResourceProvider<?>) {
+                if (candidate instanceof CacheResourceProvider<?>) {
                     return (IResourceProvider<T>) candidate;
                 }
             }
@@ -352,7 +364,7 @@ public final class EsUiTest {
 
     /** Every descendant of {@code root} whose id starts with {@code prefix}, in tree order. */
     public static List<UIElement> descendantsWithIdPrefix(UIElement root, String prefix) {
-        List<UIElement> found = new java.util.ArrayList<>();
+        List<UIElement> found = new ArrayList<>();
         collectByIdPrefix(root, prefix, found);
         return found;
     }
@@ -373,7 +385,7 @@ public final class EsUiTest {
      */
     @Nullable
     public static <T> IResourceProvider<T> fileProvider(Resource<T> resource) {
-        return com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders.library(resource);
+        return ResourceFolders.library(resource);
     }
 
     /**
@@ -391,7 +403,7 @@ public final class EsUiTest {
         // a fresh asset, whatever stood at this path before: a scenario re-creates its fixture at
         // the same path every run, and a preview choice an aborted run left in the editor sidecar
         // must not become the new asset's — that would make one run's failure the next run's input
-        com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta.forget(path);
+        EditorMeta.forget(path);
         var container = resource.createResourceProviderContainer(provider);
         container.setEditor(editor(ctx));
         container.editResource(path);
@@ -451,10 +463,10 @@ public final class EsUiTest {
 
     /** The montage under test is the FRONT tab; several can be open at once. */
     @Nullable
-    public static com.lowdragmc.entitystudio.gui.editor.montage.MontageEditorView montageView(TestContext ctx) {
-        com.lowdragmc.entitystudio.gui.editor.montage.MontageEditorView fallback = null;
+    public static MontageEditorView montageView(TestContext ctx) {
+        MontageEditorView fallback = null;
         for (var view : editor(ctx).rootWindow.getAllViews()) {
-            if (view instanceof com.lowdragmc.entitystudio.gui.editor.montage.MontageEditorView montage) {
+            if (view instanceof MontageEditorView montage) {
                 var host = montage.getViewContainer();
                 if (host != null && host.isViewSelected(montage)) {
                     return montage;
@@ -716,7 +728,7 @@ public final class EsUiTest {
     public static ScenarioBuilder restoreCameraOnTeardown(ScenarioBuilder s) {
         return s.teardown("put the camera back on the player, in first person", ctx -> {
             ESCameraDriver.restoreView();
-            ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+            ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
         });
     }
 
@@ -726,14 +738,14 @@ public final class EsUiTest {
      * left where the scenario was stays in its chunk, out of the next scenario's {@code /es clear}, and comes back as
      * that scenario's subject when a later one goes there.
      */
-    public static void discardAllSubjects(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
-        java.util.List<net.minecraft.world.entity.Entity> subjects = new java.util.ArrayList<>();
-        for (net.minecraft.world.entity.Entity entity : sc.level().getAllEntities()) {
+    public static void discardAllSubjects(ServerContext sc) {
+        List<Entity> subjects = new ArrayList<>();
+        for (Entity entity : sc.level().getAllEntities()) {
             if (entity instanceof StudioEntity) {
                 subjects.add(entity);
             }
         }
-        subjects.forEach(net.minecraft.world.entity.Entity::discard);
+        subjects.forEach(Entity::discard);
     }
 
     private static final String PLAYER_HOME = "es.uitest.player_home";
@@ -766,7 +778,7 @@ public final class EsUiTest {
                 "remember where the player was standing",
                 sc -> sc.put(PLAYER_HOME, sc.player().position()));
         return s.teardownServer("put the player back where this scenario found them", sc -> {
-            net.minecraft.world.phys.Vec3 home = sc.get(PLAYER_HOME);
+            Vec3 home = sc.get(PLAYER_HOME);
             if (home == null) {
                 return;
             }
@@ -853,14 +865,12 @@ public final class EsUiTest {
      *                its controls cannot pass by having none to object to
      */
     public static boolean everyControlHandsTheLegsOver(
-            TestContext ctx,
-            @Nullable com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance instance,
-            int atLeast) {
+            TestContext ctx, @Nullable AnimGraphInstance instance, int atLeast) {
         if (instance == null) {
             ctx.log("no graph to read the controls of");
             return false;
         }
-        var controls = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode.class);
+        var controls = instance.nodesOf(SkeletalControlNode.class);
         if (controls.size() < atLeast) {
             ctx.log("expected at least " + atLeast + " skeletal controls, found " + controls.size());
             return false;
@@ -868,12 +878,10 @@ public final class EsUiTest {
         boolean all = true;
         for (var node : controls) {
             var alpha = node.alpha();
-            boolean inverted =
-                    alpha.alphaInputType == com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.Curve
-                            && alpha.alphaCurveName.equals(
-                                    com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample.DISABLE_FOOT_IK)
-                            && alpha.alphaScaleBiasClamp.scale == -1f
-                            && alpha.alphaScaleBiasClamp.bias == 1f;
+            boolean inverted = alpha.alphaInputType == AlphaInputType.Curve
+                    && alpha.alphaCurveName.equals(SwordCharacterExample.DISABLE_FOOT_IK)
+                    && alpha.alphaScaleBiasClamp.scale == -1f
+                    && alpha.alphaScaleBiasClamp.bias == 1f;
             ctx.log((inverted ? "hands over: " : "STILL ON: ") + node.getClass().getSimpleName()
                     + " alpha " + alpha.alphaInputType + " curve '" + alpha.alphaCurveName
                     + "' scale " + alpha.alphaScaleBiasClamp.scale + " bias " + alpha.alphaScaleBiasClamp.bias);
@@ -886,8 +894,7 @@ public final class EsUiTest {
     public static StudioEntity studioEntity(TestContext ctx) {
         var all = studioEntities(ctx);
         for (var studio : all) {
-            var mounts =
-                    studio.getExistingDataOrNull(com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
+            var mounts = studio.getExistingDataOrNull(ESAttachments.MOUNTS.get());
             if (mounts != null && !mounts.isEmpty()) {
                 return studio;
             }
@@ -903,8 +910,7 @@ public final class EsUiTest {
         StudioEntity nearest = null;
         double best = Double.POSITIVE_INFINITY;
         for (var studio : studioEntities(ctx)) {
-            var mounts =
-                    studio.getExistingDataOrNull(com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
+            var mounts = studio.getExistingDataOrNull(ESAttachments.MOUNTS.get());
             double distance = studio.distanceToSqr(ctx.mc().player);
             if (mounts != null && !mounts.isEmpty() && distance < best) {
                 nearest = studio;
@@ -915,12 +921,12 @@ public final class EsUiTest {
     }
 
     /** Every {@code StudioEntity} the client is rendering — for a scenario that spawned a crowd. */
-    public static java.util.List<StudioEntity> studioEntities(TestContext ctx) {
+    public static List<StudioEntity> studioEntities(TestContext ctx) {
         var level = ctx.level();
         if (level == null) {
-            return java.util.List.of();
+            return List.of();
         }
-        java.util.List<StudioEntity> found = new java.util.ArrayList<>();
+        List<StudioEntity> found = new ArrayList<>();
         for (var entity : level.entitiesForRendering()) {
             if (entity instanceof StudioEntity studio) {
                 found.add(studio);
@@ -931,12 +937,11 @@ public final class EsUiTest {
 
     /** The in-world subject's own tree — the {@link ESMount#BODY} prefab attached to it. */
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance studioHandle(TestContext ctx) {
+    public static PrefabInstance studioHandle(TestContext ctx) {
         StudioEntity entity = studioEntity(ctx);
         return entity == null
                 ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
-                        entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+                : ESEntityRuntime.instance(entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
     }
 
     /** The blueprint component driving the in-world subject's tree, if it has one. */
@@ -957,8 +962,7 @@ public final class EsUiTest {
         if (entity == null) {
             return null;
         }
-        var instance = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
-                entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+        var instance = ESEntityRuntime.instance(entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
         return instance == null ? null : instance.root().getComponentInChildren(AnimationBlueprintComponent.class);
     }
 
@@ -978,7 +982,7 @@ public final class EsUiTest {
             ctx.log("the blueprint keeps its Event Graph on the render thread (Parallel Event Graph off)");
             return false;
         }
-        if (instance.eventGraph() instanceof com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution run
+        if (instance.eventGraph() instanceof EventGraphExecution run
                 && run.graph() != null
                 && run.graph().unsafeNodeName() != null) {
             ctx.log("kept on the render thread by " + run.graph().unsafeNodeName());
@@ -1074,7 +1078,7 @@ public final class EsUiTest {
      * ({@code AssetBrowser.DraggedAssets}) — a prefab dragged out of the browser onto the Hierarchy.
      */
     public static void armFileDrag(TestContext ctx, File file, String label) {
-        armDrag(ctx, new com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser.DraggedAssets(List.of(file)), label);
+        armDrag(ctx, new AssetBrowser.DraggedAssets(List.of(file)), label);
         ctx.log(label + " drag source armed with " + file);
     }
 
@@ -1092,7 +1096,7 @@ public final class EsUiTest {
         var window = ctx.mc().getWindow();
         // one at a time: a scenario that arms a second drag leaves the first source in the tree,
         // and the query the drag aims with then finds two of them and refuses
-        for (UIElement stale : new java.util.ArrayList<>(ui.ui.rootElement.getChildren())) {
+        for (UIElement stale : new ArrayList<>(ui.ui.rootElement.getChildren())) {
             if (DRAG_SOURCE.substring(1).equals(stale.getId())) {
                 stale.removeSelf();
             }
@@ -1134,9 +1138,9 @@ public final class EsUiTest {
      * differ exactly where the particles were drawn.
      */
     public static int[] pixelSnapshot(UIElement element) {
-        var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(element);
-        try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {
-            var region = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.crop(frame, bounds, 0f);
+        var bounds = ElementBounds.of(element);
+        try (var frame = FrameCapture.grab()) {
+            var region = FrameCapture.crop(frame, bounds, 0f);
             if (region == null) {
                 return new int[0];
             }
@@ -1180,9 +1184,9 @@ public final class EsUiTest {
      * at what was drawn. Reads the frame back, so call it sparingly.
      */
     public static int countPixels(UIElement element, int argb, int tolerance) {
-        var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(element);
-        try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {
-            var region = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.crop(frame, bounds, 0f);
+        var bounds = ElementBounds.of(element);
+        try (var frame = FrameCapture.grab()) {
+            var region = FrameCapture.crop(frame, bounds, 0f);
             if (region == null) {
                 return 0;
             }
@@ -1215,9 +1219,9 @@ public final class EsUiTest {
      * screen. Reads the frame back.
      */
     public static int[][] pixelRows(UIElement element) {
-        var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(element);
-        try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {
-            var region = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.crop(frame, bounds, 0f);
+        var bounds = ElementBounds.of(element);
+        try (var frame = FrameCapture.grab()) {
+            var region = FrameCapture.crop(frame, bounds, 0f);
             if (region == null) {
                 return new int[0][];
             }
@@ -1243,7 +1247,7 @@ public final class EsUiTest {
      * depends on which shader pack is loaded. Reads the frame back, so call it sparingly.
      */
     public static int[] screenSnapshot() {
-        try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {
+        try (var frame = FrameCapture.grab()) {
             int width = frame.getWidth();
             int[] pixels = new int[width * frame.getHeight()];
             for (int y = 0; y < frame.getHeight(); y++) {
@@ -1263,7 +1267,7 @@ public final class EsUiTest {
      * be there would be measuring the wrong rectangle. Reads the frame back, so call it sparingly.
      */
     public static int countPixelsOnScreen(int argb, int tolerance) {
-        try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {
+        try (var frame = FrameCapture.grab()) {
             int wantR = (argb >> 16) & 0xFF;
             int wantG = (argb >> 8) & 0xFF;
             int wantB = argb & 0xFF;
@@ -1314,10 +1318,10 @@ public final class EsUiTest {
 
     /** The tab's title: its text, not its close button's. */
     private static void collectTextOutsideButtons(UIElement element, StringBuilder out) {
-        if (element instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.Button) {
+        if (element instanceof Button) {
             return;
         }
-        if (element instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement text) {
+        if (element instanceof TextElement text) {
             out.append(text.getText().getString());
         }
         for (UIElement child : element.getChildren()) {
@@ -1326,7 +1330,7 @@ public final class EsUiTest {
     }
 
     private static void collectText(UIElement element, StringBuilder out) {
-        if (element instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement text) {
+        if (element instanceof TextElement text) {
             out.append(text.getText().getString());
         }
         for (UIElement child : element.getChildren()) {
@@ -1343,8 +1347,8 @@ public final class EsUiTest {
     public static boolean fitsItsWords(TestContext ctx, UIElement box) {
         var outer = ElementBounds.of(box);
         var font = Minecraft.getInstance().font;
-        List<String> cut = new java.util.ArrayList<>();
-        java.util.ArrayDeque<UIElement> left = new java.util.ArrayDeque<>(box.getChildren());
+        List<String> cut = new ArrayList<>();
+        ArrayDeque<UIElement> left = new ArrayDeque<>(box.getChildren());
         while (!left.isEmpty()) {
             UIElement element = left.pop();
             if (!element.isDisplayed() || element instanceof Menu<?, ?>) {
@@ -1385,8 +1389,8 @@ public final class EsUiTest {
     public static void clickMenuLeaf(ScenarioBuilder s, String label, String text) {
         float[] at = new float[2];
         s.step(label + " :aim", ctx -> {
-            List<UIElement> hit = new java.util.ArrayList<>();
-            List<String> said = new java.util.ArrayList<>();
+            List<UIElement> hit = new ArrayList<>();
+            List<String> said = new ArrayList<>();
             for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
                 String entry = textOf(ref.element());
                 said.add(entry);
@@ -1410,8 +1414,8 @@ public final class EsUiTest {
     /** Parks the cursor on the menu branch that says {@code text}, which is what opens its submenu. */
     public static void hoverMenuBranch(ScenarioBuilder s, String label, String text) {
         s.step(label, ctx -> {
-            List<UIElement> hit = new java.util.ArrayList<>();
-            List<String> said = new java.util.ArrayList<>();
+            List<UIElement> hit = new ArrayList<>();
+            List<String> said = new ArrayList<>();
             for (var ref : ctx.query().select(".__menu_branch-node__").list()) {
                 String entry = textOf(ref.element());
                 said.add(entry);
@@ -1500,11 +1504,10 @@ public final class EsUiTest {
     }
 
     /** The server's mover of the first {@link StudioEntity} that has one. */
-    public static com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover(
-            com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
+    public static MovementComponent mover(ServerContext sc) {
         for (var entity : sc.level().getEntities().getAll()) {
             if (entity instanceof StudioEntity) {
-                var found = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(entity);
+                var found = ESEntityRuntime.mover(entity);
                 if (found != null) {
                     return found;
                 }
@@ -1515,9 +1518,9 @@ public final class EsUiTest {
 
     /** The mover driving the local player, which is not the subject. */
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.movement.MovementComponent playerMover(TestContext ctx) {
+    public static MovementComponent playerMover(TestContext ctx) {
         var player = ctx.mc().player;
-        return player == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(player);
+        return player == null ? null : ESEntityRuntime.drivingMover(player);
     }
 
     /** The integrated server's copy of the player's animation component — the other side of every key. */
@@ -1527,9 +1530,6 @@ public final class EsUiTest {
         var local = ctx.mc().player;
         var player =
                 server == null || local == null ? null : server.getPlayerList().getPlayer(local.getUUID());
-        return player == null
-                ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(
-                        player, AnimationBlueprintComponent.class);
+        return player == null ? null : ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
     }
 }

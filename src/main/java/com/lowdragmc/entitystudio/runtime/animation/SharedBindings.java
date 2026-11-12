@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
@@ -17,7 +19,7 @@ public final class SharedBindings {
 
     private static final AnimBindingCache CACHE = new AnimBindingCache();
     /** The IR each cached pair was built from, so a re-save is noticed once rather than N times. */
-    private static final java.util.Map<String, Object> BUILT_FROM = new java.util.HashMap<>();
+    private static final Map<String, Object> BUILT_FROM = new HashMap<>();
 
     private SharedBindings() {}
 

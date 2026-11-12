@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -144,12 +146,9 @@ public final class PreviewSubjects {
             return recorded;
         }
         for (String ref : clipRefs) {
-            Clip clip =
-                    AssetLookup.findByRef(com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE, ref);
+            Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
             // its path is its reference — not a search of the library for the clip (AssetLookup.pathOf)
-            IResourcePath clipPath = clip == null
-                    ? null
-                    : AssetLookup.pathOf(com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE, ref);
+            IResourcePath clipPath = clip == null ? null : AssetLookup.pathOf(ClipResource.INSTANCE, ref);
             if (clip != null && clipPath != null) {
                 PreviewSubject ofClip = infer(clipPath, clip, null, "");
                 if (!ofClip.isEmpty()) {
@@ -183,8 +182,8 @@ public final class PreviewSubjects {
             return PreviewSubject.NONE;
         }
         try {
-            net.minecraft.nbt.CompoundTag wrapper = net.minecraft.nbt.NbtIo.read(filePath.file.toPath());
-            if (wrapper == null || !wrapper.contains("data", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            CompoundTag wrapper = NbtIo.read(filePath.file.toPath());
+            if (wrapper == null || !wrapper.contains("data", Tag.TAG_COMPOUND)) {
                 return PreviewSubject.NONE;
             }
             return PreviewSubject.legacySource(wrapper.getCompound("data").getString("previewSource"));

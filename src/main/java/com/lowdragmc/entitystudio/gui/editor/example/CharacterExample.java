@@ -9,6 +9,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
+import com.lowdragmc.entitystudio.client.notify.PlaySoundNotify;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
@@ -37,7 +38,10 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNod
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
@@ -46,7 +50,10 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary;
+import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
@@ -57,15 +64,20 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -429,8 +441,7 @@ public final class CharacterExample {
                 NotifyEvent.state(1, 0.3f * length, 0.2f * length, 0, new MontageNotifyWindow(DAMAGE_WINDOW));
         // and the swing's sound, on a track of its own: a client-only type (doc 27 §6-5) that the
         // server side of this same montage loads as an unknown notify and never plays
-        NotifyEvent swing = NotifyEvent.instant(
-                2, 0.05f * length, 1, new com.lowdragmc.entitystudio.client.notify.PlaySoundNotify(ATTACK_SOUND));
+        NotifyEvent swing = NotifyEvent.instant(2, 0.05f * length, 1, new PlaySoundNotify(ATTACK_SOUND));
         // and a burst of particles at the body as the swing starts — a Photon FX, client-only too;
         // a client without the fx file plays nothing and says so once
         NotifyEvent burst = NotifyEvent.instant(3, 0.1f * length, 1, new PlayPhotonFxNotify(ATTACK_EFFECT));
@@ -531,13 +542,11 @@ public final class CharacterExample {
      * @return {@code copyRef}
      */
     static String copiedFrom(String originalRef, String copyRef) {
-        var subject = com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects.sourceWithGeometry(
-                com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects.cacheUuidOf(
-                        com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.pathOf(
-                                ClipResource.INSTANCE, originalRef)));
-        var copy = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.pathOf(ClipResource.INSTANCE, copyRef);
+        var subject = PreviewSubjects.sourceWithGeometry(
+                PreviewSubjects.cacheUuidOf(AssetLookup.pathOf(ClipResource.INSTANCE, originalRef)));
+        var copy = AssetLookup.pathOf(ClipResource.INSTANCE, copyRef);
         if (!subject.isEmpty() && copy != null) {
-            com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta.setPreview(copy, subject, null);
+            EditorMeta.setPreview(copy, subject, null);
         }
         return copyRef;
     }
@@ -900,8 +909,7 @@ public final class CharacterExample {
         last = setFrom(event, last, mover, MovementComponent.class, "getActorYaw", FACING, -1100, 480);
 
         // vertical speed: the Y of the velocity we already read, so a jump can be told from a fall
-        NodeModel breakVelocity = addNode(
-                event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Break.class, new Vector2f(-820, 580));
+        NodeModel breakVelocity = addNode(event, VectorNodes.Break.class, new Vector2f(-820, 580));
         wire(event, velocity, MemberNodes.RESULT, breakVelocity, "in");
         last = set(event, last, "next", VERTICAL_SPEED, breakVelocity, "y", -520, 580);
 
@@ -910,8 +918,7 @@ public final class CharacterExample {
         // pose: the clip runs forward at 1 on a normal climb, stops dead while a crouching body
         // holds on, and runs backwards on the way down. Dividing here rather than in the state's
         // own graph keeps every derived number in one place, which is what the Event Graph is for.
-        NodeModel climbRate =
-                addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode.class, new Vector2f(-520, 680));
+        NodeModel climbRate = addNode(event, DivideNode.class, new Vector2f(-520, 680));
         wire(event, breakVelocity, "y", climbRate, "a");
         setInputConstant(climbRate, "b", CLIMB_PLAY_SPEED);
         last = set(event, last, "next", CLIMB_RATE, climbRate, "out", -220, 680);
@@ -940,11 +947,7 @@ public final class CharacterExample {
      * reads nothing when left unwired (doc 14 §7.4.3). Its answer is {@link MemberNodes#RESULT}.
      */
     static NodeModel owningMovement(CustomGraphModelImpl event, float x, float y) {
-        return GraphAuthoring.addFunction(
-                event,
-                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class,
-                "getOwningMovement",
-                new Vector2f(x, y));
+        return GraphAuthoring.addFunction(event, AnimationBlueprintRun.class, "getOwningMovement", new Vector2f(x, y));
     }
 
     /**
@@ -952,8 +955,7 @@ public final class CharacterExample {
      * that every template's update opens with. Its {@code out} is the answer.
      */
     static NodeModel found(CustomGraphModelImpl event, NodeModel mover, float x, float y) {
-        NodeModel valid =
-                addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode.class, new Vector2f(x, y));
+        NodeModel valid = addNode(event, NotNullNode.class, new Vector2f(x, y));
         wire(event, mover, MemberNodes.RESULT, valid, "in");
         return valid;
     }
@@ -1028,18 +1030,17 @@ public final class CharacterExample {
         return node;
     }
 
-    static com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase declare(
-            AnimationBlueprint blueprint, VarType type, String name) {
+    static VariableDeclarationModelBase declare(AnimationBlueprint blueprint, VarType type, String name) {
         var variable = blueprint.addVariable(type);
         blueprint.renameVariable(variable, name);
         return variable;
     }
 
     /** The same, starting at a value other than the type's own default. */
-    static com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase declare(
+    static VariableDeclarationModelBase declare(
             AnimationBlueprint blueprint, VarType type, String name, float defaultValue) {
         var variable = declare(blueprint, type, name);
-        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.set(variable, defaultValue);
+        EsVariableDefaults.set(variable, defaultValue);
         return variable;
     }
 
@@ -1056,8 +1057,7 @@ public final class CharacterExample {
      * <p>Getting this wrong has no symptom in single player. The character animates perfectly for
      * the author and stands in the wrong pose for everybody else.
      */
-    static com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase declareReplicated(
-            AnimationBlueprint blueprint, VarType type, String name) {
+    static VariableDeclarationModelBase declareReplicated(AnimationBlueprint blueprint, VarType type, String name) {
         var variable = declare(blueprint, type, name);
         blueprint.setReplicated(variable, true);
         return variable;
@@ -1488,10 +1488,10 @@ public final class CharacterExample {
         // Unreal's AController, and the reason it is not the component above: that one is
         // UEnhancedInputComponent, whose whole content there is a BindAction table. This owns the
         // control rotation - so a Look action has something to turn - and the two input locks.
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
+        root.addComponent(new ControllerComponent());
         // The script itself is a third component: Unreal's actor blueprint, which also runs on the
         // server and answers to notifies - the input component only binds actions to it.
-        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        var script = new ScriptComponent();
         script.setScriptRef(input.scriptRef());
         root.addComponent(script);
         InputContextComponent controls = new InputContextComponent();
@@ -1527,7 +1527,7 @@ public final class CharacterExample {
                 source.fileName(), source.uuid(), source.settings().facingAuthoredForward());
         // the cache is keyed on (content, settings), so this re-parses — everything derived from
         // the old setting (skeleton, meshes, every clip) is baked the wrong way round
-        com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.ensureParsed(fixed);
+        SourceCache.ensureParsed(fixed);
         for (var entry : AssetLookup.listEntries(SourceModelResource.INSTANCE)) {
             if (entry.getValue().uuid().equals(source.uuid())) {
                 var provider = sourceFileProvider();
@@ -1546,7 +1546,7 @@ public final class CharacterExample {
 
     /** The provider that owns the library's source files, so a corrected one can be written back. */
     @Nullable
-    private static com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider<SourceModel> sourceFileProvider() {
+    private static IResourceProvider<SourceModel> sourceFileProvider() {
         return ResourceFolders.library(SourceModelResource.INSTANCE);
     }
 

@@ -4,26 +4,23 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.DeformCacheUsage;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
-import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometries;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometry;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import java.util.List;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -61,7 +58,7 @@ public final class ComponentSerializationGameTest {
         // FIRST type, so declaring these again without their categories and tick policies would be
         // ignored — loudly now, but ignored — and this file would look like it was installing
         // something it was not
-        com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
+        ESCommonComponents.register();
     }
 
     private static ESObject rigWithBone() {
@@ -204,7 +201,7 @@ public final class ComponentSerializationGameTest {
         registerTypes();
         ESObject root = rigWithBone();
         SkinnedMeshRendererComponent renderer = root.addComponent(new SkinnedMeshRendererComponent());
-        com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings bounds = renderer.boundsSettings();
+        BoundsSettings bounds = renderer.boundsSettings();
         bounds.useCustomBounds = true;
         bounds.customCenter.set(0.5f, 1.25f, -2f);
         bounds.customSize.set(3f, 4.5f, 0.75f);
@@ -217,7 +214,7 @@ public final class ComponentSerializationGameTest {
         renderer.setConsiderAllBodiesForBounds(true);
 
         SkinnedMeshRendererComponent reloaded = (SkinnedMeshRendererComponent) roundTrip(helper, renderer);
-        com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings back = reloaded.boundsSettings();
+        BoundsSettings back = reloaded.boundsSettings();
         assertTrue(helper, "custom bounds on", back.useCustomBounds);
         assertTrue(helper, "custom center", back.customCenter.equals(0.5f, 1.25f, -2f));
         assertTrue(helper, "custom size", back.customSize.equals(3f, 4.5f, 0.75f));
@@ -360,14 +357,11 @@ public final class ComponentSerializationGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void everyComponentTypeExistsOnTheServer(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
+        ESCommonComponents.register();
         for (String type : new String[] {
             "mesh_renderer", "skinned_mesh_renderer", "animation", "animation_blueprint", "character_movement"
         }) {
-            assertTrue(
-                    helper,
-                    "the server can build a '" + type + "'",
-                    com.lowdragmc.entitystudio.runtime.prefab.ESComponents.create(type) != null);
+            assertTrue(helper, "the server can build a '" + type + "'", ESComponents.create(type) != null);
         }
         helper.succeed();
     }
@@ -397,7 +391,7 @@ public final class ComponentSerializationGameTest {
         payload.putString("secret", "do not lose me");
         payload.putInt("count", 7);
         unknown.put("data", payload);
-        ((net.minecraft.nbt.ListTag) tag.get("components")).add(unknown);
+        ((ListTag) tag.get("components")).add(unknown);
 
         ESObject reloaded = ESObject.deserialize(tag);
         assertEq(helper, "both components are there", 2, reloaded.components().size());
@@ -414,7 +408,7 @@ public final class ComponentSerializationGameTest {
 
         // the half that matters: saving it again must not have thrown the payload away
         CompoundTag written = reloaded.serialize();
-        net.minecraft.nbt.ListTag components = written.getList("components", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        ListTag components = written.getList("components", Tag.TAG_COMPOUND);
         assertEq(helper, "both are written back", 2, components.size());
         CompoundTag round = components.getCompound(1);
         assertEq(helper, "under the original type", "from_a_mod_we_do_not_have", round.getString("type"));
@@ -438,7 +432,7 @@ public final class ComponentSerializationGameTest {
     @PrefixGameTestTemplate(false)
     public static void itemRendererCarriesTheWholeStack(GameTestHelper helper) {
         registerTypes();
-        var renderer = new com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent();
+        var renderer = new ItemRendererComponent();
         assertTrue(
                 helper,
                 "it draws nothing until something is chosen",
@@ -446,16 +440,14 @@ public final class ComponentSerializationGameTest {
         assertEq(
                 helper,
                 "the display context starts at the identity",
-                net.minecraft.world.item.ItemDisplayContext.NONE,
+                ItemDisplayContext.NONE,
                 renderer.displayContext());
 
-        var stack = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND_SWORD);
+        var stack = new ItemStack(Items.DIAMOND_SWORD);
         stack.setDamageValue(42);
-        stack.set(
-                net.minecraft.core.component.DataComponents.CUSTOM_NAME,
-                net.minecraft.network.chat.Component.literal("Keeper"));
+        stack.set(DataComponents.CUSTOM_NAME, Component.literal("Keeper"));
         renderer.setStack(stack);
-        renderer.setDisplayContext(net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
+        renderer.setDisplayContext(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
 
         CompoundTag tag = renderer.serialize();
         assertEq(
@@ -464,16 +456,13 @@ public final class ComponentSerializationGameTest {
                 "thirdperson_righthand",
                 tag.getString("displayContext"));
 
-        var reloaded = (com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent) roundTrip(helper, renderer);
-        assertTrue(
-                helper,
-                "the stack came back whole",
-                net.minecraft.world.item.ItemStack.matches(stack, reloaded.stackFor(null)));
+        var reloaded = (ItemRendererComponent) roundTrip(helper, renderer);
+        assertTrue(helper, "the stack came back whole", ItemStack.matches(stack, reloaded.stackFor(null)));
         assertEq(helper, "the damage with it", 42, reloaded.stackFor(null).getDamageValue());
         assertEq(
                 helper,
                 "and the display context",
-                net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
+                ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
                 reloaded.displayContext());
         helper.succeed();
     }
@@ -489,26 +478,17 @@ public final class ComponentSerializationGameTest {
     @PrefixGameTestTemplate(false)
     public static void inventoryRendererCarriesItsSlot(GameTestHelper helper) {
         registerTypes();
-        var renderer = new com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent();
-        assertEq(
-                helper,
-                "it starts at the main hand",
-                com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot.MAIN_HAND,
-                renderer.slot());
+        var renderer = new InventoryRendererComponent();
+        assertEq(helper, "it starts at the main hand", EntityItemSlot.MAIN_HAND, renderer.slot());
 
-        renderer.setSlot(com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot.CONTAINER);
+        renderer.setSlot(EntityItemSlot.CONTAINER);
         renderer.setContainerSlot(17);
         CompoundTag tag = renderer.serialize();
         assertEq(helper, "the slot is written by name", "container", tag.getString("slot"));
         assertEq(helper, "and the index beside it", 17, tag.getInt("containerSlot"));
 
-        var reloaded =
-                (com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent) roundTrip(helper, renderer);
-        assertEq(
-                helper,
-                "the slot came back",
-                com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot.CONTAINER,
-                reloaded.slot());
+        var reloaded = (InventoryRendererComponent) roundTrip(helper, renderer);
+        assertEq(helper, "the slot came back", EntityItemSlot.CONTAINER, reloaded.slot());
         assertEq(helper, "and the index", 17, reloaded.containerSlot());
         helper.succeed();
     }
@@ -518,27 +498,25 @@ public final class ComponentSerializationGameTest {
     @PrefixGameTestTemplate(false)
     public static void blockRendererCarriesTheWholeState(GameTestHelper helper) {
         registerTypes();
-        var renderer = new com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent();
+        var renderer = new BlockRendererComponent();
         assertTrue(helper, "nothing is chosen to begin with", renderer.blockState() == null);
 
         // ⚠️ A state that is NOT the block's default: an accessor that wrote only the block id would
         // round-trip a default-state test perfectly and lose every property an author set.
-        var state = net.minecraft.world.level.block.Blocks.OAK_LOG
-                .defaultBlockState()
-                .setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS, net.minecraft.core.Direction.Axis.X);
+        var state = Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
         renderer.setBlockState(state);
 
-        var reloaded = (com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent) roundTrip(helper, renderer);
+        var reloaded = (BlockRendererComponent) roundTrip(helper, renderer);
         assertEq(helper, "the state came back", state, reloaded.blockState());
         assertEq(
                 helper,
                 "the property with it",
-                net.minecraft.core.Direction.Axis.X,
-                reloaded.blockState().getValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS));
+                Direction.Axis.X,
+                reloaded.blockState().getValue(RotatedPillarBlock.AXIS));
 
         // and back to nothing, which LDLib2 writes as a null rather than dropping the field
         reloaded.setBlockState(null);
-        var cleared = (com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent) roundTrip(helper, reloaded);
+        var cleared = (BlockRendererComponent) roundTrip(helper, reloaded);
         assertTrue(helper, "clearing it survives too", cleared.blockState() == null);
         helper.succeed();
     }
@@ -585,7 +563,7 @@ public final class ComponentSerializationGameTest {
         template.addChild(bone);
         SkinnedMeshRendererComponent renderer = template.addComponent(new SkinnedMeshRendererComponent());
         renderer.setBones(new ESObject[] {bone});
-        renderer.setRootBoneRef(new com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef(bone));
+        renderer.setRootBoneRef(new ESObjectRef(bone));
 
         ESObject duplicate = template.copyWithNewIds();
         ESObject newBone = duplicate.findByName("Hips");
@@ -616,7 +594,7 @@ public final class ComponentSerializationGameTest {
         registerTypes();
         ESObject root = new ESObject("Anchor");
         WorldUIComponent ui = root.addComponent(new WorldUIComponent());
-        ui.setTemplate(com.lowdragmc.entitystudio.runtime.prefab.AssetRef.of("file(Plate.ui)"));
+        ui.setTemplate(AssetRef.of("file(Plate.ui)"));
         ui.setDrawSize(96, 40);
         ui.setDrawAtDesiredSize(true);
         ui.setPivot(0.25f, 0.75f);
@@ -631,8 +609,8 @@ public final class ComponentSerializationGameTest {
         ui.setBlendMode(WorldUIBlendMode.MASKED);
         ui.setGeometry(new WorldUIGeometry.Cylinder(90f));
         // floats a byte cannot hold, and an intensity: the colour is kept as written, not quantised (doc 49)
-        ui.setTintColorAndOpacity(new com.lowdragmc.lowdraglib2.math.HDRColor(0.3f, 0.6f, 0.123f, 0.5f, 2f));
-        ui.setBackgroundColor(new com.lowdragmc.lowdraglib2.math.HDRColor(0.0625f, 0.125f, 0.1875f, 0.25f, 1f));
+        ui.setTintColorAndOpacity(new HDRColor(0.3f, 0.6f, 0.123f, 0.5f, 2f));
+        ui.setBackgroundColor(new HDRColor(0.0625f, 0.125f, 0.1875f, 0.25f, 1f));
 
         WorldUIComponent reloaded = (WorldUIComponent) roundTrip(helper, ui);
         assertEq(helper, "template", "file(Plate.ui)", reloaded.template().ref());
@@ -652,16 +630,8 @@ public final class ComponentSerializationGameTest {
         assertEq(helper, "blend mode", WorldUIBlendMode.MASKED, reloaded.blendMode());
         assertTrue(helper, "geometry", reloaded.geometry() instanceof WorldUIGeometry.Cylinder);
         assertEq(helper, "cylinder arc", 90f, ((WorldUIGeometry.Cylinder) reloaded.geometry()).arcAngle(), 1e-6f);
-        assertEq(
-                helper,
-                "tint",
-                new com.lowdragmc.lowdraglib2.math.HDRColor(0.3f, 0.6f, 0.123f, 0.5f, 2f),
-                reloaded.tintColorAndOpacity());
-        assertEq(
-                helper,
-                "background",
-                new com.lowdragmc.lowdraglib2.math.HDRColor(0.0625f, 0.125f, 0.1875f, 0.25f, 1f),
-                reloaded.backgroundColor());
+        assertEq(helper, "tint", new HDRColor(0.3f, 0.6f, 0.123f, 0.5f, 2f), reloaded.tintColorAndOpacity());
+        assertEq(helper, "background", new HDRColor(0.0625f, 0.125f, 0.1875f, 0.25f, 1f), reloaded.backgroundColor());
         helper.succeed();
     }
 
@@ -669,7 +639,7 @@ public final class ComponentSerializationGameTest {
     public static final class TestDome extends WorldUIGeometry {
         static final String ID = "entitystudio:test_dome";
 
-        @com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted
+        @Persisted
         float bulge = 0.25f;
 
         @Override

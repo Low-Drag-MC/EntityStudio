@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.movement;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.BaseRef;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
@@ -100,7 +102,7 @@ public record MoveBatch(
      * turn slowed to nothing moves nobody — so a claim of where the body is never disagrees, and the
      * client predicting it never hears of the stun it is under.
      */
-    public static int modifiersOf(com.lowdragmc.entitystudio.core.movement.MoveState state) {
+    public static int modifiersOf(MoveState state) {
         var modifiers = state.modifiers;
         int fingerprint = 31 * modifiers.activeCount() + modifiers.queuedCount();
         for (int i = 0; i < modifiers.activeCount(); i++) {
@@ -120,9 +122,9 @@ public record MoveBatch(
      * playhead drives the pose, and a side that has not been handed the montage as a <i>move</i> yet
      * would report a playhead for travel it is not applying.
      */
-    public static float trackOf(com.lowdragmc.entitystudio.core.movement.MoveState state) {
+    public static float trackOf(MoveState state) {
         for (var move : state.layered.moves()) {
-            if (move instanceof com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove montage) {
+            if (move instanceof MontageRootMotionMove montage) {
                 return montage.elapsed;
             }
         }

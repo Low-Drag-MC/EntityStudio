@@ -18,10 +18,13 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import org.jetbrains.annotations.Nullable;
 
@@ -106,8 +109,7 @@ public class MpGroundAoeScenario implements MPScenario {
                     continue;
                 }
                 pig.goalSelector.removeAllGoals(goal -> true);
-                pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH)
-                        .setBaseValue(PIG_HEALTH);
+                pig.getAttribute(Attributes.MAX_HEALTH).setBaseValue(PIG_HEALTH);
                 pig.setHealth(PIG_HEALTH);
                 pig.moveTo(spot[0], EsMpStage.Y, spot[1], 0f, 0f);
                 level.addFreshEntity(pig);
@@ -129,7 +131,7 @@ public class MpGroundAoeScenario implements MPScenario {
                         ctx -> EsMpClient.mountCount(ctx, EsMpStage.DRIVER_NAME) > 0
                                 && EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME) != null)
                 .step("listen", ctx -> {
-                    List<String> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
+                    List<String> seen = new CopyOnWriteArrayList<>();
                     ctx.put(WATCHER_SAW, seen);
                     EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME)
                             .montages()
@@ -226,8 +228,7 @@ public class MpGroundAoeScenario implements MPScenario {
             return false;
         }
         for (var spec : system.abilities()) {
-            if (spec.isActive()
-                    && spec.def().id().toLowerCase(java.util.Locale.ROOT).contains("ultimate")) {
+            if (spec.isActive() && spec.def().id().toLowerCase(Locale.ROOT).contains("ultimate")) {
                 return true;
             }
         }

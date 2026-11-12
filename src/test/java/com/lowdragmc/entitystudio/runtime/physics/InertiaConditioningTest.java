@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.physics;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.lowdragmc.minebox3d.physics.MassData;
+import java.util.Arrays;
 import java.util.List;
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
@@ -20,7 +21,7 @@ class InertiaConditioningTest {
         Vector3f moments = InertiaConditioning.principal(tensor, axes);
 
         float[] sorted = {moments.x, moments.y, moments.z};
-        java.util.Arrays.sort(sorted);
+        Arrays.sort(sorted);
         assertArrayEquals(new float[] {2, 5, 9}, sorted, 1e-4f);
         Matrix3f back =
                 new Matrix3f(axes).scale(moments.x, moments.y, moments.z).mul(new Matrix3f(axes).transpose());

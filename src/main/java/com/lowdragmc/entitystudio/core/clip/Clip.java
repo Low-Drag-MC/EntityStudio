@@ -270,7 +270,7 @@ public final class Clip {
                 return this;
             }
         }
-        ClipCurve[] grown = java.util.Arrays.copyOf(curves, curves.length + 1);
+        ClipCurve[] grown = Arrays.copyOf(curves, curves.length + 1);
         grown[curves.length] = curve;
         return new Clip(
                 name,

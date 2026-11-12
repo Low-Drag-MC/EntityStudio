@@ -3,23 +3,16 @@ package com.lowdragmc.entitystudio.test.gametest;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.ability.AbilityDef;
-import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
-import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
-import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
-import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
+import com.lowdragmc.entitystudio.core.ability.*;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.*;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantAbilities;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantAbilities.AbilityGrant;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantAbilities.RemovalPolicy;
-import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
-import com.lowdragmc.entitystudio.core.effects.EffectModifier;
-import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
@@ -136,8 +129,7 @@ public class EffectComponentsGameTest {
                         CURE,
                         cures(),
                         AbilitySettings.NONE
-                                .withTriggers(List.of(com.lowdragmc.entitystudio.core.ability.AbilityTrigger.onTagAdded(
-                                        POISONED.name())))
+                                .withTriggers(List.of(AbilityTrigger.onTagAdded(POISONED.name())))
                                 .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(
                                         NetExecutionPolicy.SERVER_ONLY)));
             case SWING ->
@@ -502,7 +494,7 @@ public class EffectComponentsGameTest {
         Fixture f = fixture(helper);
         EffectDef slow = EffectDef.builder("estest:vanilla_slow")
                 .lasting(3f)
-                .stacking(com.lowdragmc.entitystudio.core.effects.Stacking.Type.AGGREGATE_BY_TARGET, 1)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
                 .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:slowness", 1))
                 .build();
 
@@ -593,7 +585,7 @@ public class EffectComponentsGameTest {
         Fixture f = fixture(helper);
         EffectDef buff = EffectDef.builder("estest:spec_buff")
                 .lasting(30f)
-                .stacking(com.lowdragmc.entitystudio.core.effects.Stacking.Type.AGGREGATE_BY_TARGET, 4)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 4)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(STUNNED)))
                 .build();
         EffectSpec spec = EffectSpec.of(buff);

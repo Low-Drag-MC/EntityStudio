@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.effects.ExecutionContext;
 import com.lowdragmc.entitystudio.core.effects.ExecutionOutput;
 import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
@@ -108,8 +109,7 @@ public final class CalculationExecution implements Executions.Execution {
     @Nullable
     private EsScriptRunner build() {
         // the graph inside the payload; the class defaults sit beside it
-        EsScriptRunner built = EsScriptRunner.of(
-                com.lowdragmc.entitystudio.runtime.asset.CalculationCodec.graphOf(payload), EsCalculationGraph::new);
+        EsScriptRunner built = EsScriptRunner.of(CalculationCodec.graphOf(payload), EsCalculationGraph::new);
         if (built == null) {
             WarnOnce.warn(
                     "calculation-unreadable-" + ref,

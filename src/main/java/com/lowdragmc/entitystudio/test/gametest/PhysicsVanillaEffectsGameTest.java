@@ -3,9 +3,11 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.*;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.minebox3d.mc.LevelPhysics;
+import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
+import com.lowdragmc.minebox3d.mc.sync.BodySyncPayload;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -18,6 +20,7 @@ import net.minecraft.world.level.block.PressurePlateBlock;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3d;
 
 /**
  * <b>What a move does besides colliding, for a body the physics moves</b> (doc 61 §3.12): a fall hurts, slime bounces it,
@@ -284,7 +287,7 @@ public final class PhysicsVanillaEffectsGameTest {
             helper.setBlock(new BlockPos(2, 2, z), Blocks.COBWEB);
         }
         Entity walker = body(helper, ESEntities.STUDIO_ENTITY.get(), 2.5, 2.0, 1.5, true);
-        var physics = com.lowdragmc.minebox3d.mc.LevelPhysics.of(helper.getLevel());
+        var physics = LevelPhysics.of(helper.getLevel());
         double webStart = helper.absoluteVec(new Vec3(0, 0, 4)).z;
         boolean[] walking = new boolean[1];
         helper.onEachTick(() -> {
@@ -297,7 +300,7 @@ public final class PhysicsVanillaEffectsGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(standing(walker), "standing"))
                 .thenExecute(() -> {
-                    mover(walker).assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+                    mover(walker).assumeRole(MovementRole.AUTONOMOUS);
                     walking[0] = true;
                 })
                 .thenWaitUntil(() -> helper.assertTrue(walker.getZ() > webStart + 1, "into the webs: " + walker.getZ()))
@@ -309,22 +312,21 @@ public final class PhysicsVanillaEffectsGameTest {
                     mark[2] = walker.getZ();
                     // the server's word of its body three frames back, a fifth of a block on: the physics runs again
                     var mover = mover(walker);
-                    var replay = (com.lowdragmc.entitystudio.runtime.movement.ReplayBackend) mover.backend();
-                    var own =
-                            ((com.lowdragmc.entitystudio.runtime.movement.PhysicsMovementTarget) mover.target()).body();
+                    var replay = (ReplayBackend) mover.backend();
+                    var own = ((PhysicsMovementTarget) mover.target()).body();
                     int frame = replay.latestTick() - 3;
                     long tick = replay.physicsTickOf(frame);
-                    org.joml.Vector3d then = physics.rewind().history().position(tick, own, new org.joml.Vector3d());
+                    Vector3d then = physics.rewind().history().position(tick, own, new Vector3d());
                     helper.assertTrue(then != null, "the frame's tick recorded");
-                    var state = new com.lowdragmc.minebox3d.mc.sync.BodySyncPayload.State(
-                            901, then.x, then.y, then.z + 0.2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
+                    var state =
+                            new BodySyncPayload.State(901, then.x, then.y, then.z + 0.2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
                     physics.sync()
-                            .apply(new com.lowdragmc.minebox3d.mc.sync.BodySyncPayload(
-                                    List.of(new com.lowdragmc.minebox3d.mc.sync.BodySyncPayload.Spawn(
+                            .apply(new BodySyncPayload(
+                                    List.of(new BodySyncPayload.Spawn(
                                             901,
-                                            com.lowdragmc.entitystudio.runtime.movement.PhysicsMovementTarget.BODY_NAME,
+                                            PhysicsMovementTarget.BODY_NAME,
                                             0,
-                                            com.lowdragmc.minebox3d.mc.entity.EntityShapes.tagOf(walker),
+                                            EntityShapes.tagOf(walker),
                                             0,
                                             List.of(),
                                             state,
@@ -334,11 +336,9 @@ public final class PhysicsVanillaEffectsGameTest {
                                     new int[0],
                                     false,
                                     0,
-                                    com.lowdragmc.minebox3d.mc.sync.BodySyncPayload.NO_FRAME));
+                                    BodySyncPayload.NO_FRAME));
                     runs[0] = physics.rewind().resimulations();
-                    physics.sync()
-                            .apply(new com.lowdragmc.minebox3d.mc.sync.BodySyncPayload(
-                                    List.of(), List.of(state), new int[0], false, 0, frame));
+                    physics.sync().apply(new BodySyncPayload(List.of(), List.of(state), new int[0], false, 0, frame));
                     mark[3] = walker.getZ();
                 })
                 .thenExecuteAfter(10, () -> {
@@ -371,10 +371,7 @@ public final class PhysicsVanillaEffectsGameTest {
         MoverPrefabs.giveBody(body, () -> {
             ESObject root = new ESObject(physics ? "Physical" : "Swept");
             CharacterMovementComponent mover = new CharacterMovementComponent();
-            mover.setRigidBodies(
-                    physics
-                            ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
-                            : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS);
+            mover.setRigidBodies(physics ? RigidBodyInteraction.PHYSICS : RigidBodyInteraction.WALLS);
             root.addComponent(mover);
             return root;
         });

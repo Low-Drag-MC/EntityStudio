@@ -10,21 +10,14 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.GraphLayeredMove;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets;
 import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -106,10 +99,7 @@ class MoveGraphCompilerTest {
 
     /** One generate with the default mixer: the combination's mix mode, or null when nothing ran. */
     private MoveMixMode mixed(LayeredMoveGroup group) {
-        return group.generate(
-                        state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out)
-                ? out.mixMode
-                : null;
+        return group.generate(state, input, env, settings, new MovementMixer(), out) ? out.mixMode : null;
     }
 
     // ---- the tests ----
@@ -391,7 +381,7 @@ class MoveGraphCompilerTest {
                 .findFirst()
                 .orElseThrow();
         ExprCompiler compiler = new ExprCompiler(
-                index, table(new String[0], new VarType[0], new float[0]), report, true, new java.util.HashSet<>());
+                index, table(new String[0], new VarType[0], new float[0]), report, true, new HashSet<>());
         assertNull(compiler.compile(source, "out"));
         assertTrue(
                 report.errors().toString().contains("movement graph"),

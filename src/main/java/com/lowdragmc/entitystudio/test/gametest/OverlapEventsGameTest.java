@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.collision.VolumeOverlapEvent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -26,6 +27,7 @@ import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3f;
 
 /**
  * <b>Overlaps, from both sides</b> — doc 41 §6.1–§6.2: Unreal's component events on both volumes of a
@@ -120,10 +122,7 @@ public final class OverlapEventsGameTest {
     }
 
     private static List<ColliderComponent> carrying(
-            GameTestHelper helper,
-            Pig pig,
-            java.util.function.BiConsumer<String, ColliderComponent> setup,
-            String... names) {
+            GameTestHelper helper, Pig pig, BiConsumer<String, ColliderComponent> setup, String... names) {
         var tree = MoverPrefabs.giveBody(pig, () -> {
             ESObject root = new ESObject("body");
             for (String name : names) {
@@ -152,9 +151,7 @@ public final class OverlapEventsGameTest {
      * meets beside its volumes, as Unreal's meets a capsule beside a weapon — is not a second pair.
      */
     private static void volumesOnly(String name, ColliderComponent volume) {
-        volume.setResponse(
-                com.lowdragmc.entitystudio.core.collision.CollisionChannels.BODY_ID,
-                com.lowdragmc.entitystudio.core.collision.ChannelResponse.IGNORE);
+        volume.setResponse(CollisionChannels.BODY_ID, ChannelResponse.IGNORE);
     }
 
     /** A trigger on {@code pig} — the preset: it notices bodies and lit blades, and reports them. */
@@ -845,8 +842,7 @@ public final class OverlapEventsGameTest {
 
             trigger.owner().transform().localScale(1.2f, 1.2f, 1.2f);
             ticks(2, cloud, pig);
-            assertEq(
-                    helper, "scaled, the volume is bigger", 1.2f, trigger.worldScale(new org.joml.Vector3f()).x, 1e-3f);
+            assertEq(helper, "scaled, the volume is bigger", 1.2f, trigger.worldScale(new Vector3f()).x, 1e-3f);
             trigger.shape().radius = 1.4f;
             ticks(2, cloud, pig);
             trigger.setResponse(
@@ -886,7 +882,7 @@ public final class OverlapEventsGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig left = ESGameTestHelpers.pig(helper, new BlockPos(3, 2, 3));
         Pig right = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 3));
-        java.util.function.BiConsumer<String, ColliderComponent> onlyEachOther = (name, volume) -> {
+        BiConsumer<String, ColliderComponent> onlyEachOther = (name, volume) -> {
             volume.setResponseToAll(ChannelResponse.IGNORE);
             volume.setObjectType(CollisionChannels.TRIGGER_ID);
             volume.setResponse(CollisionChannels.TRIGGER_ID, ChannelResponse.OVERLAP);
@@ -1105,12 +1101,10 @@ public final class OverlapEventsGameTest {
         Pig right = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 3));
         // ⚠️ Seeing only each other: triggers by type that answer triggers alone, which nothing else in
         // this batch is — its other scenes stand a few blocks off, and their spheres answer everything
-        java.util.function.BiConsumer<String, ColliderComponent> onlyEachOther = (name, volume) -> {
-            volume.setResponseToAll(com.lowdragmc.entitystudio.core.collision.ChannelResponse.IGNORE);
-            volume.setObjectType(com.lowdragmc.entitystudio.core.collision.CollisionChannels.TRIGGER_ID);
-            volume.setResponse(
-                    com.lowdragmc.entitystudio.core.collision.CollisionChannels.TRIGGER_ID,
-                    com.lowdragmc.entitystudio.core.collision.ChannelResponse.OVERLAP);
+        BiConsumer<String, ColliderComponent> onlyEachOther = (name, volume) -> {
+            volume.setResponseToAll(ChannelResponse.IGNORE);
+            volume.setObjectType(CollisionChannels.TRIGGER_ID);
+            volume.setResponse(CollisionChannels.TRIGGER_ID, ChannelResponse.OVERLAP);
         };
         ColliderComponent a = carrying(helper, left, onlyEachOther, "A").get(0);
         ColliderComponent b = carrying(helper, right, onlyEachOther, "B").get(0);

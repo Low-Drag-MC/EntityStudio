@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.PosePool;
 import java.util.function.Consumer;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Calls an animation layer — Unreal's {@code Linked Anim Layer} node (design doc 06 §5.15).
@@ -70,7 +71,7 @@ public final class LinkedAnimLayerNode extends AnimNode {
      *         input pose names), in which case nothing changes — a mismatched link would produce
      *         a plausible-looking wrong pose rather than an error.
      */
-    public boolean link(AnimGraphInstance instance, @org.jetbrains.annotations.Nullable AnimGraphInstance impl) {
+    public boolean link(AnimGraphInstance instance, @Nullable AnimGraphInstance impl) {
         Link link = state(instance);
         if (link == null) {
             return false;
@@ -87,7 +88,7 @@ public final class LinkedAnimLayerNode extends AnimNode {
     }
 
     /** The instance currently implementing this call site, or {@code null} for Self. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public AnimGraphInstance linkedImplementation(AnimGraphInstance instance) {
         Link link = state(instance);
         return link == null ? null : link.impl;
@@ -156,7 +157,7 @@ public final class LinkedAnimLayerNode extends AnimNode {
         }
     }
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private Link state(AnimGraphInstance instance) {
         return stateSlot < 0 || !(instance.nodeState(stateSlot) instanceof Link link) ? null : link;
     }
@@ -166,7 +167,7 @@ public final class LinkedAnimLayerNode extends AnimNode {
      * once with the instance so a call site costs no allocation per frame.
      */
     static final class Link {
-        @org.jetbrains.annotations.Nullable
+        @Nullable
         AnimGraphInstance impl;
 
         boolean busy;

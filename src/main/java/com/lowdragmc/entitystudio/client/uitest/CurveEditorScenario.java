@@ -43,6 +43,8 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.io.File;
 import java.time.DayOfWeek;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Function;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
@@ -408,7 +410,7 @@ public class CurveEditorScenario implements UIScenario {
                             "open Presets",
                             Component.translatable("es.curve.presets").getString());
                     g.waitUntil("every preset, each once", ctx -> {
-                                java.util.List<String> said = new java.util.ArrayList<>();
+                                List<String> said = new ArrayList<>();
                                 for (var leaf : ctx.query()
                                         .select(".__menu_leaf-node__")
                                         .list()) {

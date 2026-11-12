@@ -7,12 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.VectorCurve;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -37,10 +32,7 @@ class JumpMovesTest {
     private MoveMixMode generate(LayeredMoveGroup group, float dt) {
         input.dt = dt;
         out.reset();
-        return group.generate(
-                        state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out)
-                ? out.mixMode
-                : null;
+        return group.generate(state, input, env, settings, new MovementMixer(), out) ? out.mixMode : null;
     }
 
     // ---- JumpImpulseMove ----

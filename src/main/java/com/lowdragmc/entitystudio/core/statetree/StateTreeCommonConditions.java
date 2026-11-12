@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -266,7 +267,7 @@ public final class StateTreeCommonConditions {
          */
         @Override
         public void onBindingChanged(
-                java.util.UUID id,
+                UUID id,
                 @Nullable Object instanceData,
                 PropertyBindingPath source,
                 PropertyBindingPath target,

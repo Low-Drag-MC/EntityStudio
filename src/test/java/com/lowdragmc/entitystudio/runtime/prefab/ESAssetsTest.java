@@ -17,6 +17,7 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.nbt.CompoundTag;
@@ -448,8 +449,7 @@ class ESAssetsTest {
 
             CompoundTag read = ESAssets.forServer().get(ESAssetKinds.BLUEPRINT, AssetFile.refFor(file));
             assertNotNull(read);
-            assertEquals(
-                    java.util.Set.of(ESAssetKinds.BLUEPRINT_IR_SEGMENT, ExposedVariables.SEGMENT), read.getAllKeys());
+            assertEquals(Set.of(ESAssetKinds.BLUEPRINT_IR_SEGMENT, ExposedVariables.SEGMENT), read.getAllKeys());
         } finally {
             AssetsDir.restore();
         }

@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
 import com.lowdragmc.entitystudio.core.movement.layered.RadialImpulseMove;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.LayeredMoveClass;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -568,8 +569,7 @@ public final class BuiltInMoveGraphsGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aMoveMadeInJavaWithNothingSetIsTheDeclaredOne(GameTestHelper helper) {
-        LayeredMove made = com.lowdragmc.entitystudio.runtime.movement.LayeredMoveClass.of(
-                        BuiltInMoveGraphs.JUMP_TO.toString())
+        LayeredMove made = LayeredMoveClass.of(BuiltInMoveGraphs.JUMP_TO.toString())
                 .with("Jump Height", 3f)
                 .create(null);
         if (!(made instanceof JumpToMove jump)) {

@@ -5,10 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
-import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import java.util.ArrayList;
@@ -127,7 +124,7 @@ class PlayerInputComponentHooksTest {
         PlayerInputComponent plain = new PlayerInputComponent();
         plain.externalIntent().moveVelocity(1f, 0f, -2f).suggestMode("es:flying");
         CharacterIntentBlock asked = produce(plain, 0);
-        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY, asked.moveInputType);
+        assertEquals(MoveInputType.VELOCITY, asked.moveInputType);
         assertEquals(-2f, asked.velocity.z, 0f);
         assertEquals("es:flying", asked.suggestedMovementMode);
     }

@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -53,8 +54,7 @@ public final class MeshThumbnails {
     private static final int MAX_PICTURES = 96;
 
     private static final ExecutorService READERS = Executors.newFixedThreadPool(
-            Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1)),
-            new java.util.concurrent.ThreadFactory() {
+            Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1)), new ThreadFactory() {
                 private final AtomicInteger count = new AtomicInteger();
 
                 @Override

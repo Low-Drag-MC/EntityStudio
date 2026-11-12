@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
@@ -10,13 +11,8 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceProviderType;
 import java.io.File;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.NotNull;
@@ -64,7 +60,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
      * <p>Concurrent because the decode now happens on whichever thread asked, while the scan runs on
      * the screen tick.
      */
-    private final Map<IResourcePath, T> contents = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<IResourcePath, T> contents = new ConcurrentHashMap<>();
 
     private final Map<File, Long> resourcesLastModified = new LinkedHashMap<>();
     /**
@@ -74,7 +70,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
      */
     private volatile Map<IResourcePath, File> known = Map.of();
     /** {@link #known}'s order, kept separately because an immutable map does not promise one. */
-    private volatile java.util.List<IResourcePath> order = java.util.List.of();
+    private volatile List<IResourcePath> order = List.of();
     /**
      * Display-name overrides for plain-name collisions across sources: the first file (sorted
      * uuid order) keeps the plain name — legacy name references stay valid — and later ones
@@ -217,8 +213,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         }
         sourceNamesListedThisScan = true;
         try {
-            var instance =
-                    com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource.INSTANCE.getResourceInstance();
+            var instance = SourceModelResource.INSTANCE.getResourceInstance();
             for (var entry : instance.listAllResourceEntries()) {
                 var source = entry.getResource();
                 if (source != null) {
@@ -310,7 +305,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
             // built fresh and published at the end, so a reader on another thread only ever sees a
             // complete list — see the note on `known`
             var paths = new HashMap<IResourcePath, File>();
-            var ordered = new java.util.ArrayList<IResourcePath>();
+            var ordered = new ArrayList<IResourcePath>();
             var uuidDirs = cacheRoot.listFiles(File::isDirectory);
             if (uuidDirs != null) {
                 Arrays.sort(uuidDirs, Comparator.comparing(File::getName));
@@ -363,7 +358,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
             // published together and only after the walk, so `known.get(path)` and the listing
             // always agree with each other
             known = Map.copyOf(paths);
-            order = java.util.List.copyOf(ordered);
+            order = List.copyOf(ordered);
             if (changed) {
                 resourceInstance.clearCache();
             }
@@ -400,10 +395,10 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         if (paths.remove(path) == null) {
             return;
         }
-        var ordered = new java.util.ArrayList<>(order);
+        var ordered = new ArrayList<>(order);
         ordered.remove(path);
         known = Map.copyOf(paths);
-        order = java.util.List.copyOf(ordered);
+        order = List.copyOf(ordered);
         resourcesLastModified.remove(file);
     }
 

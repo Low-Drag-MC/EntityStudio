@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Which drawer draws which kind of component — the client-only half of the component registry.
@@ -60,7 +62,7 @@ public final class ComponentDrawers {
     }
 
     /** The kinds drawn some other way than by a drawer — an effect Photon draws — whose bounds nothing here knows. */
-    private static final java.util.Set<ESComponentType> DRAWN_ELSEWHERE = new java.util.HashSet<>();
+    private static final Set<ESComponentType> DRAWN_ELSEWHERE = new HashSet<>();
 
     /** A kind drawn some other way than by a drawer: where it draws, nobody here can say ({@link #bounds}). */
     public static void drawnElsewhere(ESComponentType type) {

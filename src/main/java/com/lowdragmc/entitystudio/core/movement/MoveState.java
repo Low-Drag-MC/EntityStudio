@@ -2,12 +2,15 @@ package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierGroup;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -488,8 +491,7 @@ public final class MoveState {
      * rewinds it and a replay re-runs with it, and a modifier that lived outside the state would
      * be applied during the original tick and not during the replay of it.
      */
-    public final com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierGroup modifiers =
-            new com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierGroup();
+    public final MovementModifierGroup modifiers = new MovementModifierGroup();
 
     /**
      * This mover's slice of the named kind, created if it does not have one yet.
@@ -1001,12 +1003,12 @@ public final class MoveState {
      * up (doc 43), turned by {@link #worldToGravity}. With the world's up — no override — that turn
      * is nothing and this is the three angles as one rotation, as {@link Orientation} composes them.
      */
-    public org.joml.Quaternionf orientation(org.joml.Quaternionf dest) {
+    public Quaternionf orientation(Quaternionf dest) {
         Orientation.toQuaternion(yaw, pitch, roll, dest);
         if (!gravity.hasUp() && !gravity.hasGravity()) {
             return dest;
         }
-        return dest.premul(worldToGravity(new org.joml.Quaternionf()));
+        return dest.premul(worldToGravity(new Quaternionf()));
     }
 
     /**
@@ -1027,7 +1029,7 @@ public final class MoveState {
      * doing so whichever way is up, and only what leaves the simulation — a drawn body, a world
      * direction — turns by this.
      */
-    public org.joml.Quaternionf worldToGravity(org.joml.Quaternionf dest) {
+    public Quaternionf worldToGravity(Quaternionf dest) {
         if (!gravity.hasUp() && !gravity.hasGravity()) {
             return dest.identity();
         }
@@ -1052,7 +1054,7 @@ public final class MoveState {
      *
      * @return what {@code change} returned — whether anything changed
      */
-    public boolean turningWithUp(java.util.function.BooleanSupplier change) {
+    public boolean turningWithUp(BooleanSupplier change) {
         Vector3f before = up(new Vector3f());
         boolean changed = change.getAsBoolean();
         if (changed) {

@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * A mode's answer to "given this intent, where do you want to go" — before anything touches the
@@ -87,8 +90,7 @@ public final class ProposedMove {
      * {@code CharacterMovementSettings.allowTurnDuringRootMotion}. Read only when
      * {@link #angularIsRootMotion}.
      */
-    public com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn rootMotionTurn =
-            com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn.MOVER_SETTING;
+    public RootMotionTurn rootMotionTurn = RootMotionTurn.MOVER_SETTING;
 
     /**
      * How fast the body should be turning, degrees per second. Unreal's
@@ -143,8 +145,7 @@ public final class ProposedMove {
      * change it for one tick, as Unreal's {@code GenerateMove} may. The combination's starts additive
      * and becomes the winning override's — see {@link MovementMixer#mixLayeredMove}.
      */
-    public com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode mixMode =
-            com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY;
+    public MoveMixMode mixMode = MoveMixMode.ADDITIVE_VELOCITY;
 
     /**
      * Turns the proposal's three directions — {@link #velocity}, {@link #delta} and
@@ -152,7 +153,7 @@ public final class ProposedMove {
      * or back out into the world. See {@code MoveSolver} for why a mode proposes in that frame
      * (doc 43). With the world's up there is nothing to turn.
      */
-    public void intoFrame(org.joml.Vector3fc up, boolean toLocal) {
+    public void intoFrame(Vector3fc up, boolean toLocal) {
         if (MovementUtils.isWorldUp(up)) {
             return;
         }
@@ -168,14 +169,14 @@ public final class ProposedMove {
     }
 
     public void reset() {
-        mixMode = com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY;
+        mixMode = MoveMixMode.ADDITIVE_VELOCITY;
         velocity.zero();
         delta.zero();
         directionIntent.zero();
         hasDirectionIntent = false;
         hasAngularVelocity = false;
         angularIsRootMotion = false;
-        rootMotionTurn = com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn.MOVER_SETTING;
+        rootMotionTurn = RootMotionTurn.MOVER_SETTING;
         angularYaw = 0f;
         angularPitch = 0f;
         angularRoll = 0f;

@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
@@ -95,13 +97,12 @@ class PrefabInstanceTest {
         }
 
         @Override
-        protected void defineState(com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<ESComponent> builder) {
+        protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
             super.defineState(builder);
             builder.as(StateProbe.class)
                     .utf(
                             "value",
-                            com.lowdragmc.entitystudio.core.state.ESStateField.NET
-                                    | com.lowdragmc.entitystudio.core.state.ESStateField.SAVE,
+                            ESStateField.NET | ESStateField.SAVE,
                             probe -> probe.value,
                             (probe, next) -> probe.value = next);
         }

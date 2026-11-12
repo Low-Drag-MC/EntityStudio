@@ -4,6 +4,8 @@ import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
@@ -34,7 +36,7 @@ public class RegistryBuiltinProvider<T> extends BuiltinResourceProvider<T> {
     private final Supplier<Map<String, T>> entries;
     private final Supplier<?> version;
     /** The ids last published, so that "nothing changed" costs one set comparison. */
-    private java.util.Set<String> published = java.util.Set.of();
+    private Set<String> published = Set.of();
 
     @Nullable
     private Object publishedVersion;
@@ -65,12 +67,12 @@ public class RegistryBuiltinProvider<T> extends BuiltinResourceProvider<T> {
     /** @return whether anything moved */
     private boolean sync() {
         Object nowVersion = version.get();
-        if (!java.util.Objects.equals(nowVersion, publishedVersion)) {
+        if (!Objects.equals(nowVersion, publishedVersion)) {
             publishedVersion = nowVersion;
             for (String stale : published) {
                 removeResource(createSubPath(stale));
             }
-            published = java.util.Set.of();
+            published = Set.of();
         }
         Map<String, T> now = entries.get();
         if (now.keySet().equals(published)) {

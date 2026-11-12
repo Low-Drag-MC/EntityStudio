@@ -6,17 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
-import com.lowdragmc.entitystudio.core.movement.FloorCheckResult;
-import com.lowdragmc.entitystudio.core.movement.ModeChangeRecord;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MovementMode;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.util.ArrayList;
@@ -256,9 +246,7 @@ class MoverBlackboardTest {
         public void onRegistered(String modeId, MoveEnv env) {
             events.add("registered, entry "
                     + env.rollbackBlackboard.createEntry(
-                            KEY,
-                            Integer.class,
-                            com.lowdragmc.entitystudio.core.movement.RollbackBlackboard.EntrySettings.event(2)));
+                            KEY, Integer.class, RollbackBlackboard.EntrySettings.event(2)));
         }
 
         @Override
@@ -299,8 +287,7 @@ class MoverBlackboardTest {
         }
 
         @Override
-        protected com.lowdragmc.entitystudio.core.movement.ModeTable buildModes(
-                com.lowdragmc.entitystudio.core.movement.ModeTable table) {
+        protected ModeTable buildModes(ModeTable table) {
             return table.put(new Declares(new ArrayList<>())).starting("test:reader");
         }
     }

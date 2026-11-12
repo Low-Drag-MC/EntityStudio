@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.notify.*;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
@@ -11,6 +12,7 @@ import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
@@ -94,17 +96,14 @@ public class AnimationComponent extends PoseSourceComponent {
 
     /** See {@link #setNotifyListener}. */
     @Nullable
-    private java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> notifyListener;
+    private Consumer<NotifyFire> notifyListener;
     /** What this clip crossed since the last dispatch, and which of its windows are open. */
-    private final com.lowdragmc.entitystudio.core.notify.NotifyQueue notifyQueue =
-            new com.lowdragmc.entitystudio.core.notify.NotifyQueue();
+    private final NotifyQueue notifyQueue = new NotifyQueue();
     /**
      * Delivers what the queue holds. No named target: there is no Event Graph here, so a named
      * notify reaches only the listener — the clip editor's highlight.
      */
-    private final com.lowdragmc.entitystudio.core.notify.NotifyDispatcher notifyDispatcher =
-            new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher(
-                    new com.lowdragmc.entitystudio.core.notify.NotifyEnvironment());
+    private final NotifyDispatcher notifyDispatcher = new NotifyDispatcher(new NotifyEnvironment());
     /**
      * Whether the next {@link #advance} should treat the playhead as having just arrived.
      *
@@ -332,7 +331,7 @@ public class AnimationComponent extends PoseSourceComponent {
     }
 
     /** Whether the window of one of the clip's state notifies is open. */
-    public boolean isNotifyStateOpen(com.lowdragmc.entitystudio.core.notify.NotifyEvent event) {
+    public boolean isNotifyStateOpen(NotifyEvent event) {
         return notifyDispatcher.isActive(event);
     }
 
@@ -563,7 +562,7 @@ public class AnimationComponent extends PoseSourceComponent {
     }
 
     /** The dispatcher's environment — a preview installs its scene here. */
-    public com.lowdragmc.entitystudio.core.notify.NotifyEnvironment notifyEnvironment() {
+    public NotifyEnvironment notifyEnvironment() {
         return notifyDispatcher.env();
     }
 
@@ -575,8 +574,7 @@ public class AnimationComponent extends PoseSourceComponent {
      * is looking, not playing: dragging the playhead across a footstep in the timeline should not
      * stamp a footprint, and Unreal's scrub does not fire notifies either.
      */
-    public void setNotifyListener(
-            @Nullable java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> listener) {
+    public void setNotifyListener(@Nullable Consumer<NotifyFire> listener) {
         if (notifyListener != null) {
             notifyDispatcher.removeListener(notifyListener);
         }

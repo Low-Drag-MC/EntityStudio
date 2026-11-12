@@ -13,6 +13,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import org.joml.Matrix3f;
@@ -115,9 +116,7 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
             double distance = Math.sqrt(eye.distanceSquared(pose.m30(), pose.m31(), pose.m32()));
             if (context.cull() == null
                     && context.hiddenInEditor() == null
-                    && !component
-                            .boundsSettings()
-                            .drawnAt(distance, distance, net.minecraft.world.entity.Entity.getViewScale())) {
+                    && !component.boundsSettings().drawnAt(distance, distance, Entity.getViewScale())) {
                 return;
             }
 

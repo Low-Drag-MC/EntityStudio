@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
@@ -16,6 +18,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -65,7 +68,7 @@ public class PrefabAssetScenario implements UIScenario {
         s.settleMs(800)
                 .step("write a prefab built from the fox", ctx -> ctx.put(PREFAB, EsFixtures.createPrefabFromFox()))
                 .check("it landed where the loader looks", ctx -> {
-                    var id = ctx.<net.minecraft.resources.ResourceLocation>get(PREFAB);
+                    var id = ctx.<ResourceLocation>get(PREFAB);
                     var file = PrefabLoader.fileFor(id);
                     ctx.log(id + " -> " + file);
                     return file.isFile();
@@ -195,7 +198,7 @@ public class PrefabAssetScenario implements UIScenario {
                             && EsUiTest.editor(ctx).sceneView.adapter.proxyFor(marker) != null;
                 })
                 .check("and the edit is in the file, not just in memory", ctx -> {
-                    var id = ctx.<net.minecraft.resources.ResourceLocation>get(PREFAB);
+                    var id = ctx.<ResourceLocation>get(PREFAB);
                     ESObject reread = new PrefabFile(PrefabLoader.fileFor(id)).readTree();
                     ctx.log("re-read prefab children = "
                             + (reread == null ? -1 : reread.childObjects().size()));
@@ -232,7 +235,7 @@ public class PrefabAssetScenario implements UIScenario {
                         ctx -> ctx.check(
                                 "saving wrote the file", EsUiTest.editor(ctx).savePrefab()))
                 .check("and the file says nothing about it — the eye never reached the asset", ctx -> {
-                    var id = ctx.<net.minecraft.resources.ResourceLocation>get(PREFAB);
+                    var id = ctx.<ResourceLocation>get(PREFAB);
                     ESObject reread = new PrefabFile(PrefabLoader.fileFor(id)).readTree();
                     ESObject marker = reread == null ? null : reread.findByName("Marker");
                     ctx.log("on disk: visible=" + (marker != null && marker.isVisible()) + " enabled="
@@ -248,7 +251,7 @@ public class PrefabAssetScenario implements UIScenario {
                     ctx.check("saving wrote the file", EsUiTest.editor(ctx).savePrefab());
                 })
                 .check("that IS in the file", ctx -> {
-                    var id = ctx.<net.minecraft.resources.ResourceLocation>get(PREFAB);
+                    var id = ctx.<ResourceLocation>get(PREFAB);
                     ESObject reread = new PrefabFile(PrefabLoader.fileFor(id)).readTree();
                     ESObject marker = reread == null ? null : reread.findByName("Marker");
                     ctx.log("on disk after switching it off: visible="
@@ -304,15 +307,11 @@ public class PrefabAssetScenario implements UIScenario {
             g.settleMs(1500)
                     .step("let the mount reach this client and its tick build a tree", ctx -> {})
                     .check("the client built the tree and the game is still running", ctx -> {
-                        var instance = com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(ctx.mc().player)
-                                .esInstance(MOUNT);
+                        var instance = IESEntity.of(ctx.mc().player).esInstance(MOUNT);
                         ctx.log("client instance = " + instance);
                         return instance != null;
                     })
-                    .checkServer(
-                            "and so did the server",
-                            sc -> com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(sc.player(), MOUNT)
-                                    != null);
+                    .checkServer("and so did the server", sc -> ESEntityRuntime.instance(sc.player(), MOUNT) != null);
         });
 
         s.teardownServer("unmount", sc -> sc.server()

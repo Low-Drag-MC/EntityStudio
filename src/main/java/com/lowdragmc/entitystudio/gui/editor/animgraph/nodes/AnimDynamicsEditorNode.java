@@ -1,10 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
-import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsChain;
-import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings;
-import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition;
-import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit;
-import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
+import com.lowdragmc.entitystudio.core.animdynamics.*;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -19,6 +15,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDe
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import net.minecraft.network.chat.Component;
 
@@ -255,7 +252,7 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
         List<BoneRef> refs = new ArrayList<>();
         refs.add(new BoneRef("rootBone", "es.node.option.bound_bone", boneOption("rootBone")));
         refs.add(new BoneRef("tipBone", "es.node.option.chain_end", boneOption("tipBone")));
-        if (com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSimSpaceType.BoneRelative.name()
+        if (AnimPhysSimSpaceType.BoneRelative.name()
                 .equals(readStringOption("simulationSpace", DEFAULTS.simulationSpace.name()))) {
             refs.add(new BoneRef(
                     "relativeSpaceBone", "es.anim_dynamics.relative_space_bone", boneOption("relativeSpaceBone")));
@@ -427,7 +424,7 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
      */
     private void write(String option, Object value) {
         if (getNodeModel() instanceof NodeModel model) {
-            setOptions(model, java.util.Map.of(option, value));
+            setOptions(model, Map.of(option, value));
         }
     }
 

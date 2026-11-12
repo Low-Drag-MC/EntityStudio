@@ -26,7 +26,9 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -232,7 +234,7 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
     /** A category's level in the menu: its folders, then its functions. */
     private static final class CategoryFolder {
         final String path;
-        final java.util.Map<String, CategoryFolder> children = new java.util.LinkedHashMap<>();
+        final Map<String, CategoryFolder> children = new LinkedHashMap<>();
         final List<Placed> entries = new ArrayList<>();
 
         CategoryFolder(String path) {

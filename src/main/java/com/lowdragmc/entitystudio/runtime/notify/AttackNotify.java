@@ -29,6 +29,7 @@ import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -82,7 +83,7 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
      * renamed it, which {@link #load} maps back. Those lowercase words are also what the dropdown row
      * reads — the configurator's accessor resolves a label the same way and never looks at the lang file.
      */
-    public enum SourceMode implements net.minecraft.util.StringRepresentable {
+    public enum SourceMode implements StringRepresentable {
         /** The volumes on the attacker's prefab of the attack type. */
         VOLUMES("volumes"),
         /** The window's own shape, on a bone. */

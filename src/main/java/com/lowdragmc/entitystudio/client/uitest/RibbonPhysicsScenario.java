@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.render.AnimDynamicsOutlines;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsChain;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
@@ -18,6 +19,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
@@ -87,8 +89,7 @@ public class RibbonPhysicsScenario implements UIScenario {
     private static final String CHAIN_OFF = "es.ribbon.chain_off";
     private static final String CHAIN_ON = "es.ribbon.chain_on";
     /** {@code AnimDynamicsOutlines.CHAIN} without its alpha — what the screen is searched for. */
-    private static final int CHAIN_COLOUR =
-            com.lowdragmc.entitystudio.client.render.AnimDynamicsOutlines.CHAIN & 0xFFFFFF;
+    private static final int CHAIN_COLOUR = AnimDynamicsOutlines.CHAIN & 0xFFFFFF;
 
     private static final String SAMPLES = "es.ribbon.samples";
     private static final String LEAN_SUM = "es.ribbon.lean_sum";
@@ -150,9 +151,7 @@ public class RibbonPhysicsScenario implements UIScenario {
                                             .withSuppressedOutput(),
                                     "es mount @s " + MOUNT + " " + prefab + " additive");
                 });
-        s.step(
-                "look at it from behind",
-                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        s.step("look at it from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
 
         s.group("worn, the chain is the six segments of a rig nothing imported", g -> {
             g.timeoutMs(20_000).waitUntil("the player's own copy of the blueprint resolves", ctx -> {

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -183,16 +184,8 @@ class MoveInputLocksTest {
                 "test:locks_dash",
                 Dash::new,
                 ESStateSchema.<Dash>builder()
-                        .bool(
-                                "pressed",
-                                com.lowdragmc.entitystudio.core.state.ESStateField.NET,
-                                d -> d.pressed,
-                                (d, v) -> d.pressed = v)
-                        .f32(
-                                "power",
-                                com.lowdragmc.entitystudio.core.state.ESStateField.NET,
-                                d -> d.power,
-                                (d, v) -> d.power = v)
+                        .bool("pressed", ESStateField.NET, d -> d.pressed, (d, v) -> d.pressed = v)
+                        .f32("power", ESStateField.NET, d -> d.power, (d, v) -> d.power = v)
                         .build());
         static final MoveInputField DASH = MoveInputField.button(TYPE, "dash", d -> d.pressed, (d, v) -> d.pressed = v);
         static final MoveInputField POWER = MoveInputField.value(

@@ -4,16 +4,20 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AuthoredAttributes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
@@ -70,7 +74,7 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
             Consumer<String> onUpdate,
             boolean forceUpdate,
             boolean allowNone,
-            java.util.function.Predicate<String> offered) {
+            Predicate<String> offered) {
         super(name, supplier, onUpdate, new Search(allowNone, offered), forceUpdate);
     }
 
@@ -80,15 +84,10 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
      * editor is; an empty pin is legal (it reads nothing), so empty is offered.
      */
     public static void registerPinEditor() {
-        com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers.setCustomConfigurable(
-                com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles.ATTRIBUTE,
-                (value, type) -> com.lowdragmc.lowdraglib2.configurator.IConfigurable.create(
-                        group -> group.addConfigurator(new AttributeConfigurator(
-                                "",
-                                () -> value.getValue() instanceof String id ? id : "",
-                                value::setValue,
-                                true,
-                                true))));
+        TypeHandleHelpers.setCustomConfigurable(
+                EsScriptTypeHandles.ATTRIBUTE,
+                (value, type) -> IConfigurable.create(group -> group.addConfigurator(new AttributeConfigurator(
+                        "", () -> value.getValue() instanceof String id ? id : "", value::setValue, true, true))));
     }
 
     /**
@@ -176,8 +175,7 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
         mui.ui.rootElement.addChild(picker);
     }
 
-    private record Search(boolean allowNone, java.util.function.Predicate<String> offered)
-            implements ISearchConfigurator<String> {
+    private record Search(boolean allowNone, Predicate<String> offered) implements ISearchConfigurator<String> {
 
         @Override
         public String defaultValue() {

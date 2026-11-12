@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.debug;
 
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import io.netty.buffer.ByteBuf;
 import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -172,7 +173,7 @@ public record AbilityDebugSnapshot(
             List<String> grantedTags,
             List<EffectMod> mods) {
 
-        private static final StreamCodec<io.netty.buffer.ByteBuf, List<String>> STRINGS =
+        private static final StreamCodec<ByteBuf, List<String>> STRINGS =
                 ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list());
         private static final StreamCodec<RegistryFriendlyByteBuf, List<EffectMod>> MODS =
                 EffectMod.STREAM_CODEC.apply(ByteBufCodecs.list());

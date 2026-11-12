@@ -34,6 +34,7 @@ import com.lowdragmc.entitystudio.test.gametest.TestPlatforms.Platform;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
@@ -524,8 +525,7 @@ public final class BasedMovementApiGameTest {
         GraphAuthoring.wire(model, entry, "next", translation, "trigger");
         NodeModel turn = setFrom(model, "turn", entry, "turn", 600, 0);
         GraphAuthoring.wire(model, translation, "next", turn, "trigger");
-        var count = (VariableDeclarationModelBase) model.createVariable(
-                "count", float.class, 0f, com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var count = (VariableDeclarationModelBase) model.createVariable("count", float.class, 0f, VariableKind.LOCAL);
         var readCount = model.createVariableNode(count, new Vector2f(600, -200), null, null);
         NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(800, -200));
         model.createWire(GraphAuthoring.port(add, PortIds.in(1), true), readCount.getOutputPort());

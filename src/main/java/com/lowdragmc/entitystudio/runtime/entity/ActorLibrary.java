@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.entity;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -188,7 +189,7 @@ public final class ActorLibrary {
      * preview) reached here silently and read every answer as the actor standing at the other.
      */
     private static float nobody(String function) {
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+        WarnOnce.warn(
                 "actor-none:" + function,
                 "[es] {} ran with no actor — its "
                         + "Actor pin is unwired in a graph that runs for no body, or wired to nothing — and answered 0",

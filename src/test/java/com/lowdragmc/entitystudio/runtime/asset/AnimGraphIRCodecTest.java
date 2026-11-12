@@ -7,10 +7,12 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
 /** Round-trip semantics for {@link AnimGraphIRCodec} (arrays compared structurally, order preserved). */
@@ -20,12 +22,10 @@ public class AnimGraphIRCodecTest {
      * A four-wide type {@code core} does not define — <b>derived, not registered</b>. The bake path
      * stores type ids, so a type the animation system was never told about has to survive one.
      */
-    private static final VarType CUSTOM = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.of(
-            com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.handleFor(org.joml.Vector4f.class));
+    private static final VarType CUSTOM = EsVarTypes.of(EsVarTypes.handleFor(Vector4f.class));
 
     /** A zero-width type: no numbers to round-trip, only its identity and its place in the layout. */
-    private static final VarType REFERENCE = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.of(
-            com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.handleFor(Runnable.class));
+    private static final VarType REFERENCE = EsVarTypes.of(EsVarTypes.handleFor(Runnable.class));
 
     /**
      * A reference type nothing registered — the mod that defined it was removed — must come back

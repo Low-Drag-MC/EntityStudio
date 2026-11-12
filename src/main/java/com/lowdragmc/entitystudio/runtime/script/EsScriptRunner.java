@@ -1,12 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.kilagraph.graph.exec.EvaluationEnvironment;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
@@ -66,7 +69,7 @@ public final class EsScriptRunner {
      */
     private boolean running;
 
-    private final java.util.ArrayDeque<Object[]> deferred = new java.util.ArrayDeque<>();
+    private final ArrayDeque<Object[]> deferred = new ArrayDeque<>();
     /**
      * How deep runs may be in one another on one thread, whichever runners they are on — Unreal's
      * {@code GScriptRecurseLimit} ({@code ScriptCore.cpp:79}) — see {@link #deeper}.
@@ -127,8 +130,7 @@ public final class EsScriptRunner {
      * class that may never have been touched.
      */
     @Nullable
-    public static EsScriptRunner of(
-            @Nullable CompoundTag graphTag, java.util.function.Supplier<? extends EsScriptGraph> factory) {
+    public static EsScriptRunner of(@Nullable CompoundTag graphTag, Supplier<? extends EsScriptGraph> factory) {
         if (graphTag == null || graphTag.isEmpty()) {
             return null;
         }
@@ -143,7 +145,7 @@ public final class EsScriptRunner {
             // once for this saved graph and the place it broke: what carries it may ask again — an ability's grant
             // asks at each start — and a node class that is not there is not there the next time either
             StackTraceElement[] at = e.getStackTrace();
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "script-load-threw-"
                             + Integer.toHexString(System.identityHashCode(graphTag)) + "#"
                             + e.getClass().getName() + "@"
@@ -243,7 +245,7 @@ public final class EsScriptRunner {
         if (depth[0] >= RECURSE_LIMIT) {
             depth[1] = 1;
             NodeModel entry = entries.getFirst();
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "script-recursion-" + entry.getUid(),
                     "script runs went {} deep in one another — Unreal's infinite script recursion — at '{}': what was asked"
                             + " for after that was dropped until the outermost run ended",
@@ -351,7 +353,7 @@ public final class EsScriptRunner {
         }
         StackTraceElement[] at = e.getStackTrace();
         String place = e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString());
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+        WarnOnce.warn(
                 "graph-flow-threw-" + failuresSaidOn + "-" + failuresSaidAs + "#"
                         + Integer.toHexString(System.identityHashCode(failuresSaidFor)) + "-" + place,
                 e,

@@ -10,16 +10,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.ImportedIds;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
-import java.util.List;
-import java.util.Map;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
+import java.util.*;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
@@ -57,8 +53,7 @@ class PrefabConversionTest {
     }
 
     /** An animation source; an object takes one of those, whatever its kind — as the import's clip component and a blueprint. */
-    abstract static class PoseSource extends ESComponent
-            implements com.lowdragmc.entitystudio.runtime.prefab.IPoseSource {
+    abstract static class PoseSource extends ESComponent implements IPoseSource {
         String said = "";
 
         @Override
@@ -75,13 +70,13 @@ class PrefabConversionTest {
 
         @Nullable
         @Override
-        public com.lowdragmc.entitystudio.core.skeleton.Skeleton poseSkeleton() {
+        public Skeleton poseSkeleton() {
             return null;
         }
 
         @Nullable
         @Override
-        public com.lowdragmc.entitystudio.core.skeleton.ModelPose modelPose() {
+        public ModelPose modelPose() {
             return null;
         }
 
@@ -135,7 +130,7 @@ class PrefabConversionTest {
         return ResourceLocation.fromNamespaceAndPath("estest_conversion", path);
     }
 
-    private final Map<ResourceLocation, CompoundTag> files = new java.util.LinkedHashMap<>();
+    private final Map<ResourceLocation, CompoundTag> files = new LinkedHashMap<>();
     private PrefabUtility.Library library;
 
     @BeforeEach
@@ -176,7 +171,7 @@ class PrefabConversionTest {
             }
 
             @Override
-            public java.util.Collection<ResourceLocation> list() {
+            public Collection<ResourceLocation> list() {
                 return List.copyOf(files.keySet());
             }
         };
@@ -327,9 +322,9 @@ class PrefabConversionTest {
         ESObject copy = savedSwordAndACopy();
         ESObject blade = copy.findByName("blade");
         Marker marker = blade.getComponent(Marker.class);
-        java.util.UUID taken = marker.id();
+        UUID taken = marker.id();
         CompoundTag markerEnvelope = ESObject.writeComponent(marker);
-        markerEnvelope.putString("id", java.util.UUID.randomUUID().toString());
+        markerEnvelope.putString("id", UUID.randomUUID().toString());
         blade.removeComponent(marker);
         blade.addComponent(ESObject.readComponent(markerEnvelope, blade.uuid(), 0));
         CompoundTag wireEnvelope = ESObject.writeComponent(new Wire());
@@ -444,7 +439,7 @@ class PrefabConversionTest {
         ESObject copy = sword.copyWithNewIds();
         ESObject blade = copy.findByName("blade");
         blade.removeComponent(blade.getComponent(Marker.class));
-        java.util.UUID second = blade.getComponent(Marker.class).id();
+        UUID second = blade.getComponent(Marker.class).id();
 
         ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD, RECONNECT, library);
 
@@ -527,8 +522,8 @@ class PrefabConversionTest {
 
     // ---- the prefabs that name a prefab's objects: what its objects answering to new ids would break ----
 
-    private static java.util.Set<java.util.UUID> idsOf(ESObject tree) {
-        java.util.Set<java.util.UUID> ids = new java.util.HashSet<>();
+    private static Set<UUID> idsOf(ESObject tree) {
+        Set<UUID> ids = new HashSet<>();
         tree.forEachInSubtree(object -> ids.add(object.uuid()));
         return ids;
     }
@@ -583,7 +578,7 @@ class PrefabConversionTest {
         assertEquals(
                 List.of(),
                 PrefabUtility.dependentsNaming(
-                        SWORD, java.util.Set.of(sword.findByName("blade").uuid()), library),
+                        SWORD, Set.of(sword.findByName("blade").uuid()), library),
                 "only by the ids that go");
     }
 
@@ -617,16 +612,14 @@ class PrefabConversionTest {
         CompoundTag a = PrefabFile.toTag(new ESObject("a"));
         CompoundTag b = PrefabFile.toTag(new ESObject("b"));
         a.getCompound("root")
-                .getList("children", net.minecraft.nbt.Tag.TAG_COMPOUND)
-                .add(PrefabInstanceRecord.of(id("b"), java.util.UUID.randomUUID())
-                        .write());
+                .getList("children", Tag.TAG_COMPOUND)
+                .add(PrefabInstanceRecord.of(id("b"), UUID.randomUUID()).write());
         b.getCompound("root")
-                .getList("children", net.minecraft.nbt.Tag.TAG_COMPOUND)
-                .add(PrefabInstanceRecord.of(id("a"), java.util.UUID.randomUUID())
-                        .write());
+                .getList("children", Tag.TAG_COMPOUND)
+                .add(PrefabInstanceRecord.of(id("a"), UUID.randomUUID()).write());
         b.getCompound("root")
-                .getList("children", net.minecraft.nbt.Tag.TAG_COMPOUND)
-                .add(PrefabInstanceRecord.of(SWORD, java.util.UUID.randomUUID()).write());
+                .getList("children", Tag.TAG_COMPOUND)
+                .add(PrefabInstanceRecord.of(SWORD, UUID.randomUUID()).write());
         files.put(id("a"), a);
         files.put(id("b"), b);
 
@@ -1088,7 +1081,7 @@ class PrefabConversionTest {
     void whatIsNotAnOccurrencesTopOrIsAVariantsRootIsNotReplaced() {
         ESObject sword = knightWithASword();
         ESObject knight = sword.parent();
-        ESObject variant = new PrefabBaker(library).place(PrefabInstanceRecord.of(SWORD, java.util.UUID.randomUUID()));
+        ESObject variant = new PrefabBaker(library).place(PrefabInstanceRecord.of(SWORD, UUID.randomUUID()));
 
         assertFalse(PrefabUtility.replacePrefabAssetOfPrefabInstance(sword.findByName("blade"), SABRE, library)
                 .converted());
@@ -1192,7 +1185,7 @@ class PrefabConversionTest {
             }
 
             @Override
-            public java.util.Collection<ResourceLocation> list() {
+            public Collection<ResourceLocation> list() {
                 return library.list();
             }
         };

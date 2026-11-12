@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -63,12 +64,8 @@ public class AbpTreeNode implements ITreeNode<Object, Void> {
 
     /** The variable this row stands for, or null on any other kind. */
     @Nullable
-    public com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase variable() {
-        return key
-                        instanceof
-                        com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase variable
-                ? variable
-                : null;
+    public VariableDeclarationModelBase variable() {
+        return key instanceof VariableDeclarationModelBase variable ? variable : null;
     }
 
     /** The animation layer this row stands for, or null on any other kind. */

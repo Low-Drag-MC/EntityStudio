@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -147,7 +148,7 @@ public final class WarpFixtures {
      * into the world, the yaw by the tick's turn — the montage's, and no stick to compose with it.
      */
     public static final class Body {
-        public final org.joml.Vector3d position = new org.joml.Vector3d();
+        public final Vector3d position = new Vector3d();
         public float yaw;
         public float playRate = 1f;
         public float modelScale = 1f;

@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -35,7 +36,7 @@ public final class NavBenchCommands {
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
         LiteralArgumentBuilder<CommandSourceStack> run = Commands.literal("run");
         for (NavBench.Band band : NavBench.Band.values()) {
-            String name = band.name().toLowerCase(java.util.Locale.ROOT);
+            String name = band.name().toLowerCase(Locale.ROOT);
             run.then(Commands.argument("count", IntegerArgumentType.integer(1, 5000))
                     .then(Commands.literal(name)
                             .executes(context -> run(

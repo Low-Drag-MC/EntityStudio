@@ -18,9 +18,7 @@ import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReadings;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReport;
 import com.lowdragmc.entitystudio.runtime.debug.DebugNetwork;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.entity.*;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMoverReading;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -32,10 +30,13 @@ import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -307,18 +308,15 @@ public final class MoverDebugGameTest {
         // them. A library that built the tree afresh on each ask would give the two mounts different
         // ids, and the test would be about two prefabs rather than one prefab twice.
         ESObject[] template = new ESObject[1];
-        PrefabInstance body =
-                MoverPrefabs.giveBody(pig, com.lowdragmc.entitystudio.runtime.entity.ESMountFlags.CONTROL_ONLY, () -> {
-                    if (template[0] == null) {
-                        template[0] = new ESObject("Mover");
-                        template[0].addComponent(new CharacterMovementComponent());
-                    }
-                    return template[0];
-                });
-        com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(pig)
-                .addESMount(new com.lowdragmc.entitystudio.runtime.entity.ESMount(
-                        "wings", MoverPrefabs.REF, com.lowdragmc.entitystudio.runtime.entity.ESMountFlags.ADDITIVE));
-        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(pig);
+        PrefabInstance body = MoverPrefabs.giveBody(pig, ESMountFlags.CONTROL_ONLY, () -> {
+            if (template[0] == null) {
+                template[0] = new ESObject("Mover");
+                template[0].addComponent(new CharacterMovementComponent());
+            }
+            return template[0];
+        });
+        IESEntity.of(pig).addESMount(new ESMount("wings", MoverPrefabs.REF, ESMountFlags.ADDITIVE));
+        ESLevelRuntime.tick(pig);
         assertTrue(helper, "the body mount built", body != null);
         List<MovementComponent> movers = movers(pig);
         assertEq(helper, "two movers", 2, movers.size());
@@ -605,24 +603,21 @@ public final class MoverDebugGameTest {
         helper.succeed();
     }
 
-    private static final java.util.concurrent.atomic.AtomicReference<MovementComponent> BROKEN_ON_THE_WIRE =
-            new java.util.concurrent.atomic.AtomicReference<>();
+    private static final AtomicReference<MovementComponent> BROKEN_ON_THE_WIRE = new AtomicReference<>();
     private static final ComponentReading<MovementComponent, String> UNENCODABLE = ComponentReading.of(
             "estest:unencodable",
             MovementComponent.class,
-            net.minecraft.network.codec.StreamCodec.of(
-                    (net.minecraft.network.RegistryFriendlyByteBuf buf, String value) -> {
+            StreamCodec.of(
+                    (RegistryFriendlyByteBuf buf, String value) -> {
                         throw new IllegalStateException("a codec that cannot write");
                     },
                     buf -> ""),
             mover -> mover == BROKEN_ON_THE_WIRE.get() ? "taken" : null);
 
     /** Which mover {@link #THROWS} breaks on — every other it has nothing to say about. */
-    private static final java.util.concurrent.atomic.AtomicReference<MovementComponent> BROKEN =
-            new java.util.concurrent.atomic.AtomicReference<>();
+    private static final AtomicReference<MovementComponent> BROKEN = new AtomicReference<>();
 
-    private static final java.util.concurrent.atomic.AtomicInteger THROWN =
-            new java.util.concurrent.atomic.AtomicInteger();
+    private static final AtomicInteger THROWN = new AtomicInteger();
     /**
      * ⚠️ Throws for one mover only: the registry is global and GameTests share it, so a reading that threw
      * for every mover would be in every other mover test's readings — absent only because it throws.

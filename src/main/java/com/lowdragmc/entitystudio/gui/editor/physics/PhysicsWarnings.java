@@ -15,6 +15,7 @@ import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiPredicate;
@@ -95,7 +96,7 @@ final class PhysicsWarnings {
                             names,
                             select,
                             Kind.MASS_RATIO,
-                            String.format(java.util.Locale.ROOT, "%s ×%.0f", joint.name, ratio),
+                            String.format(Locale.ROOT, "%s ×%.0f", joint.name, ratio),
                             new PhysicsSelection.Body(child.bone),
                             new PhysicsSelection.Body(parent.bone));
                 }

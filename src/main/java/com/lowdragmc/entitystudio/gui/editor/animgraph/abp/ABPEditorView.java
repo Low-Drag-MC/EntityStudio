@@ -4,13 +4,21 @@ import com.google.common.util.concurrent.Runnables;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimDebugSource;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RigidBodyEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
+import com.lowdragmc.entitystudio.gui.editor.prefab.RigidBodyGizmo;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.VarTypeRows;
+import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -21,7 +29,9 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -30,10 +40,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -61,7 +68,7 @@ import org.jetbrains.annotations.Nullable;
  * protected per-element hook with no external listener seam, so unifying the two would mean
  * subclassing the selection choke point — deferred (doc 14 Q17).
  */
-public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gui.editor.animgraph.AnimDebugSource {
+public class ABPEditorView extends View implements AnimDebugSource {
 
     private static final String VIEW_NAME = "entitystudio.view.abp";
 
@@ -88,7 +95,7 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
     @Nullable
     private final SplittableWindow graphWindow;
     /** One editor per animation layer, created the first time that layer is opened. */
-    private final java.util.Map<AbpLayer, AbpGraphEditorView> layerEditors = new IdentityHashMap<>();
+    private final Map<AbpLayer, AbpGraphEditorView> layerEditors = new IdentityHashMap<>();
     /** The whole-document save handler, shared by every tab. */
     private final Consumer<CompoundTag> onSaved;
     /** The panes this editor owns, for the drag guard below. */
@@ -197,10 +204,7 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
     }
 
     /** Wraps a plain panel as a dockable pane. */
-    private static View pane(
-            String name,
-            com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture icon,
-            com.lowdragmc.lowdraglib2.gui.ui.UIElement content) {
+    private static View pane(String name, IGuiTexture icon, UIElement content) {
         View view = new View(name, icon);
         view.addChild(content);
         return view;
@@ -212,7 +216,7 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
             container.addView(view);
             panes.add(view);
             // and tell the shell to refuse it, so confinement holds in both directions
-            com.lowdragmc.entitystudio.gui.editor.DocumentPanes.confine(view);
+            DocumentPanes.confine(view);
         }
     }
 
@@ -244,10 +248,8 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
             if (model instanceof ICustomNodeModel custom && custom.getNode() instanceof AnimDynamicsEditorNode chain) {
                 return chain.boundBone();
             }
-            if (model instanceof ICustomNodeModel custom
-                    && custom.getNode()
-                            instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RigidBodyEditorNode) {
-                return com.lowdragmc.entitystudio.gui.editor.prefab.RigidBodyGizmo.FOCUS;
+            if (model instanceof ICustomNodeModel custom && custom.getNode() instanceof RigidBodyEditorNode) {
+                return RigidBodyGizmo.FOCUS;
             }
         }
         return "";
@@ -255,14 +257,14 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
 
     /** The preview viewport's blueprint driver — used by the client autotest harness. */
     @Nullable
-    public com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent previewDriver() {
+    public AnimationBlueprintComponent previewDriver() {
         return preview.driver();
     }
 
     /** The blueprint editor debugs its own preview — what every live overlay in its graphs reads. */
     @Nullable
     @Override
-    public com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent debugComponent() {
+    public AnimationBlueprintComponent debugComponent() {
         return preview.driver();
     }
 
@@ -277,7 +279,7 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
     }
 
     /** Outliner row elements in display order — used by the client autotest harness. */
-    public java.util.List<com.lowdragmc.lowdraglib2.gui.ui.UIElement> outlinerRows() {
+    public List<UIElement> outlinerRows() {
         return outliner.rowElements();
     }
 
@@ -288,9 +290,8 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
 
     private Component tabName() {
         // the asset's name, as every document tab says it — the path's own spelling carried the type suffix
-        String name = assetPath == null
-                ? Component.translatable(VIEW_NAME).getString()
-                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
+        String name =
+                assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
         return Component.literal(graphEditor.isDirty() ? name + " *" : name);
     }
 
@@ -352,7 +353,7 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
         // AnimPreviewPanel.dispose. Letting it become garbage frees nothing a component can notice.
         preview.dispose();
         for (View pane : panes) {
-            com.lowdragmc.entitystudio.gui.editor.DocumentPanes.release(pane);
+            DocumentPanes.release(pane);
         }
     }
 
@@ -409,7 +410,7 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
                     layerEditors.remove(layer);
                 }
                 panes.remove(closing);
-                com.lowdragmc.entitystudio.gui.editor.DocumentPanes.release(closing);
+                DocumentPanes.release(closing);
                 closing.clear();
             });
             layerEditors.put(layer, view);
@@ -540,10 +541,9 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
                 // pin, so it decides what the preview plays, and this is where values are tried out.
                 // The runtime-only kinds (Entity, Level) still get none — nothing here could name one.
                 if (type.isReference()) {
-                    var kind = com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.kindOf(
-                            variable.getDataTypeHandle());
+                    var kind = EsAssetTypeHandles.kindOf(variable.getDataTypeHandle());
                     if (kind != null) {
-                        group.addConfigurator(com.lowdragmc.entitystudio.runtime.prefab.InspectorFields.assetRef(
+                        group.addConfigurator(InspectorFields.assetRef(
                                 variable.getName(),
                                 kind,
                                 () -> liveReference(variable),
@@ -601,7 +601,7 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
     private String liveReference(VariableDeclarationModelBase variable) {
         var driver = preview.driver();
         var instance = driver == null ? null : driver.instance();
-        String declared = com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.readReference(variable);
+        String declared = EsVariableDefaults.readReference(variable);
         if (instance == null) {
             return declared == null ? "" : declared;
         }
@@ -723,16 +723,14 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
                     variable.getDataTypeHandle(),
                     false,
                     (word, handler) -> {
-                        String search = word.toLowerCase(java.util.Locale.ROOT);
+                        String search = word.toLowerCase(Locale.ROOT);
                         // whatever the Event Graph carries — a mod's type is selectable with no
                         // change here, and no registration with the animation system either
                         for (TypeHandle type : blueprint.eventGraph().graphModel.getVariableSupportTypes()) {
                             if (Thread.currentThread().isInterrupted()) {
                                 return; // the search runs off-thread; cancelled as the query moves
                             }
-                            if (type.getFriendlyName()
-                                    .toLowerCase(java.util.Locale.ROOT)
-                                    .contains(search)) {
+                            if (type.getFriendlyName().toLowerCase(Locale.ROOT).contains(search)) {
                                 handler.accept(type);
                             }
                         }

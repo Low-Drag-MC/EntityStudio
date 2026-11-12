@@ -26,10 +26,22 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditor
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -176,8 +188,7 @@ public final class SpiderExample {
         return install(
                 name,
                 CharacterExample.findSource("spider"),
-                CharacterExample.refOf(
-                        com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource.INSTANCE, "spider"));
+                CharacterExample.refOf(SourceModelResource.INSTANCE, "spider"));
     }
 
     /** Writes the blend space, the blueprint and the prefab, and hands back the prefab's id. */
@@ -201,7 +212,7 @@ public final class SpiderExample {
 
         // the import's own clip player has to go — two pose sources on one rig is two writers — but
         // its rig comes across first, or the blueprint has nothing to pose (FoxExample says more)
-        var clipPlayer = root.getComponent(com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent.class);
+        var clipPlayer = root.getComponent(AnimationComponent.class);
         var graph = new AnimationBlueprintComponent();
         if (clipPlayer != null) {
             graph.setSkeletonRef(clipPlayer.skeletonRef());
@@ -220,7 +231,7 @@ public final class SpiderExample {
         root.addComponent(mover);
         // …and something to drive it, so `/es walk 3` sends this spider somewhere: eight feet
         // standing still say nothing about foot placement
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        root.addComponent(new WalkForwardComponent());
         // …and the other way to drive it, which is the one worth looking at: WASD. The same three
         // components every playable character has — the bindings, the script that says what the
         // keys mean, and the declaration that they are live while this is worn. ⚠️ It sits happily
@@ -228,13 +239,13 @@ public final class SpiderExample {
         // player's recorded moves and never gathers anything else, so only one of the two is ever
         // heard (WalkForwardComponent says why).
         InputExample.Built input = InputExample.build(name);
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
+        root.addComponent(new PlayerInputComponent());
         // the controller the Look action turns — Unreal's AController, as every playable character carries one
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
-        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        root.addComponent(new ControllerComponent());
+        var script = new ScriptComponent();
         script.setScriptRef(input.scriptRef());
         root.addComponent(script);
-        var controls = new com.lowdragmc.entitystudio.runtime.input.InputContextComponent();
+        var controls = new InputContextComponent();
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);
         // …and something to see it with. The default third-person camera sits 4 blocks back, which
@@ -242,8 +253,7 @@ public final class SpiderExample {
         // person wearing it sees a wall of leg and none of the feet the example is about.
         // …a body the world can collide with, or three blocks of spider sit inside the wall it is
         // standing against (BODY_WIDTH says why it is the torso's size and not the whole animal's)
-        var body = new com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent()
-                .standing(BODY_WIDTH, BODY_HEIGHT, BODY_EYE);
+        var body = new BodyShapeComponent().standing(BODY_WIDTH, BODY_HEIGHT, BODY_EYE);
         // no other box: a spider has no crouch and no swimming pose, and a player's row left in would snap the box back
         // to
         // a player's 0.6 the moment its tag was held
@@ -252,12 +262,12 @@ public final class SpiderExample {
         root.addComponent(body);
         // a boom of its own and the lens on its end — the third-person template's two parts
         var boom = new ESObject("CameraBoom");
-        var arm = new com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent();
+        var arm = new SpringArmComponent();
         arm.targetArmLength = CAMERA_DISTANCE;
         arm.socketOffset.set(0f, CAMERA_HEIGHT, 0f);
         boom.addComponent(arm);
         var lens = new ESObject("FollowCamera");
-        lens.addComponent(new com.lowdragmc.entitystudio.runtime.camera.CameraComponent());
+        lens.addComponent(new CameraComponent());
         boom.addChild(lens);
         root.addChild(boom);
         return CharacterExample.writePrefab(name, root);
@@ -319,22 +329,8 @@ public final class SpiderExample {
         NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-700, -200));
         wire(event, found, "out", guard, "cond");
         wire(event, entry, "next", guard, "in");
-        NodeModel speed = CharacterExample.read(
-                event,
-                mover,
-                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
-                "getGroundSpeed",
-                -460,
-                -120);
-        NodeModel last = CharacterExample.set(
-                event,
-                guard,
-                "trueExec",
-                SPEED,
-                speed,
-                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT,
-                -240,
-                -200);
+        NodeModel speed = CharacterExample.read(event, mover, MovementComponent.class, "getGroundSpeed", -460, -120);
+        NodeModel last = CharacterExample.set(event, guard, "trueExec", SPEED, speed, MemberNodes.RESULT, -240, -200);
 
         // How much wider than authored the feet have to step. The blend space's walk sample is laid
         // out at the speed the clip actually covers (WALK_SPEED), so at that speed the ratio is 1
@@ -344,7 +340,7 @@ public final class SpiderExample {
         // authored (a standing spider would pull its feet in under itself), never wider than the
         // legs can reach, which is also where MAX_SPEED comes from.
         NodeModel stride = addNode(event, DivideNode.class, new Vector2f(-460, 40));
-        wire(event, speed, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, stride, "a");
+        wire(event, speed, MemberNodes.RESULT, stride, "a");
         setInputConstant(stride, "b", WALK_SPEED);
         CharacterExample.set(event, last, "next", STRIDE_SCALE, stride, "out", -240, 40);
 

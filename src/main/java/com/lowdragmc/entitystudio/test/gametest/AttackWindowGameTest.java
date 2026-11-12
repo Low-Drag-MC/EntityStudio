@@ -19,12 +19,14 @@ import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
 import com.lowdragmc.entitystudio.runtime.combat.Attacks;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -36,10 +38,16 @@ import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * <b>A swing that hits</b> — {@code AttackNotify} on a server, against real bodies in a real level
@@ -99,7 +107,7 @@ public final class AttackWindowGameTest {
     private record Scene(Attacker attacker, Pig right, Pig left, Montage montage) {
 
         /** Whether a body is one this scene put there — see {@link #swing}. */
-        boolean owns(@org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity entity) {
+        boolean owns(@Nullable Entity entity) {
             return entity == attacker.pig() || entity == right || (left != null && entity == left);
         }
     }
@@ -159,10 +167,7 @@ public final class AttackWindowGameTest {
 
     /** One of a body's volumes, by the name of the object it is on. */
     private static ColliderComponent part(Pig pig, String name) {
-        return part(
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT)
-                        .root(),
-                name);
+        return part(ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT).root(), name);
     }
 
     /** The same, on a tree the caller already has. */
@@ -275,13 +280,12 @@ public final class AttackWindowGameTest {
         Attacker attacker = scene.attacker();
         Montage montage = scene.montage();
         Swing swing = new Swing();
-        var listener = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig())
-                .onHit(hit -> {
-                    if (scene.owns(hit.target())) {
-                        swing.hits.add(hit);
-                        swing.onTick.add(swing.ticks);
-                    }
-                });
+        var listener = Body.of(attacker.pig()).onHit(hit -> {
+            if (scene.owns(hit.target())) {
+                swing.hits.add(hit);
+                swing.onTick.add(swing.ticks);
+            }
+        });
         try {
             int id = attacker.animation().montages().play(montage, MONTAGE_REF, 1f, 0f, true);
             assertTrue(helper, "the montage started", id > 0);
@@ -691,7 +695,7 @@ public final class AttackWindowGameTest {
         // ⚠️ The collider's ABSOLUTE position, not the hand object's transform: a sample is in level
         // space, because that is the space a drawing subtracts the camera from. Comparing against the
         // object's own (model-space, ~1.1) passed the whole floor's worth of Y as an error.
-        net.minecraft.world.phys.Vec3 blade = attacker.hand().worldPositionAbsolute();
+        Vec3 blade = attacker.hand().worldPositionAbsolute();
         assertEq(
                 helper,
                 "reported where the blade is, not at the body's origin",
@@ -857,7 +861,7 @@ public final class AttackWindowGameTest {
         if (wall) {
             for (int y = 2; y <= 6; y++) {
                 for (int z = 3; z <= 5; z++) {
-                    helper.setBlock(new BlockPos(4, y, z), net.minecraft.world.level.block.Blocks.STONE);
+                    helper.setBlock(new BlockPos(4, y, z), Blocks.STONE);
                 }
             }
         }
@@ -1057,7 +1061,7 @@ public final class AttackWindowGameTest {
      * tick; the arm {@value #ARM_LENGTH} out along it, carrying the blade.
      */
     private static Clip roundTheShoulder() {
-        org.joml.Quaternionf turned = new org.joml.Quaternionf().rotationY((float) Math.toRadians(SWING_DEGREES));
+        Quaternionf turned = new Quaternionf().rotationY((float) Math.toRadians(SWING_DEGREES));
         Track turn = new Track(
                 "spine", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 0.2f, 0.25f, 1f}, new float[] {
                     0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, turned.x, turned.y, turned.z, turned.w, turned.x, turned.y,
@@ -1107,12 +1111,11 @@ public final class AttackWindowGameTest {
         }
         List<Hit> hits = new ArrayList<>();
         Pig[] target = new Pig[1];
-        var listener = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig())
-                .onHit(hit -> {
-                    if (target[0] != null && hit.target() == target[0]) {
-                        hits.add(hit);
-                    }
-                });
+        var listener = Body.of(attacker.pig()).onHit(hit -> {
+            if (target[0] != null && hit.target() == target[0]) {
+                hits.add(hit);
+            }
+        });
         try {
             assertTrue(
                     helper,
@@ -1127,15 +1130,15 @@ public final class AttackWindowGameTest {
                     helper,
                     "the arm is posed before the swing",
                     attacker.handObject().transform().isDrivenByPose());
-            net.minecraft.world.phys.Vec3 arm = attacker.handObject().levelPosition();
-            org.joml.Vector3d start = new org.joml.Vector3d(arm.x, arm.y, arm.z);
+            Vec3 arm = attacker.handObject().levelPosition();
+            Vector3d start = new Vector3d(arm.x, arm.y, arm.z);
             double cx = attacker.pig().getX();
             double cz = attacker.pig().getZ();
-            org.joml.Vector3f radius = new org.joml.Vector3f((float) (start.x - cx), 0f, (float) (start.z - cz));
+            Vector3f radius = new Vector3f((float) (start.x - cx), 0f, (float) (start.z - cz));
             assertEq(helper, "the blade an arm's length from the shoulder", ARM_LENGTH, radius.length(), 1e-3f);
-            org.joml.Vector3f half = new org.joml.Quaternionf()
+            Vector3f half = new Quaternionf()
                     .rotationY((float) Math.toRadians(SWING_DEGREES / 2))
-                    .transform(new org.joml.Vector3f(radius));
+                    .transform(new Vector3f(radius));
             Pig body = pig(helper, new BlockPos(1, 2, 1));
             body.moveTo(cx + half.x, attacker.pig().getY(), cz + half.z, 0f, 0f);
             var tree = MoverPrefabs.giveBody(body, () -> {
@@ -1157,11 +1160,11 @@ public final class AttackWindowGameTest {
                 tick(attacker.pig());
             }
             // the premise: the swing went round the way "half way" was measured
-            net.minecraft.world.phys.Vec3 armAfter = attacker.handObject().levelPosition();
-            org.joml.Vector3d end = new org.joml.Vector3d(armAfter.x, armAfter.y, armAfter.z);
-            org.joml.Vector3f full = new org.joml.Quaternionf()
+            Vec3 armAfter = attacker.handObject().levelPosition();
+            Vector3d end = new Vector3d(armAfter.x, armAfter.y, armAfter.z);
+            Vector3f full = new Quaternionf()
                     .rotationY((float) Math.toRadians(SWING_DEGREES))
-                    .transform(new org.joml.Vector3f(radius));
+                    .transform(new Vector3f(radius));
             assertEq(helper, "the blade ended the swing where 150° round puts it (x)", cx + full.x, end.x, 0.01);
             assertEq(helper, "and (z)", cz + full.z, end.z, 0.01);
         } finally {

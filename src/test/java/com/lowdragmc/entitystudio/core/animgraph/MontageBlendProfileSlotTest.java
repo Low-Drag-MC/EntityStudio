@@ -26,7 +26,9 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -58,8 +60,7 @@ class MontageBlendProfileSlotTest {
         return new Skeleton(
                 joints,
                 new LocalPose(3),
-                java.util.Arrays.stream(profiles)
-                        .collect(java.util.stream.Collectors.toMap(BlendProfile::name, p -> p)));
+                Arrays.stream(profiles).collect(Collectors.toMap(BlendProfile::name, p -> p)));
     }
 
     /** A clip holding both the spine and the arm at {@code x} for a second. */

@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.core.warp;
 
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import java.util.Locale;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -56,13 +58,13 @@ public abstract class RootMotionModifier {
         /** Track seconds at which the window became active — {@code ActualStartTime}. */
         public float actualStartTime;
         /** Where the body's feet were then, world — {@code StartTransform}'s location. A double, see {@link WarpTarget}. */
-        public final org.joml.Vector3d start = new org.joml.Vector3d();
+        public final Vector3d start = new Vector3d();
         /** Which way it faced then, body yaw degrees — {@code StartTransform}'s rotation. */
         public float startYaw;
 
         public boolean hasCachedTarget;
         /** The target transform last applied, world — {@code CachedTargetTransform}. */
-        public final org.joml.Vector3d cachedTarget = new org.joml.Vector3d();
+        public final Vector3d cachedTarget = new Vector3d();
 
         public float cachedTargetYaw;
         /** Whether the warp point lookup was attempted, so a failed one is not retried every tick. */
@@ -158,12 +160,10 @@ public abstract class RootMotionModifier {
         public String toString() {
             // ROOT: compared between a server and a client by the debugger, which need not share a locale
             return phase
-                    + (phase == Phase.ACTIVE
-                            ? String.format(java.util.Locale.ROOT, " since %.3f", actualStartTime)
-                            : "")
+                    + (phase == Phase.ACTIVE ? String.format(Locale.ROOT, " since %.3f", actualStartTime) : "")
                     + (hasCachedTarget
                             ? String.format(
-                                    java.util.Locale.ROOT,
+                                    Locale.ROOT,
                                     " -> (%.2f, %.2f, %.2f) yaw %.1f",
                                     cachedTarget.x,
                                     cachedTarget.y,

@@ -4,6 +4,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
@@ -11,6 +12,8 @@ import com.lowdragmc.entitystudio.runtime.entity.ESStateReceiver;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.Arrays;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -142,7 +145,7 @@ public final class StudioEntityGameTest {
         // Added to the tree that is already there rather than by mounting a second prefab: the
         // fixtures install their prefab into a process-wide resolver, and GameTests in one batch run
         // concurrently — a test that swaps it is a test that can hand another test the wrong prefab
-        var extra = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("extra");
+        var extra = new ESObject("extra");
         extra.addComponent(new AnimationBlueprintComponent());
         blueprint.owner().addChild(extra);
         ESGameTestHelpers.tick(entity);
@@ -165,7 +168,7 @@ public final class StudioEntityGameTest {
 
         byte[] message = ESStateSync.queued(entity);
         assertTrue(helper, "one variable moved, so something is queued", message != null);
-        var in = com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(message);
+        var in = ESStateBytes.reading(message);
         assertEq(helper, "addressed to this entity", entity.getId(), in.varInt());
         assertEq(
                 helper,
@@ -218,7 +221,7 @@ public final class StudioEntityGameTest {
         byte[] message = ESStateSync.fullMessage(entity);
         assertTrue(helper, "but a new watcher is still told the lot", message != null);
 
-        var in = com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(message);
+        var in = ESStateBytes.reading(message);
         assertTrue(
                 helper,
                 "true at this frame, as every message is",
@@ -244,7 +247,7 @@ public final class StudioEntityGameTest {
         AnimationBlueprintComponent copy = ESGameTestHelpers.giveBlueprintReading(fresh, "Charge");
         ESGameTestHelpers.tick(fresh);
         var handle = ESLevelRuntime.forIncomingState(fresh);
-        handle.receive(java.util.Arrays.copyOfRange(message, bodyAt, message.length));
+        handle.receive(Arrays.copyOfRange(message, bodyAt, message.length));
         assertTrue(helper, "the snapshot applied", !ESStateReceiver.drain(handle));
         assertEq(
                 helper,
@@ -257,7 +260,7 @@ public final class StudioEntityGameTest {
 
     /** Where the one entity's part of a whole message starts: after its frame, its count and its id. */
     private static int bodyOf(byte[] message) {
-        var in = com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(message);
+        var in = ESStateBytes.reading(message);
         in.varLong();
         in.varInt();
         in.varInt();
@@ -283,7 +286,7 @@ public final class StudioEntityGameTest {
         ESGameTestHelpers.tick(entity);
 
         byte[] message = ESStateSync.fullMessage(entity);
-        byte[] body = java.util.Arrays.copyOfRange(message, bodyOf(message), message.length);
+        byte[] body = Arrays.copyOfRange(message, bodyOf(message), message.length);
 
         StudioEntity other = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 1));
         AnimationBlueprintComponent copy = ESGameTestHelpers.giveBlueprintReading(other, "Charge");
@@ -320,7 +323,7 @@ public final class StudioEntityGameTest {
         assertTrue(helper, "the entity declares a change every tick, which is the hard case", mover != null);
         var probe = new PrefabInstanceGameTest.StateProbe();
         probe.value = "before";
-        var extra = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("probe");
+        var extra = new ESObject("probe");
         extra.addComponent(probe);
         var tree = ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT);
         tree.root().addChild(extra);
@@ -352,11 +355,7 @@ public final class StudioEntityGameTest {
             // capturing reports nothing new only if something already published it — and the one
             // thing that could have is the audit, because nobody declared this change
             var schema = probe.stateSchema();
-            long unpublished = schema.capture(
-                    probe,
-                    schema.netMask(),
-                    probe.stateShadow(schema),
-                    new com.lowdragmc.entitystudio.core.state.ESStateBytes());
+            long unpublished = schema.capture(probe, schema.netMask(), probe.stateShadow(schema), new ESStateBytes());
             // ⚠️ First, that there is still something to audit. A tree rebuilt under this test — by a
             // level-wide reload running beside it — leaves the probe behind in the old one, and that
             // read as "expected 0, got 1": a missed audit, which it never was.
@@ -456,7 +455,7 @@ public final class StudioEntityGameTest {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         MoverPrefabs.giveNesting(entity);
 
-        var handle = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity);
+        var handle = ESEntityRuntime.of(entity);
         assertTrue(helper, "the tree exists", handle != null);
         ESGameTestHelpers.tick(entity);
 

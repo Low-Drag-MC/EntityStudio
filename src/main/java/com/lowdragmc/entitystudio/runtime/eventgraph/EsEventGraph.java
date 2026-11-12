@@ -2,12 +2,10 @@ package com.lowdragmc.entitystudio.runtime.eventgraph;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
-import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry;
+import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
+import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.BlueprintGraph;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
@@ -18,6 +16,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.IGraphCommand;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
@@ -25,6 +25,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -92,13 +93,13 @@ public class EsEventGraph extends EsScriptGraph {
         // Before any document is read: a blueprint naming a type nothing registered gets a numeric
         // placeholder of the recorded width, and for a reference that width is zero — so the
         // variable would come back as a nameless zero-wide number instead of a mover.
-        com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.init();
-        com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles.init();
+        EsVarTypes.init();
+        EsMovementTypeHandles.init();
         EsEventNodes.init();
         // the script members a blueprint reads — a mover's numbers, the maths — are the same nodes a script places
         MemberNodes.init();
-        com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles.init();
-        com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles.init();
+        EsScriptTypeHandles.init();
+        EsTagTypeHandles.init();
         if (initialize) {
             ensureFixedEntry();
         }
@@ -160,7 +161,7 @@ public class EsEventGraph extends EsScriptGraph {
      * One notify entry — {@code On Anim Notify}, or a state's begin / tick / end: where to start, and
      * which phase and which name it listens for.
      */
-    record NotifyHandler(NodeModel node, String filter, com.lowdragmc.entitystudio.core.notify.NotifyPhase phase) {}
+    record NotifyHandler(NodeModel node, String filter, NotifyPhase phase) {}
 
     /**
      * The graph's notify handlers, indexed once: this is a property of the graph, the graph is shared
@@ -241,7 +242,7 @@ public class EsEventGraph extends EsScriptGraph {
      * statement already read this run answers from its memory without stepping again
      * ({@code EsEventNodes.Memory}).
      */
-    java.util.List<com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel> statefulOutputs() {
+    List<PortModel> statefulOutputs() {
         var cached = statefulOutputs;
         if (cached == null) {
             cached = new ArrayList<>();
@@ -262,7 +263,7 @@ public class EsEventGraph extends EsScriptGraph {
     }
 
     @Nullable
-    private volatile java.util.List<com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel> statefulOutputs;
+    private volatile List<PortModel> statefulOutputs;
 
     /** "Where does this start" is not something an author should be able to delete. */
     public void restoreFixedNodesAfterDeserialize() {
@@ -452,10 +453,8 @@ public class EsEventGraph extends EsScriptGraph {
     }
 
     @Override
-    public boolean canExecuteCommand(com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.IGraphCommand command) {
-        if (command
-                instanceof
-                com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands.DeleteElementsCommand delete) {
+    public boolean canExecuteCommand(IGraphCommand command) {
+        if (command instanceof GraphCommands.DeleteElementsCommand delete) {
             return delete.elementsToDelete.stream().noneMatch(EsEventGraph::isFixedNode);
         }
         return super.canExecuteCommand(command);
@@ -481,13 +480,13 @@ public class EsEventGraph extends EsScriptGraph {
         // Before any document is read: a blueprint naming a type nothing registered gets a numeric
         // placeholder of the recorded width, and for a reference that width is zero — so the
         // variable would come back as a nameless zero-wide number instead of a mover.
-        com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.init();
+        EsVarTypes.init();
         List<TypeHandle> types = new ArrayList<>(BLUEPRINT_TYPES.getSupportTypes());
         types.add(EsTypeHandles.VECTOR);
         // Whatever EntityStudio and its add-ons put in the palette — a mover, and whatever a mod
         // offers. Listed rather than hard-coded because a mod's own type has to appear here for its
         // own nodes to be wirable, and it cannot edit this method.
-        for (TypeHandle handle : com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.offered()) {
+        for (TypeHandle handle : EsVarTypes.offered()) {
             if (!types.contains(handle)) {
                 types.add(handle);
             }

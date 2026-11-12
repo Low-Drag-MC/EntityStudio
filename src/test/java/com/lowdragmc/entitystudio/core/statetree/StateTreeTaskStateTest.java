@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContex
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TasksCompletion;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
+import java.util.function.IntConsumer;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -245,7 +246,7 @@ class StateTreeTaskStateTest extends StateTreeTestBase {
                 assertEquals(running, ts.taskStatus(i));
             }
         };
-        java.util.function.IntConsumer test1Expected = expected -> {
+        IntConsumer test1Expected = expected -> {
             assertFalse(ts.isCompleted());
             assertFalse(ts.hasAnyFailed());
             assertTrue(ts.hasAnyCompleted());

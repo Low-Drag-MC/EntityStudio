@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
@@ -608,7 +609,7 @@ public final class PhysicsBackendGameTest {
                     helper.assertTrue(
                             Math.abs(top - grown.getBbHeight()) < 0.05,
                             "grown with it: " + top + " of " + grown.getBbHeight());
-                    var mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(grown);
+                    var mover = ESEntityRuntime.mover(grown);
                     helper.assertTrue(
                             grown.onGround(),
                             "still standing: " + mover.modeId() + ", at y "

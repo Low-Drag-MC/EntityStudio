@@ -6,35 +6,54 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
-import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
-import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
+import com.lowdragmc.entitystudio.runtime.animation.*;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
 
 /**
  * <b>A variable that holds a mover</b> — design doc 14 §7.4, through the real nodes.
@@ -79,24 +98,17 @@ public final class ReferenceVariableGameTest {
         NodeModel entry = findCustom(event, EsEventNodes.Entry.class);
         NodeModel getMover = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-660, 0));
         ESGameTestHelpers.setOption(getMover, "var", "Mover");
-        NodeModel speed = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(
-                event,
-                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
-                "getGroundSpeed",
-                new Vector2f(-400, 0));
+        NodeModel speed =
+                GraphAuthoring.addFunction(event, MovementComponent.class, "getGroundSpeed", new Vector2f(-400, 0));
         NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-140, 0));
         ESGameTestHelpers.setOption(set, "var", "Speed");
-        ESGameTestHelpers.wire(
-                event, getMover, "out", speed, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
-        ESGameTestHelpers.wire(
-                event, speed, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, set, "value");
+        ESGameTestHelpers.wire(event, getMover, "out", speed, ScriptTargets.PORT);
+        ESGameTestHelpers.wire(event, speed, MemberNodes.RESULT, set, "value");
         ESGameTestHelpers.wire(event, entry, "next", set, "trigger");
         return blueprint;
     }
 
-    private static NodeModel findCustom(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
-            Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> nodeClass) {
+    private static NodeModel findCustom(GraphModel model, Class<? extends Node> nodeClass) {
         for (var node : model.getNodeModels()) {
             if (node instanceof NodeModel nodeModel
                     && node instanceof ICustomNodeModel custom
@@ -273,9 +285,7 @@ public final class ReferenceVariableGameTest {
                 helper,
                 "and it is the reference getter, never the float one",
                 inPose instanceof ICustomNodeModel poseCustom
-                        && poseCustom.getNode()
-                                instanceof
-                                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes.GetRef);
+                        && poseCustom.getNode() instanceof GetVariableEditorNodes.GetRef);
         // and the ordinary case is untouched — the choice must be about the type, not about drops
         assertTrue(
                 helper,
@@ -306,7 +316,7 @@ public final class ReferenceVariableGameTest {
     public static void aVectorVariablesGetterCanBuildItsPin(GameTestHelper helper) {
         AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(new AnimGraph(true));
         blueprint.renameVariable(blueprint.addVariable(VarType.VECTOR), "Velocity");
-        blueprint.renameVariable(blueprint.addVariable(EsVarTypes.handleFor(org.joml.Vector4f.class)), "Custom4");
+        blueprint.renameVariable(blueprint.addVariable(EsVarTypes.handleFor(Vector4f.class)), "Custom4");
 
         var event = blueprint.eventGraph().graphModel;
         NodeModel getVelocity = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class, new Vector2f(0, 0));
@@ -346,8 +356,8 @@ public final class ReferenceVariableGameTest {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(main);
 
-        TypeHandle stack = EsVarTypes.handleFor(net.minecraft.world.item.ItemStack.class);
-        TypeHandle wide = EsVarTypes.handleFor(org.joml.Vector4f.class);
+        TypeHandle stack = EsVarTypes.handleFor(ItemStack.class);
+        TypeHandle wide = EsVarTypes.handleFor(Vector4f.class);
         assertTrue(
                 helper,
                 "the blackboard offers types at all, which is what opens the table",
@@ -356,10 +366,9 @@ public final class ReferenceVariableGameTest {
         blueprint.renameVariable(blueprint.addVariable(stack), "Held");
         blueprint.renameVariable(blueprint.addVariable(wide), "Tint");
         blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "After");
-        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.set(blueprint.variable("After"), 7.5f);
+        EsVariableDefaults.set(blueprint.variable("After"), 7.5f);
 
-        var params = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.read(
-                AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint)));
+        var params = AnimGraphIRCodec.read(AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint)));
         assertEq(helper, "all three variables were baked", 3, params.variables().size());
         assertTrue(
                 helper,
@@ -410,7 +419,7 @@ public final class ReferenceVariableGameTest {
         AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(main);
         CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
         ESObject root = new ESObject();
-        PrefabInstance.in(ESGameTestHelpers.blueprintAssets("bp", ir, new net.minecraft.nbt.ListTag())
+        PrefabInstance.in(ESGameTestHelpers.blueprintAssets("bp", ir, new ListTag())
                         .build())
                 .editor(true)
                 .adopt(root);
@@ -422,7 +431,7 @@ public final class ReferenceVariableGameTest {
         var instance = component.instance();
         assertTrue(helper, "the graph built", instance != null);
 
-        java.util.List<String> held = new java.util.ArrayList<>();
+        List<String> held = new ArrayList<>();
         for (String field : new String[] {"resolver", "blendSpaceResolver"}) {
             collectCaptured(instance.binding(), field, held);
         }
@@ -437,7 +446,7 @@ public final class ReferenceVariableGameTest {
     }
 
     /** Class names of everything the named resolver field's lambda closed over. */
-    private static void collectCaptured(Object binding, String fieldName, java.util.List<String> into) {
+    private static void collectCaptured(Object binding, String fieldName, List<String> into) {
         try {
             var field = binding.getClass().getDeclaredField(fieldName);
             field.setAccessible(true);
@@ -460,17 +469,15 @@ public final class ReferenceVariableGameTest {
     public static void anOverriddenClipReachesTheGraph(GameTestHelper helper) {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(main);
-        var walk = blueprint.addVariable(com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
-                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP));
+        var walk = blueprint.addVariable(EsAssetTypeHandles.of(ESAssetKinds.CLIP));
         blueprint.renameVariable(walk, "Walk");
         // ⚠️ Said out loud, because a variable is LOCAL until an author widens it — Unreal's
         // "Instance Editable". The override layer is exactly the thing that scope gates, so a test
         // of it that did not set the scope would be testing the default rather than the feature.
-        walk.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
+        walk.setScope(VariableScope.EXPOSED);
 
         CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
-        net.minecraft.nbt.ListTag exposed =
-                com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.write(blueprint.variables());
+        ListTag exposed = ExposedVariables.write(blueprint.variables());
         assertEq(helper, "the blueprint exposes its Clip variable to whoever holds it", 1, exposed.size());
 
         ESObject root = new ESObject();
@@ -598,7 +605,7 @@ public final class ReferenceVariableGameTest {
      *              where a value the graph is supposed to READ has to be put
      */
     private static AnimGraphInstance runWith(
-            GameTestHelper helper, AnimationBlueprint blueprint, java.util.function.Consumer<AnimGraphInstance> prime) {
+            GameTestHelper helper, AnimationBlueprint blueprint, Consumer<AnimGraphInstance> prime) {
         CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
         CompoundTag event = blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
 
@@ -641,29 +648,17 @@ public final class ReferenceVariableGameTest {
         blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Speed");
 
         CompoundTag data = AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint);
-        java.io.File file = new java.io.File(
-                com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
-                "entitystudio/gametest/ServerReplicateProbe.es_abp.nbt");
-        assertTrue(
-                helper,
-                "the asset was written",
-                com.lowdragmc.entitystudio.runtime.asset.AssetFile.write(
-                        file, com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.ASSET_TYPE, data));
-        String ref = com.lowdragmc.entitystudio.runtime.asset.AssetFile.refFor(file);
+        File file = new File(LDLib2.getAssetsDir(), "entitystudio/gametest/ServerReplicateProbe.es_abp.nbt");
+        assertTrue(helper, "the asset was written", AssetFile.write(file, ExposedVariables.ASSET_TYPE, data));
+        String ref = AssetFile.refFor(file);
         assertTrue(helper, "and it has a reference under the assets directory", ref != null);
 
-        var server = com.lowdragmc.entitystudio.runtime.prefab.ESAssets.forServer();
-        var exposed = server.get(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLUEPRINT_EXPOSED, ref);
+        var server = ESAssets.forServer();
+        var exposed = server.get(ESAssetKinds.BLUEPRINT_EXPOSED, ref);
         assertTrue(helper, "the server found the projection", exposed != null);
-        assertTrue(
-                helper,
-                "the file carries a pose graph too",
-                data.contains(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLUEPRINT_IR_SEGMENT));
-        assertTrue(
-                helper,
-                "which a server does not load",
-                server.get(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLUEPRINT_IR, ref) == null);
-        var names = com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.replicatedNames(exposed);
+        assertTrue(helper, "the file carries a pose graph too", data.contains(ESAssetKinds.BLUEPRINT_IR_SEGMENT));
+        assertTrue(helper, "which a server does not load", server.get(ESAssetKinds.BLUEPRINT_IR, ref) == null);
+        var names = ExposedVariables.replicatedNames(exposed);
         assertTrue(helper, "and read Armed out of it", names.contains("Armed"));
         assertTrue(helper, "and only Armed", names.size() == 1);
         file.delete();
@@ -698,8 +693,7 @@ public final class ReferenceVariableGameTest {
         blueprint.renameVariable(quiet, "Speed");
 
         CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
-        net.minecraft.nbt.ListTag exposed =
-                com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.write(blueprint.variables());
+        ListTag exposed = ExposedVariables.write(blueprint.variables());
 
         ESObject root = new ESObject();
         PrefabInstance.in(ESGameTestHelpers.blueprintAssets("bp", ir, exposed).build())
@@ -719,10 +713,10 @@ public final class ReferenceVariableGameTest {
                 component.overriddenVariables().isEmpty());
 
         component.animContext().setBool("Armed", true).setFloat("Speed", 7f);
-        var wire = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
+        var wire = new ESStateBytes();
         component.animContext().write(wire);
-        var got = new com.lowdragmc.entitystudio.runtime.animation.AnimContext();
-        got.read(com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(wire.toByteArray()));
+        var got = new AnimContext();
+        got.read(ESStateBytes.reading(wire.toByteArray()));
 
         assertTrue(helper, "the ticked one is on the wire", got.getBool("Armed", false));
         assertTrue(helper, "and the unticked one is not", Math.abs(got.getFloat("Speed", -1f) + 1f) < 1e-6f);
@@ -781,20 +775,16 @@ public final class ReferenceVariableGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aReplicatedAssetReferenceSurvivesTheWire(GameTestHelper helper) {
-        VarType clip = EsVarTypes.of(com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
-                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP));
-        var sent = new com.lowdragmc.entitystudio.runtime.animation.AnimContext();
-        sent.set(
-                "Walk",
-                com.lowdragmc.entitystudio.runtime.animation.AnimContext.Value.ofObject(
-                        clip, "file(walk.es_animation.nbt)"));
+        VarType clip = EsVarTypes.of(EsAssetTypeHandles.of(ESAssetKinds.CLIP));
+        var sent = new AnimContext();
+        sent.set("Walk", AnimContext.Value.ofObject(clip, "file(walk.es_animation.nbt)"));
         sent.setFloat("Speed", 2f);
-        sent.setReplicated(java.util.Set.of("Walk", "Speed"));
+        sent.setReplicated(Set.of("Walk", "Speed"));
 
-        var wire = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
+        var wire = new ESStateBytes();
         sent.write(wire);
-        var got = new com.lowdragmc.entitystudio.runtime.animation.AnimContext();
-        got.read(com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(wire.toByteArray()));
+        var got = new AnimContext();
+        got.read(ESStateBytes.reading(wire.toByteArray()));
 
         var value = got.get("Walk");
         assertTrue(helper, "the clip reference arrived at all", value != null);
@@ -826,8 +816,7 @@ public final class ReferenceVariableGameTest {
         assertTrue(
                 helper,
                 "and so a Clip variable can be replicated",
-                EsVarTypes.canReplicate(com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
-                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP)));
+                EsVarTypes.canReplicate(EsAssetTypeHandles.of(ESAssetKinds.CLIP)));
 
         assertTrue(
                 helper,
@@ -853,8 +842,7 @@ public final class ReferenceVariableGameTest {
     @PrefixGameTestTemplate(false)
     public static void aClipIsADeclarableVariableType(GameTestHelper helper) {
         AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(new AnimGraph(true));
-        TypeHandle clip = com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
-                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP);
+        TypeHandle clip = EsAssetTypeHandles.of(ESAssetKinds.CLIP);
 
         assertTrue(
                 helper,
@@ -883,16 +871,14 @@ public final class ReferenceVariableGameTest {
     @PrefixGameTestTemplate(false)
     public static void anObjectOverrideReachesTheGraphOfEveryInstance(GameTestHelper helper) {
         AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(new AnimGraph(true));
-        var target = blueprint.addVariable(com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles.OBJECT);
+        var target = blueprint.addVariable(EsScriptTypeHandles.OBJECT);
         blueprint.renameVariable(target, "Target");
-        target.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
+        target.setScope(VariableScope.EXPOSED);
         CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
-        net.minecraft.nbt.ListTag exposed =
-                com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.write(blueprint.variables());
+        ListTag exposed = ExposedVariables.write(blueprint.variables());
 
         // the template, authored the way the editor authors it: on a live tree
-        net.minecraft.resources.ResourceLocation id =
-                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("estest", "abp_object_override");
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("estest", "abp_object_override");
         ESObject template = new ESObject("root");
         ESObject hand = new ESObject("hand");
         template.addChild(hand);
@@ -900,7 +886,7 @@ public final class ReferenceVariableGameTest {
         // and the other tests here call theirs "bp" — whose one reference lane is named "Walk"
         String blueprintRef = "bp_object_override";
         var library = ESGameTestHelpers.blueprintAssets(blueprintRef, ir, exposed)
-                .put(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.PREFAB, id.toString(), template)
+                .put(ESAssetKinds.PREFAB, id.toString(), template)
                 .build();
         AnimationBlueprintComponent authored = new AnimationBlueprintComponent();
         authored.setBlueprintRef(blueprintRef);
@@ -919,7 +905,7 @@ public final class ReferenceVariableGameTest {
         assertTrue(
                 helper,
                 "the author's pick is kept as a reference: " + authored.variableOverride("Target"),
-                authored.variableOverride("Target") instanceof com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef);
+                authored.variableOverride("Target") instanceof ESObjectRef);
         assertTrue(
                 helper,
                 "and the template's own graph reads it",

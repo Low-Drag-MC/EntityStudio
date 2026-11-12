@@ -15,18 +15,21 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
-import com.lowdragmc.lowdraglib2.uitest.TestContext;
-import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.*;
 import com.lowdragmc.minebox3d.mc.sync.SyncedBodies;
 import com.lowdragmc.minebox3d.physics.Body;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.levelgen.Heightmap;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -69,8 +72,7 @@ public class RigidLidCrateScenario implements UIScenario {
                     double x = player.getX() + 260, z = player.getZ() + 140;
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level()
-                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 30f);
                     player.setDeltaMovement(0, 0, 0);
                 })
@@ -238,8 +240,8 @@ public class RigidLidCrateScenario implements UIScenario {
                 ctx.require("the lid's body here", lid != null && lid.currentBody() != null);
                 lid.setEnableGravity(false);
                 var body = lid.currentBody();
-                org.joml.Vector3d at = body.position(new org.joml.Vector3d());
-                body.setTransform(at.x, at.y + 1, at.z, body.rotation(new org.joml.Quaternionf()));
+                Vector3d at = body.position(new Vector3d());
+                body.setTransform(at.x, at.y + 1, at.z, body.rotation(new Quaternionf()));
             });
             g.server(
                     "give the hinge its two again",
@@ -264,9 +266,7 @@ public class RigidLidCrateScenario implements UIScenario {
     }
 
     /** The server's barrel with a lid near the player: its hinge and its lid's rigid body. */
-    private static void forHinge(
-            com.lowdragmc.lowdraglib2.uitest.ServerContext sc,
-            java.util.function.BiConsumer<PhysicsConstraintComponent, RigidBodyComponent> use) {
+    private static void forHinge(ServerContext sc, BiConsumer<PhysicsConstraintComponent, RigidBodyComponent> use) {
         for (Entity entity :
                 sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(8))) {
             ESEntityRuntime runtime = entity instanceof StudioEntity ? ESEntityRuntime.of(entity) : null;
@@ -292,7 +292,7 @@ public class RigidLidCrateScenario implements UIScenario {
                 + EsUiTest.countPixelsOnScreen(PhysicsBodyOutlines.ASLEEP, 12);
     }
 
-    private static String text(java.util.function.Consumer<List<DebugLine>> describe) {
+    private static String text(Consumer<List<DebugLine>> describe) {
         List<DebugLine> lines = new ArrayList<>();
         describe.accept(lines);
         StringBuilder text = new StringBuilder();
@@ -327,8 +327,8 @@ public class RigidLidCrateScenario implements UIScenario {
      */
     @Nullable
     private static ESObject root(TestContext ctx) {
-        var crates = new java.util.ArrayList<>(EsUiTest.studioEntities(ctx));
-        crates.sort(java.util.Comparator.comparingDouble(crate -> crate.distanceToSqr(ctx.mc().player)));
+        var crates = new ArrayList<>(EsUiTest.studioEntities(ctx));
+        crates.sort(Comparator.comparingDouble(crate -> crate.distanceToSqr(ctx.mc().player)));
         for (StudioEntity crate : crates) {
             ESEntityRuntime runtime = ESEntityRuntime.of(crate);
             if (runtime == null) {

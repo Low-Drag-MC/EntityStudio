@@ -5,15 +5,7 @@ import static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram.OP_LOAD
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
-import com.lowdragmc.entitystudio.core.movement.ModeTable;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSolver;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
@@ -218,7 +210,7 @@ class GraphTurnGeneratorTest {
 
         state.modeId = MovementModes.WALKING;
         input.intent.set(0f, 0f, 1f);
-        com.lowdragmc.entitystudio.core.movement.Orientation.forward(90f, 0f, input.orientationIntent);
+        Orientation.forward(90f, 0f, input.orientationIntent);
 
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         MoveSolver.step(state, input, env, settings, modes, new Nowhere(), scratch);

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.lowdragmc.entitystudio.runtime.asset.MeshCodec;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 
@@ -35,9 +36,7 @@ class MorphTargetTest {
     void aMeshWithoutMorphTargetsWritesNothingForThem() {
         CompoundTag tag = MeshCodec.write(mesh(quad()));
         assertFalse(
-                tag.getList("submeshes", net.minecraft.nbt.Tag.TAG_COMPOUND)
-                        .getCompound(0)
-                        .contains("morphTargets"),
+                tag.getList("submeshes", Tag.TAG_COMPOUND).getCompound(0).contains("morphTargets"),
                 "a mesh with no shapes must be the file it was before shapes existed");
         assertEquals(0, MeshCodec.read(tag).submesh(0).morphTargetCount());
     }

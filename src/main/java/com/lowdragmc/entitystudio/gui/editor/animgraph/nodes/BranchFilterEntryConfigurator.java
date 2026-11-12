@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AbpRig;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop;
 import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -73,7 +74,7 @@ public class BranchFilterEntryConfigurator extends ValueConfigurator<BranchFilte
         // ⚠️ Labelled. Unreal's details panel draws these as two named rows, Bone Name and Blend
         // Depth; drawn inline to save width they became a name and a bare number, and a bare number
         // beside a bone name is not something anyone can be expected to read.
-        var depthLabel = new com.lowdragmc.lowdraglib2.gui.ui.elements.Label();
+        var depthLabel = new Label();
         depthLabel.setText(Component.translatable("es.node.option.branch_filter.depth"));
         depthLabel.textStyle(style -> style.textColor(TEXT_DIM).textShadow(false));
         depthLabel.layout(l -> l.flexShrink(0).marginLeft(3f).marginRight(2f));

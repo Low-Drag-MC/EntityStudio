@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.clip;
 
+import java.util.Arrays;
+
 /**
  * One <b>named float curve</b> carried by a {@link Clip} — Unreal's {@code FFloatCurve}, the
  * second of the three things its Animation Sequence editor exists to attach to a finished
@@ -92,12 +94,12 @@ public final class ClipCurve {
                 || o instanceof ClipCurve other
                         && name.equals(other.name)
                         && interp == other.interp
-                        && java.util.Arrays.equals(times, other.times)
-                        && java.util.Arrays.equals(values, other.values);
+                        && Arrays.equals(times, other.times)
+                        && Arrays.equals(values, other.values);
     }
 
     @Override
     public int hashCode() {
-        return 31 * (31 * name.hashCode() + interp.hashCode()) + java.util.Arrays.hashCode(times);
+        return 31 * (31 * name.hashCode() + interp.hashCode()) + Arrays.hashCode(times);
     }
 }

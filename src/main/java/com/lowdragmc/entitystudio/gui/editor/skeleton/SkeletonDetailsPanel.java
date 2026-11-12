@@ -28,7 +28,11 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Everything about this rig that is not a bone in a tree: which model to look at it on, the tables
@@ -87,9 +91,9 @@ public class SkeletonDetailsPanel extends UIElement {
     private final SkeletonPreviewPanel preview;
     private final Inspector inspector = new Inspector();
     /** Wraps a mutation as one undo step; set by the view. */
-    private java.util.function.BiConsumer<String, Runnable> editor = (key, mutation) -> mutation.run();
+    private BiConsumer<String, Runnable> editor = (key, mutation) -> mutation.run();
     /** Where the rig lives — the key the sidecar records its preview subject under. */
-    private java.util.function.Supplier<IResourcePath> assetPath = () -> null;
+    private Supplier<IResourcePath> assetPath = () -> null;
 
     /**
      * What the pane was last built out of; see {@link #signature()}. {@code null} until the first
@@ -99,13 +103,13 @@ public class SkeletonDetailsPanel extends UIElement {
      * raw NUL, which compiles and runs perfectly and makes the whole file <b>binary to git</b> — a
      * trap this package has now walked into four times. {@code null} cannot be typed wrong.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private String builtSignature;
     /** The two lists, which follow the document on their own — see {@link LiveRowList}. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private LiveRowList profileList;
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private LiveRowList entryList;
 
     public SkeletonDetailsPanel(SkeletonEditorState state, SkeletonPreviewPanel preview) {
@@ -125,12 +129,12 @@ public class SkeletonDetailsPanel extends UIElement {
         rebuild();
     }
 
-    public SkeletonDetailsPanel setEditor(java.util.function.BiConsumer<String, Runnable> editor) {
+    public SkeletonDetailsPanel setEditor(BiConsumer<String, Runnable> editor) {
         this.editor = editor;
         return this;
     }
 
-    public SkeletonDetailsPanel setAssetPath(java.util.function.Supplier<IResourcePath> assetPath) {
+    public SkeletonDetailsPanel setAssetPath(Supplier<IResourcePath> assetPath) {
         this.assetPath = assetPath;
         return this;
     }
@@ -323,7 +327,7 @@ public class SkeletonDetailsPanel extends UIElement {
      * The same, following a supplier — for a sentence about something the author can change while
      * looking at it, which must not wait for a rebuild that may be being held off.
      */
-    private static UIElement boundNote(java.util.function.Supplier<Component> text) {
+    private static UIElement boundNote(Supplier<Component> text) {
         Label label = new Label();
         label.bindDataSource(SupplierDataSource.of(text));
         label.textStyle(style -> style.textColor(TEXT_DIM)
@@ -340,7 +344,7 @@ public class SkeletonDetailsPanel extends UIElement {
      * <p>{@code setLabel} writes the text once, so a group titled "1 Blend Profiles" or
      * "Selected Bone — b_Head_05" went stale exactly when the pane's rebuild was being deferred.
      */
-    private static void bindTitle(ConfiguratorGroup group, java.util.function.Supplier<Component> title) {
+    private static void bindTitle(ConfiguratorGroup group, Supplier<Component> title) {
         group.label.bindDataSource(SupplierDataSource.of(title));
     }
 
@@ -455,7 +459,7 @@ public class SkeletonDetailsPanel extends UIElement {
         return profile == null ? BlendProfileMode.BLEND_MASK : profile.mode;
     }
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private SkeletonDocument.Profile selectedProfile() {
         String selected = state.selectedProfile();
         return selected == null ? null : state.document.profile(selected);
@@ -472,7 +476,7 @@ public class SkeletonDetailsPanel extends UIElement {
         return selected != null && state.document.hasEntry(selected, bone);
     }
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private SkeletonDocument.Entry entryFor(String bone) {
         String selected = state.selectedProfile();
         return selected == null ? null : state.document.entryFor(selected, bone);
@@ -484,7 +488,7 @@ public class SkeletonDetailsPanel extends UIElement {
     }
 
     /** Runs a mutation against whatever table is selected <b>when the click happens</b>, or not at all. */
-    private void onSelected(java.util.function.Consumer<String> mutation) {
+    private void onSelected(Consumer<String> mutation) {
         String selected = state.selectedProfile();
         if (selected != null) {
             mutation.accept(selected);

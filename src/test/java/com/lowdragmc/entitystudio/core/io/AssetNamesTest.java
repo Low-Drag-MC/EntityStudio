@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -135,9 +136,7 @@ class AssetNamesTest {
                 "and the lowercased one it used to be written as");
 
         assertEquals(
-                java.util.List.of("skin_a"),
-                AssetNames.fileCandidates("skin_a"),
-                "a name the rules agree on is asked for once");
+                List.of("skin_a"), AssetNames.fileCandidates("skin_a"), "a name the rules agree on is asked for once");
     }
 
     /**

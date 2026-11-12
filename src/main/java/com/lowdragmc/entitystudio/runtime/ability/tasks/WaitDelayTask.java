@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
+import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -82,8 +83,7 @@ public final class WaitDelayTask implements AbilityTask {
     public String debugString() {
         ESTimers timers = run.timers();
         return timer == null || timers == null
-                ? String.format(java.util.Locale.ROOT, "WaitDelay. Time: %.2f", time)
-                : String.format(
-                        java.util.Locale.ROOT, "WaitDelay. Time: %.2f. TimeLeft: %.2f", time, timers.remaining(timer));
+                ? String.format(Locale.ROOT, "WaitDelay. Time: %.2f", time)
+                : String.format(Locale.ROOT, "WaitDelay. Time: %.2f. TimeLeft: %.2f", time, timers.remaining(timer));
     }
 }

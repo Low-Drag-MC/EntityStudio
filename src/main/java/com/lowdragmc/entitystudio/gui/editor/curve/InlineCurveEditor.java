@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
@@ -9,6 +10,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
@@ -1525,9 +1527,8 @@ public class InlineCurveEditor extends UIElement {
             collisionWarned = typedTime;
             String error = Component.translatable("es.curve_editor.key_time_collision", owner.curveName())
                     .getString();
-            com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.showNotification(error, 5.0f)
-                    .show(getModularUI());
-            com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn("[es] curve editor: {}", error);
+            Dialog.showNotification(error, 5.0f).show(getModularUI());
+            EntityStudio.LOGGER.warn("[es] curve editor: {}", error);
         }
         boolean moved = false;
         for (Map.Entry<RichCurveKey, float[]> entry : typingFrom.entrySet()) {

@@ -1,26 +1,47 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
+import com.lowdragmc.entitystudio.client.render.RenderPath;
+import com.lowdragmc.entitystudio.client.render.RenderPaths;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
 import com.lowdragmc.entitystudio.gui.editor.example.InputExample;
+import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
-import com.lowdragmc.lowdraglib2.uitest.TestContext;
-import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.*;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.sound.PlaySoundEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * <b>The example character, end to end: built, spawned, walked, crouched, jumped, and worn.</b>
@@ -64,20 +85,18 @@ public class CharacterScenario implements UIScenario {
      * BELOW the player. That is a pit in the floor at the spot the next scenario starts from, and it
      * is left there. Every scenario in a shard shares one world.
      */
-    private static void remember(com.lowdragmc.lowdraglib2.uitest.ServerContext sc, net.minecraft.core.BlockPos at) {
-        java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState> saved =
-                sc.get(WORLD_SAVED);
+    private static void remember(ServerContext sc, BlockPos at) {
+        Map<BlockPos, BlockState> saved = sc.get(WORLD_SAVED);
         if (saved == null) {
-            saved = new java.util.LinkedHashMap<>();
+            saved = new LinkedHashMap<>();
             sc.put(WORLD_SAVED, saved);
         }
         saved.putIfAbsent(at.immutable(), sc.level().getBlockState(at));
     }
 
     /** Puts back everything {@link #remember} was called for. Idempotent, and safe with nothing saved. */
-    private static void restoreWorld(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
-        java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState> saved =
-                sc.get(WORLD_SAVED);
+    private static void restoreWorld(ServerContext sc) {
+        Map<BlockPos, BlockState> saved = sc.get(WORLD_SAVED);
         if (saved == null) {
             return;
         }
@@ -118,12 +137,12 @@ public class CharacterScenario implements UIScenario {
     private static final String FOLLOW_HANDLE = "es.character.follow_fx";
 
     /** How far {@code p} is from the segment {@code a→b}. */
-    private static float distanceToSegment(org.joml.Vector3f p, org.joml.Vector3f a, org.joml.Vector3f b) {
-        org.joml.Vector3f ab = b.sub(a, new org.joml.Vector3f());
+    private static float distanceToSegment(Vector3f p, Vector3f a, Vector3f b) {
+        Vector3f ab = b.sub(a, new Vector3f());
         float length = ab.lengthSquared();
         float t = length < 1e-12f
                 ? 0f
-                : Math.max(0f, Math.min(1f, p.sub(a, new org.joml.Vector3f()).dot(ab) / length));
+                : Math.max(0f, Math.min(1f, p.sub(a, new Vector3f()).dot(ab) / length));
         return p.distance(ab.mul(t).add(a));
     }
 
@@ -141,13 +160,11 @@ public class CharacterScenario implements UIScenario {
         // what the server's montage player reports opening, written by its listener and read here.
         // ⚠️ Every name, not the last: a notify that opens after the damage window but before the
         // poll would otherwise overwrite it and read as "never opened"
-        java.util.List<String> serverWindow = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> serverWindow = new CopyOnWriteArrayList<>();
         // what this client's sound engine is asked to play — the attack montage carries a Play Sound
         // notify (a client-only type), and this is the only place its arrival can be seen
-        java.util.List<net.neoforged.neoforge.client.event.sound.PlaySoundEvent> heardSounds =
-                new java.util.concurrent.CopyOnWriteArrayList<>();
-        java.util.function.Consumer<net.neoforged.neoforge.client.event.sound.PlaySoundEvent> soundEar =
-                heardSounds::add;
+        List<PlaySoundEvent> heardSounds = new CopyOnWriteArrayList<>();
+        Consumer<PlaySoundEvent> soundEar = heardSounds::add;
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
 
@@ -231,7 +248,7 @@ public class CharacterScenario implements UIScenario {
             if (found.owner() == null) {
                 throw new IllegalStateException("the mover is not on a tree");
             }
-            found.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+            found.owner().addComponent(new WalkForwardComponent());
         });
 
         EsUiTest.frameSubject(s);
@@ -240,11 +257,7 @@ public class CharacterScenario implements UIScenario {
                 .waitUntil("the graph is running", ctx -> instance(ctx) != null)
                 .timeoutMs(20_000)
                 .waitUntil("and settles into the ground state", ctx -> CharacterExample.GROUND.equals(activeState(ctx)))
-                .check(
-                        "the mesh is skinned on the GPU",
-                        ctx -> com.lowdragmc.entitystudio.client.render.RenderPaths.total(
-                                        com.lowdragmc.entitystudio.client.render.RenderPath.CPU)
-                                == 0)
+                .check("the mesh is skinned on the GPU", ctx -> RenderPaths.total(RenderPath.CPU) == 0)
                 .screenshot("60_character_idle"));
 
         s.group("walking blends up through the locomotion space", g -> {
@@ -375,9 +388,7 @@ public class CharacterScenario implements UIScenario {
         // graph that never resolves, and in first person Minecraft draws no player model at all.
         // Somebody wearing a character is in third person anyway; the first-person gap is real and
         // is written down in docs/design/15-roadmap.md rather than hidden by this line.
-        s.step(
-                "look at the character",
-                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        s.step("look at the character", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
 
         s.group("the same prefab drives the player", g -> {
             g.timeoutMs(20_000)
@@ -458,15 +469,15 @@ public class CharacterScenario implements UIScenario {
                 LocalPlayer player = ctx.mc().player;
                 var tree = player == null ? null : ESEntityRuntime.instance(player, MOUNT);
                 ctx.require("the player wears the character", tree != null);
-                var playback = com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks.current();
+                var playback = FxPlaybacks.current();
                 ctx.require("the client installed its FX playback", playback != null);
                 var handle = playback.spawnAt(
                         tree.root(),
                         FOLLOW_FX,
                         true,
-                        new org.joml.Vector3f(),
-                        new org.joml.Vector3f(),
-                        new org.joml.Vector3f(1f, 1f, 1f),
+                        new Vector3f(),
+                        new Vector3f(),
+                        new Vector3f(1f, 1f, 1f),
                         "follow");
                 ctx.require("the fx spawned", handle instanceof PhotonFxInstance);
                 ctx.put(FOLLOW_HANDLE, handle);
@@ -476,23 +487,22 @@ public class CharacterScenario implements UIScenario {
                         LocalPlayer player = ctx.mc().player;
                         var tree = ESEntityRuntime.instance(player, MOUNT);
                         var fx = ctx.<PhotonFxInstance>get(FOLLOW_HANDLE);
-                        var root = new org.joml.Vector3f();
+                        var root = new Vector3f();
                         if (!fx.rootPosition(root)) {
                             return false;
                         }
                         // where an effect anchored at the tick would stand: the root object lifted by
                         // the tick's own host matrix
-                        var onTick = tree.hostToWorld(new org.joml.Matrix4f(), 1f)
+                        var onTick = tree.hostToWorld(new Matrix4f(), 1f)
                                 .mul(tree.root().transform().localToWorld())
-                                .getTranslation(new org.joml.Vector3f());
-                        double stride = player.position()
-                                .distanceTo(new net.minecraft.world.phys.Vec3(player.xo, player.yo, player.zo));
+                                .getTranslation(new Vector3f());
+                        double stride = player.position().distanceTo(new Vec3(player.xo, player.yo, player.zo));
                         float offTick = root.distance(onTick);
                         // and it must be ON the stride — between the last tick's position and this
                         // one's — not merely somewhere else
-                        var lastTick = tree.hostToWorld(new org.joml.Matrix4f(), 0f)
+                        var lastTick = tree.hostToWorld(new Matrix4f(), 0f)
                                 .mul(tree.root().transform().localToWorld())
-                                .getTranslation(new org.joml.Vector3f());
+                                .getTranslation(new Vector3f());
                         float alongStride = distanceToSegment(root, lastTick, onTick);
                         // ⚠️ and strictly between: an effect placed at the tick sits on THIS tick's
                         // position, or — when the poll lands after a tick and before the next frame —
@@ -549,8 +559,7 @@ public class CharacterScenario implements UIScenario {
             });
             g.step("and listen to this client's sound engine, and count its particles", ctx -> {
                 heardSounds.clear();
-                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
-                        net.neoforged.neoforge.client.event.sound.PlaySoundEvent.class, soundEar);
+                NeoForge.EVENT_BUS.addListener(PlaySoundEvent.class, soundEar);
                 ctx.put(PARTICLES_BEFORE, EsUiTest.worldParticles(ctx));
                 ctx.log("particles in the world before the attack: " + ctx.<Integer>get(PARTICLES_BEFORE));
             });
@@ -615,8 +624,7 @@ public class CharacterScenario implements UIScenario {
                     return false;
                 }
                 var sound = swings.get(0).getOriginalSound();
-                double away = player.position()
-                        .distanceTo(new net.minecraft.world.phys.Vec3(sound.getX(), sound.getY(), sound.getZ()));
+                double away = player.position().distanceTo(new Vec3(sound.getX(), sound.getY(), sound.getZ()));
                 ctx.log("swing at " + sound.getX() + "," + sound.getY() + "," + sound.getZ() + ", " + away
                         + " from the player, relative " + sound.isRelative());
                 return !sound.isRelative() && away < 3.0;
@@ -637,7 +645,7 @@ public class CharacterScenario implements UIScenario {
                                 e.getOriginalSound().getLocation().toString()))
                         .count();
                 ctx.log("swings heard = " + swings);
-                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(soundEar);
+                NeoForge.EVENT_BUS.unregister(soundEar);
                 return swings == 1;
             });
         });
@@ -835,7 +843,7 @@ public class CharacterScenario implements UIScenario {
                     });
                     g.server("and put the player back where the walk left them", sc -> {
                         var player = sc.player();
-                        var at = (net.minecraft.world.phys.Vec3) sc.get(BEFORE_ATTACK);
+                        var at = (Vec3) sc.get(BEFORE_ATTACK);
                         if (at != null) {
                             player.teleportTo(at.x, at.y, at.z);
                         }
@@ -862,7 +870,7 @@ public class CharacterScenario implements UIScenario {
             });
             g.settleMs(1000).check("the hand followed the camera round", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                float bob = net.minecraft.util.Mth.lerp(1f, player.yBobO, player.yBob);
+                float bob = Mth.lerp(1f, player.yBobO, player.yBob);
                 float handYaw = (player.getViewYRot(1f) - bob) * 0.1f;
                 ctx.log("yRot " + player.getYRot() + ", yBob " + player.yBob + " -> hand off by " + handYaw
                         + " degrees");
@@ -870,7 +878,7 @@ public class CharacterScenario implements UIScenario {
             });
             g.check("and so did the pitch", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                float bob = net.minecraft.util.Mth.lerp(1f, player.xBobO, player.xBob);
+                float bob = Mth.lerp(1f, player.xBobO, player.xBob);
                 return Math.abs((player.getViewXRot(1f) - bob) * 0.1f) < 1f;
             });
         });
@@ -906,7 +914,7 @@ public class CharacterScenario implements UIScenario {
                 // position upstream at all — LocalPlayerMixin cancels sendPosition, deliberately —
                 // so the server's copy is wherever re-simulating the input stream put it, which is
                 // a block or more away after a walk.
-                var base = (net.minecraft.core.BlockPos) sc.get(SHAFT_AT);
+                var base = (BlockPos) sc.get(SHAFT_AT);
                 var centre = base.getCenter();
                 // ⚠️ And then put the body in the MIDDLE of that block, which also puts both ends
                 // back in agreement. A vine has to hang off something solid, the something has to
@@ -921,16 +929,11 @@ public class CharacterScenario implements UIScenario {
                         var at = base.offset(x, y, 0);
                         remember(sc, at.north());
                         remember(sc, at);
-                        level.setBlock(at.north(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 2);
+                        level.setBlock(at.north(), Blocks.STONE.defaultBlockState(), 2);
                         // ⚠️ Vines rather than ladders, and that is not decoration either: a ladder
                         // has a real collision plate three sixteenths thick against its own wall,
                         // inside the block a climber stands in. Vine is declared noCollission.
-                        level.setBlock(
-                                at,
-                                net.minecraft.world.level.block.Blocks.VINE
-                                        .defaultBlockState()
-                                        .setValue(net.minecraft.world.level.block.VineBlock.NORTH, true),
-                                2);
+                        level.setBlock(at, Blocks.VINE.defaultBlockState().setValue(VineBlock.NORTH, true), 2);
                     }
                 }
             });
@@ -1005,10 +1008,7 @@ public class CharacterScenario implements UIScenario {
                     for (int x = -2; x <= 2; x++) {
                         for (int z = -2; z <= 2; z++) {
                             remember(sc, base.offset(x, y, z));
-                            level.setBlock(
-                                    base.offset(x, y, z),
-                                    net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(),
-                                    2);
+                            level.setBlock(base.offset(x, y, z), Blocks.AIR.defaultBlockState(), 2);
                         }
                     }
                 }
@@ -1066,9 +1066,7 @@ public class CharacterScenario implements UIScenario {
             });
         });
 
-        s.teardown(
-                "back to first person",
-                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+        s.teardown("back to first person", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
         s.teardown("give the keyboard back", ctx -> {
             LocalPlayer player = ctx.mc().player;
             if (player != null) {
@@ -1098,12 +1096,12 @@ public class CharacterScenario implements UIScenario {
         return ctx.get(BUILT);
     }
 
-    private static CharacterExample.Installed built(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
+    private static CharacterExample.Installed built(ServerContext sc) {
         return sc.get(BUILT);
     }
 
     @Nullable
-    private static com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance instance(TestContext ctx) {
+    private static AnimGraphInstance instance(TestContext ctx) {
         AnimationBlueprintComponent blueprint = EsUiTest.studioBlueprint(ctx);
         return blueprint == null ? null : blueprint.instance();
     }
@@ -1164,15 +1162,14 @@ public class CharacterScenario implements UIScenario {
         if (root < 0) {
             return Float.NaN;
         }
-        var bindLocal = new com.lowdragmc.entitystudio.core.skeleton.LocalPose(skeleton.jointCount());
+        var bindLocal = new LocalPose(skeleton.jointCount());
         skeleton.copyBindPoseTo(bindLocal);
-        var bind = new com.lowdragmc.entitystudio.core.skeleton.ModelPose(skeleton.jointCount());
+        var bind = new ModelPose(skeleton.jointCount());
         bind.computeFrom(skeleton, bindLocal);
-        var posed = blueprint.modelPose().matrix(root).getNormalizedRotation(new org.joml.Quaternionf());
-        var turn = posed.mul(bind.matrix(root)
-                .getNormalizedRotation(new org.joml.Quaternionf())
-                .conjugate());
-        var forward = turn.transform(new org.joml.Vector3f(0f, 0f, 1f));
+        var posed = blueprint.modelPose().matrix(root).getNormalizedRotation(new Quaternionf());
+        var turn = posed.mul(
+                bind.matrix(root).getNormalizedRotation(new Quaternionf()).conjugate());
+        var forward = turn.transform(new Vector3f(0f, 0f, 1f));
         return (float) Math.toDegrees(Math.atan2(forward.x, forward.z));
     }
 

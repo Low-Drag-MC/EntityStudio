@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.movement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import net.minecraft.util.Mth;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.DisplayName;
@@ -30,7 +31,7 @@ class OrientationTest {
     }
 
     private static void assertAngle(float expected, float actual, String what) {
-        float difference = Math.abs(net.minecraft.util.Mth.wrapDegrees(expected - actual));
+        float difference = Math.abs(Mth.wrapDegrees(expected - actual));
         assertTrue(difference < 0.01f, what + ": expected " + expected + " but got " + actual);
     }
 

@@ -4,6 +4,8 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -29,6 +31,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3f;
 
 /**
  * The two {@code PrefabInstanceTest} cases that instantiate a tree <b>with components on it</b>.
@@ -58,13 +61,12 @@ public final class PrefabInstanceGameTest {
         }
 
         @Override
-        protected void defineState(com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<ESComponent> builder) {
+        protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
             super.defineState(builder);
             builder.as(StateProbe.class)
                     .utf(
                             "value",
-                            com.lowdragmc.entitystudio.core.state.ESStateField.NET
-                                    | com.lowdragmc.entitystudio.core.state.ESStateField.SAVE,
+                            ESStateField.NET | ESStateField.SAVE,
                             probe -> probe.value,
                             (probe, next) -> probe.value = next);
         }
@@ -170,7 +172,7 @@ public final class PrefabInstanceGameTest {
                 helper,
                 "and the hand's own scale still applies to it",
                 0.5f,
-                placedSword.transform().localToWorld().getScale(new org.joml.Vector3f()).x,
+                placedSword.transform().localToWorld().getScale(new Vector3f()).x,
                 1e-4f);
 
         ESObject placedSocket = placedSword.findByName("socket");

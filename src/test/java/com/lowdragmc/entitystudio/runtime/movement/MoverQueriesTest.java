@@ -7,12 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
-import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
-import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.*;
+import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
+import com.lowdragmc.entitystudio.core.movement.layered.*;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierType;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
@@ -178,38 +175,30 @@ class MoverQueriesTest {
         CharacterMovementComponent mover = new CharacterMovementComponent();
         mover.addMovementModeChangedListener((changed, previous, next) ->
                 heard.add(previous + " -> " + next + (changed == mover ? "" : " on another mover")));
-        mover.state().modeId = com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING;
+        mover.state().modeId = MovementModes.WALKING;
 
         tick(mover); // entered at the top of its first tick; then nothing underfoot, and the walk ends
         tick(mover); // and a tick that changes nothing announces nothing
 
         assertEquals(
-                List.of(
-                        " -> " + com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING,
-                        com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING + " -> "
-                                + com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING),
-                heard);
+                List.of(" -> " + MovementModes.WALKING, MovementModes.WALKING + " -> " + MovementModes.FALLING), heard);
     }
 
     // ---- what an instant effect reads ----
 
     /** A mode with nothing to say, so a body put in it stays there. */
-    private record Still(String id) implements com.lowdragmc.entitystudio.core.movement.MovementMode {
+    private record Still(String id) implements MovementMode {
         @Override
         public void generateMove(
-                MoveState state,
-                MoveInput input,
-                com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                SharedSettings settings,
-                com.lowdragmc.entitystudio.core.movement.ProposedMove out) {}
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
         @Override
         public void simulate(
                 MoveState state,
                 MoveInput input,
-                com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                MoveEnv env,
                 SharedSettings settings,
-                com.lowdragmc.entitystudio.core.movement.ProposedMove proposed,
+                ProposedMove proposed,
                 MoveExecutor executor,
                 MoveExecutor.SweepResult scratch) {}
     }
@@ -246,10 +235,8 @@ class MoverQueriesTest {
     }
 
     /** Prefers {@code test:b} — a preferred mode, taken up on the move's first slice. */
-    private static final class PrefersB extends com.lowdragmc.entitystudio.core.movement.layered.LayeredMove {
-        static final com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType<PrefersB> TYPE =
-                com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves.register(
-                        "es:test/mover_prefers_b", PrefersB::new);
+    private static final class PrefersB extends LayeredMove {
+        static final LayeredMoveType<PrefersB> TYPE = LayeredMoves.register("es:test/mover_prefers_b", PrefersB::new);
 
         PrefersB() {
             this.mixMode = MoveMixMode.ADDITIVE_VELOCITY;
@@ -257,17 +244,13 @@ class MoverQueriesTest {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType<?> type() {
+        public LayeredMoveType<?> type() {
             return TYPE;
         }
 
         @Override
         public boolean generateMove(
-                MoveState state,
-                MoveInput input,
-                com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                SharedSettings settings,
-                com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             out.requestMode("test:b", 0f);
             return true;
         }
@@ -283,7 +266,7 @@ class MoverQueriesTest {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.core.movement.layered.LayeredMove copy() {
+        public LayeredMove copy() {
             return copyBase(new PrefersB());
         }
     }
@@ -323,7 +306,7 @@ class MoverQueriesTest {
         mover.queueModifier(new AirElsewhere());
         tick(mover); // it starts
 
-        mover.queueInstantEffect(com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect.of(8f));
+        mover.queueInstantEffect(JumpImpulseEffect.of(8f));
         tick(mover);
 
         assertEquals("test:elsewhere", mover.state().modeId);

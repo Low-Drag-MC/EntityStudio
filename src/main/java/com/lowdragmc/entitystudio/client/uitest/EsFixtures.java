@@ -2,6 +2,13 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.material.BlendMode;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimAssetNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
@@ -14,27 +21,34 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
+import com.lowdragmc.entitystudio.gui.editor.example.FoxExample;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
-import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.*;
+import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.material.ArmorSlot;
+import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.MathLibrary;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
@@ -48,9 +62,17 @@ import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /**
  * The assets the scenarios are run against, built through the same code the editor's own create
@@ -81,8 +103,7 @@ public final class EsFixtures {
      * proves it by using one the animation system was never told about.
      */
     public static VarType customVector4() {
-        return com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.of(
-                com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.handleFor(org.joml.Vector4f.class));
+        return EsVarTypes.of(EsVarTypes.handleFor(Vector4f.class));
     }
 
     /**
@@ -189,10 +210,7 @@ public final class EsFixtures {
         NodeModel getVelocity =
                 ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-620, 560));
         ESGameTestHelpers.setOption(getVelocity, "var", "Velocity");
-        NodeModel length = ESGameTestHelpers.addNode(
-                event,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
-                new Vector2f(-260, 560));
+        NodeModel length = ESGameTestHelpers.addNode(event, VectorNodes.Length.class, new Vector2f(-260, 560));
         NodeModel setSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class, new Vector2f(120, 560));
         ESGameTestHelpers.setOption(setSpeed, "var", "GroundSpeed");
         ESGameTestHelpers.wire(event, getVelocity, "out", length, "in");
@@ -201,10 +219,7 @@ public final class EsFixtures {
         ESGameTestHelpers.wire(event, set, "next", setSpeed, "trigger");
         // and one deliberately UNWIRED vector node: the literal thing an author does first, and
         // the exact case that used to take the whole screen down with an NPE
-        ESGameTestHelpers.addNode(
-                event,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
-                new Vector2f(-260, 800));
+        ESGameTestHelpers.addNode(event, VectorNodes.Length.class, new Vector2f(-260, 800));
 
         // The same chain over the registered width-4 type. There is only ONE getter node now and it
         // types its pin from the VARIABLE, which is the whole point — and Length reads however many
@@ -212,10 +227,7 @@ public final class EsFixtures {
         NodeModel getCustom =
                 ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-620, 1040));
         ESGameTestHelpers.setOption(getCustom, "var", "Custom4");
-        NodeModel custom4Length = ESGameTestHelpers.addNode(
-                event,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
-                new Vector2f(-260, 1040));
+        NodeModel custom4Length = ESGameTestHelpers.addNode(event, VectorNodes.Length.class, new Vector2f(-260, 1040));
         NodeModel setCustom = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class, new Vector2f(120, 1040));
         ESGameTestHelpers.setOption(setCustom, "var", "Custom4Length");
         ESGameTestHelpers.wire(event, getCustom, "out", custom4Length, "in");
@@ -264,7 +276,7 @@ public final class EsFixtures {
         // interface; this proves the variable table can produce one, which is a different code path
         // entirely — the pin type comes from VarType.valueClass() rather than from a field's
         // declared type, and the two have to agree or the wire below cannot be drawn at all.
-        var mount = blueprint.addVariable(com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.MOVEMENT);
+        var mount = blueprint.addVariable(EsVarTypes.MOVEMENT);
         blueprint.renameVariable(mount, "Mount");
         blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "MountSpeed");
         blueprint.refreshVariableTypedNodes();
@@ -395,11 +407,9 @@ public final class EsFixtures {
         // speed = length(flatten(velocity))
         NodeModel getVelocity = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-900, 0));
         ESGameTestHelpers.setOption(getVelocity, "var", "Velocity");
-        NodeModel flatten = ESGameTestHelpers.addNode(
-                event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Flatten.class, new Vector2f(-700, 0));
+        NodeModel flatten = ESGameTestHelpers.addNode(event, VectorNodes.Flatten.class, new Vector2f(-700, 0));
         ESGameTestHelpers.wire(event, getVelocity, "out", flatten, "in");
-        NodeModel speedLength = ESGameTestHelpers.addNode(
-                event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class, new Vector2f(-520, 0));
+        NodeModel speedLength = ESGameTestHelpers.addNode(event, VectorNodes.Length.class, new Vector2f(-520, 0));
         ESGameTestHelpers.wire(event, flatten, "out", speedLength, "in");
 
         NodeModel smoothSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.InterpTo.class, new Vector2f(-340, 0));
@@ -426,15 +436,11 @@ public final class EsFixtures {
         ESGameTestHelpers.wire(event, getFacing, "out", facingSin, "degrees");
         NodeModel facingCos = GraphAuthoring.addFunction(event, MathLibrary.class, "degCos", new Vector2f(-980, 360));
         ESGameTestHelpers.wire(event, getFacing, "out", facingCos, "degrees");
-        NodeModel makeFacing = ESGameTestHelpers.addNode(
-                event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Make.class, new Vector2f(-900, 220));
+        NodeModel makeFacing = ESGameTestHelpers.addNode(event, VectorNodes.Make.class, new Vector2f(-900, 220));
         ESGameTestHelpers.wire(event, facingSin, MemberNodes.RESULT, makeFacing, "x");
         ESGameTestHelpers.wire(event, facingCos, MemberNodes.RESULT, makeFacing, "z");
 
-        NodeModel yawBetween = ESGameTestHelpers.addNode(
-                event,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.YawBetween.class,
-                new Vector2f(-700, 220));
+        NodeModel yawBetween = ESGameTestHelpers.addNode(event, VectorNodes.YawBetween.class, new Vector2f(-700, 220));
         ESGameTestHelpers.wire(event, makeFacing, "out", yawBetween, "from");
         ESGameTestHelpers.wire(event, flatten, "out", yawBetween, "to");
         NodeModel wrapped =
@@ -558,11 +564,11 @@ public final class EsFixtures {
         // properly" now — there is no `/es movement <profile>` and no field on the entity to install
         // one into. Attaching this prefab is what gives the entity movement, exactly as attaching it
         // is what gives the entity a body and an animation graph.
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
+        root.addComponent(new CharacterMovementComponent());
         // and the stand-in for an AI, at zero until /es walk asks for a speed. It is a component on
         // the prefab because that is the only way anything drives a mover — there is no field on an
         // entity that means "walk forward" any more.
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        root.addComponent(new WalkForwardComponent());
         return writePrefab("Subject", root);
     }
 
@@ -591,15 +597,15 @@ public final class EsFixtures {
     public static ResourceLocation createPlayerPrefab() {
         var input = playerControls();
         ESObject root = new ESObject("PlayerControl");
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
+        root.addComponent(new CharacterMovementComponent());
+        root.addComponent(new PlayerInputComponent());
         // Unreal's AController: what turns the view and what holds the two input locks. The input
         // component binds actions; this is what an action asking to look is asking.
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
-        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        root.addComponent(new ControllerComponent());
+        var script = new ScriptComponent();
         script.setScriptRef(input.scriptRef());
         root.addComponent(script);
-        var controls = new com.lowdragmc.entitystudio.runtime.input.InputContextComponent();
+        var controls = new InputContextComponent();
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);
         return writePrefab("PlayerControl", root);
@@ -627,22 +633,18 @@ public final class EsFixtures {
     public static ResourceLocation createBodyShapePrefab() {
         var input = playerControls();
         ESObject root = new ESObject("BodyControl");
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent()
+        root.addComponent(new CharacterMovementComponent());
+        root.addComponent(new BodyShapeComponent()
                 .standing(1.0f, BODY_STANDING_HEIGHT, BODY_STANDING_EYE)
-                .when(
-                        com.lowdragmc.entitystudio.core.movement.MoverTags.IS_CROUCHING,
-                        1.0f,
-                        BODY_CROUCH_HEIGHT,
-                        BODY_CROUCH_EYE));
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
+                .when(MoverTags.IS_CROUCHING, 1.0f, BODY_CROUCH_HEIGHT, BODY_CROUCH_EYE));
+        root.addComponent(new PlayerInputComponent());
         // Unreal's AController: what turns the view and what holds the two input locks. The input
         // component binds actions; this is what an action asking to look is asking.
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
-        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        root.addComponent(new ControllerComponent());
+        var script = new ScriptComponent();
         script.setScriptRef(input.scriptRef());
         root.addComponent(script);
-        var controls = new com.lowdragmc.entitystudio.runtime.input.InputContextComponent();
+        var controls = new InputContextComponent();
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);
         return writePrefab("BodyControl", root);
@@ -752,11 +754,11 @@ public final class EsFixtures {
         ESObject root = importFox("PrefabTest");
         // Driven by the mount scenario, so it carries a mover —
         // which is now the only way an entity has one.
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
+        root.addComponent(new CharacterMovementComponent());
         // and the stand-in for an AI, at zero until /es walk asks for a speed. It is a component on
         // the prefab because that is the only way anything drives a mover — there is no field on an
         // entity that means "walk forward" any more.
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        root.addComponent(new WalkForwardComponent());
         return writePrefab("PrefabTest", root);
     }
 
@@ -792,16 +794,16 @@ public final class EsFixtures {
     public static ResourceLocation createColliderPrefab() {
         ESObject root = new ESObject("ColliderSubject");
         root.addChild(volume("HurtBox", 0f, 1f, 0f, shape -> {
-            shape.kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.CAPSULE;
+            shape.kind = EsShape.Kind.CAPSULE;
             shape.radius = 0.45f;
             shape.halfHeight = 0.7f;
         }));
         root.addChild(volume("HeadBox", 0.9f, 2.6f, 0f, shape -> {
-            shape.kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.BOX;
+            shape.kind = EsShape.Kind.BOX;
             shape.halfExtents.set(0.35f, 0.35f, 0.35f);
         }));
         root.addChild(volume("Aura", -0.9f, 2.6f, 0f, shape -> {
-            shape.kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.SPHERE;
+            shape.kind = EsShape.Kind.SPHERE;
             shape.radius = 0.5f;
         }));
         // ⚠️ One volume on the ATTACK channel, so the drawing has something that hurts to draw
@@ -812,22 +814,20 @@ public final class EsFixtures {
         // — before the camera had been put in place — did not contain, and "amber pixels = 0" then reads
         // as the channel's colour not working rather than as a frame arriving early.
         ESObject blade = volume("Blade", 0f, 1.6f, 0.9f, shape -> {
-            shape.kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.SPHERE;
+            shape.kind = EsShape.Kind.SPHERE;
             shape.radius = 0.5f;
         });
         // ⚠️ The type changed and the switch left on — Custom — rather than the AttackVolume preset,
         // which starts dark: this fixture is about the colour of an attack volume that is in the world.
-        blade.getComponent(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class)
-                .setObjectType(com.lowdragmc.entitystudio.core.collision.CollisionChannels.ATTACK_ID);
+        blade.getComponent(ColliderComponent.class).setObjectType(CollisionChannels.ATTACK_ID);
         root.addChild(blade);
         return writePrefab("ColliderSubject", root);
     }
 
     /** The item this fixture puts in an {@code item_renderer}, and what a scenario looks for. */
-    public static final net.minecraft.world.item.Item FIXTURE_ITEM = net.minecraft.world.item.Items.DIAMOND_SWORD;
+    public static final Item FIXTURE_ITEM = Items.DIAMOND_SWORD;
     /** The state its {@code block_renderer} carries — gold, because a scenario counts its pixels. */
-    public static final net.minecraft.world.level.block.Block FIXTURE_BLOCK =
-            net.minecraft.world.level.block.Blocks.GOLD_BLOCK;
+    public static final Block FIXTURE_BLOCK = Blocks.GOLD_BLOCK;
 
     /**
      * <b>One of each of the three renderers that draw the game's own geometry</b> — an item the
@@ -844,22 +844,22 @@ public final class EsFixtures {
 
         ESObject prop = new ESObject("Prop");
         prop.transform().localPosition().set(-1.2f, 1f, 0f);
-        var item = new com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent();
-        item.setStack(new net.minecraft.world.item.ItemStack(FIXTURE_ITEM));
+        var item = new ItemRendererComponent();
+        item.setStack(new ItemStack(FIXTURE_ITEM));
         prop.addComponent(item);
         root.addChild(prop);
 
         ESObject carried = new ESObject("Carried");
         carried.transform().localPosition().set(1.2f, 1f, 0f);
-        var block = new com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent();
+        var block = new BlockRendererComponent();
         block.setBlockState(FIXTURE_BLOCK.defaultBlockState());
         carried.addComponent(block);
         root.addChild(carried);
 
         ESObject hand = new ESObject("Hand");
         hand.transform().localPosition().set(0f, 2.2f, 0f);
-        var worn = new com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent();
-        worn.setSlot(com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot.MAIN_HAND);
+        var worn = new InventoryRendererComponent();
+        worn.setSlot(EntityItemSlot.MAIN_HAND);
         hand.addComponent(worn);
         root.addChild(hand);
 
@@ -868,9 +868,9 @@ public final class EsFixtures {
         // perfectly good picture.
         ESObject held = new ESObject("HeldPose");
         held.transform().localPosition().set(0f, 0.4f, 0f);
-        var posed = new com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent();
-        posed.setStack(new net.minecraft.world.item.ItemStack(FIXTURE_ITEM));
-        posed.setDisplayContext(net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
+        var posed = new ItemRendererComponent();
+        posed.setStack(new ItemStack(FIXTURE_ITEM));
+        posed.setDisplayContext(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
         held.addComponent(posed);
         root.addChild(held);
 
@@ -893,20 +893,18 @@ public final class EsFixtures {
      * chosen.
      */
     public static ResourceLocation createAnimDynamicsFoxPrefab() {
-        String sourceRef = EsUiTest.firstRef(
-                SourceModelResource.INSTANCE, com.lowdragmc.entitystudio.gui.editor.example.FoxExample.SOURCE);
+        String sourceRef = EsUiTest.firstRef(SourceModelResource.INSTANCE, FoxExample.SOURCE);
         var source = sourceRef == null ? null : AssetLookup.findByRef(SourceModelResource.INSTANCE, sourceRef);
         if (source == null) {
             throw new IllegalStateException("the fox source is not in the library");
         }
-        return com.lowdragmc.entitystudio.gui.editor.example.FoxExample.install("TailSubject", source, sourceRef);
+        return FoxExample.install("TailSubject", source, sourceRef);
     }
 
-    private static ESObject volume(
-            String name, float x, float y, float z, Consumer<com.lowdragmc.entitystudio.core.collision.EsShape> shape) {
+    private static ESObject volume(String name, float x, float y, float z, Consumer<EsShape> shape) {
         ESObject object = new ESObject(name);
         object.transform().localPosition().set(x, y, z);
-        var collider = new com.lowdragmc.entitystudio.runtime.collision.ColliderComponent();
+        var collider = new ColliderComponent();
         shape.accept(collider.shape());
         object.addComponent(collider);
         return object;
@@ -1060,14 +1058,11 @@ public final class EsFixtures {
      */
     public static ResourceLocation createPropPrefab() {
         ESObject root = new ESObject("Prop");
-        var renderer = root.addComponent(new com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent());
-        renderer.setMeshName(com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset(
-                com.lowdragmc.entitystudio.gui.editor.resource.MeshResource.INSTANCE, "PropCube", propCube()));
+        var renderer = root.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(CharacterExample.writeAsset(MeshResource.INSTANCE, "PropCube", propCube()));
         renderer.setMaterials(new String[] {
-            com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset(
-                    com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource.INSTANCE,
-                    "PropMaterial",
-                    com.lowdragmc.entitystudio.core.material.MaterialData.defaultMaterial("PropMaterial"))
+            CharacterExample.writeAsset(
+                    MaterialResource.INSTANCE, "PropMaterial", MaterialData.defaultMaterial("PropMaterial"))
         });
         return writePrefab("Prop", root);
     }
@@ -1078,15 +1073,9 @@ public final class EsFixtures {
      */
     public static ResourceLocation createArmorPrefab() {
         ESObject root = new ESObject("Breastplate");
-        var renderer = root.addComponent(new com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent());
-        renderer.setMeshName(com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset(
-                com.lowdragmc.entitystudio.gui.editor.resource.MeshResource.INSTANCE,
-                "Breastplate",
-                breastplateMesh()));
-        renderer.setMaterials(new String[] {
-            com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials.ARMOR.get(
-                    com.lowdragmc.entitystudio.runtime.material.ArmorSlot.CHEST)
-        });
+        var renderer = root.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(CharacterExample.writeAsset(MeshResource.INSTANCE, "Breastplate", breastplateMesh()));
+        renderer.setMaterials(new String[] {RuntimeMaterials.ARMOR.get(ArmorSlot.CHEST)});
         return writePrefab("Breastplate", root);
     }
 
@@ -1098,7 +1087,7 @@ public final class EsFixtures {
      * way {@code ModelPart.Cube} maps it, so whatever armor texture is drawn lands where vanilla puts it.
      * Facing -z, where {@code LivingEntityRenderer} puts a wearer's chest: 0.69 to 1.56 up the body.
      */
-    public static com.lowdragmc.entitystudio.core.mesh.Mesh breastplateMesh() {
+    public static Mesh breastplateMesh() {
         float[] positions = new float[3 * 24 * 3];
         float[] normals = new float[positions.length];
         float[] uv = new float[3 * 24 * 2];
@@ -1108,13 +1097,8 @@ public final class EsFixtures {
         // the arms' boxes are (-3, -2, -2) about (-5, 2, 0) and (-1, -2, -2) about (5, 2, 0)
         armorBox(40, 16, -8f, 0f, -2f, 4f, 12f, 4f, false, positions, normals, uv, indices, faces);
         armorBox(40, 16, 4f, 0f, -2f, 4f, 12f, 4f, true, positions, normals, uv, indices, faces);
-        var part =
-                new com.lowdragmc.entitystudio.core.mesh.SubMesh(0, positions, normals, uv, null, null, null, indices);
-        return new com.lowdragmc.entitystudio.core.mesh.Mesh(
-                "Breastplate",
-                new String[0],
-                new org.joml.Matrix4f[0],
-                new com.lowdragmc.entitystudio.core.mesh.SubMesh[] {part});
+        var part = new SubMesh(0, positions, normals, uv, null, null, null, indices);
+        return new Mesh("Breastplate", new String[0], new Matrix4f[0], new SubMesh[] {part});
     }
 
     /**
@@ -1210,18 +1194,13 @@ public final class EsFixtures {
      */
     public static ResourceLocation createGlassPropPrefab() {
         ESObject root = new ESObject("GlassProp");
-        var renderer = root.addComponent(new com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent());
-        renderer.setMeshName(com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset(
-                com.lowdragmc.entitystudio.gui.editor.resource.MeshResource.INSTANCE, "GlassPropCube", propCube()));
-        var material = com.lowdragmc.entitystudio.core.material.MaterialData.defaultMaterial("GlassPropMaterial")
-                .withBlend(com.lowdragmc.entitystudio.core.material.BlendMode.TRANSLUCENT)
+        var renderer = root.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(CharacterExample.writeAsset(MeshResource.INSTANCE, "GlassPropCube", propCube()));
+        var material = MaterialData.defaultMaterial("GlassPropMaterial")
+                .withBlend(BlendMode.TRANSLUCENT)
                 .withTwoSided(true);
-        renderer.setMaterials(new String[] {
-            com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset(
-                    com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource.INSTANCE,
-                    "GlassPropMaterial",
-                    material)
-        });
+        renderer.setMaterials(
+                new String[] {CharacterExample.writeAsset(MaterialResource.INSTANCE, "GlassPropMaterial", material)});
         return writePrefab("GlassProp", root);
     }
 
@@ -1235,7 +1214,7 @@ public final class EsFixtures {
      * the split that quantises to 64/64/64/63 rather than to four equal bytes — and split unevenly
      * across all four influence slots with two of them naming the same joint.
      */
-    public static com.lowdragmc.entitystudio.core.mesh.Mesh skinnedTestMesh() {
+    public static Mesh skinnedTestMesh() {
         int vertices = 6;
         float[] positions = {0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0.5f, 0.5f, 1, -1, 0.25f, 0.5f};
         float[] normals = {0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, -1, 0.577f, 0.577f, 0.577f, -1, 0, 0};
@@ -1253,19 +1232,14 @@ public final class EsFixtures {
             0.25f, 0.25f
         };
         int[] indices = {0, 1, 2, 1, 3, 2, 2, 4, 5};
-        org.joml.Matrix4f[] inverseBind = {new org.joml.Matrix4f(), new org.joml.Matrix4f()};
-        return new com.lowdragmc.entitystudio.core.mesh.Mesh(
-                "DeformTest",
-                new String[] {"joint_a", "joint_b"},
-                inverseBind,
-                new com.lowdragmc.entitystudio.core.mesh.SubMesh[] {
-                    new com.lowdragmc.entitystudio.core.mesh.SubMesh(
-                            0, positions, normals, uv0, null, joints, weights, indices)
-                });
+        Matrix4f[] inverseBind = {new Matrix4f(), new Matrix4f()};
+        return new Mesh("DeformTest", new String[] {"joint_a", "joint_b"}, inverseBind, new SubMesh[] {
+            new SubMesh(0, positions, normals, uv0, null, joints, weights, indices)
+        });
     }
 
     /** A unit cube at the origin, one material slot, no joints and no weights. */
-    private static com.lowdragmc.entitystudio.core.mesh.Mesh propCube() {
+    private static Mesh propCube() {
         float[][] faces = {{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
         float[] positions = new float[6 * 4 * 3];
         float[] normals = new float[6 * 4 * 3];
@@ -1299,13 +1273,8 @@ public final class EsFixtures {
             indices[i + 4] = base + 3;
             indices[i + 5] = base;
         }
-        return new com.lowdragmc.entitystudio.core.mesh.Mesh(
-                "PropCube",
-                new String[0],
-                new org.joml.Matrix4f[0],
-                new com.lowdragmc.entitystudio.core.mesh.SubMesh[] {
-                    new com.lowdragmc.entitystudio.core.mesh.SubMesh(
-                            0, positions, normals, uv0, null, null, null, indices)
-                });
+        return new Mesh("PropCube", new String[0], new Matrix4f[0], new SubMesh[] {
+            new SubMesh(0, positions, normals, uv0, null, null, null, indices)
+        });
     }
 }

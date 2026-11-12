@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.joml.Quaternionf;
@@ -49,13 +50,7 @@ class AdditiveGraphTest {
     private static Skeleton rigWithBindPose() {
         LocalPose bind = new LocalPose(3);
         bind.setTranslation(SPINE, 0.5f, 0f, 0f);
-        return new Skeleton(
-                new com.lowdragmc.entitystudio.core.skeleton.Joint[] {
-                    new com.lowdragmc.entitystudio.core.skeleton.Joint("root", -1),
-                    new com.lowdragmc.entitystudio.core.skeleton.Joint("spine", 0),
-                    new com.lowdragmc.entitystudio.core.skeleton.Joint("arm", 1)
-                },
-                bind);
+        return new Skeleton(new Joint[] {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)}, bind);
     }
 
     private static IRGraph applyAdditive(String baseClip, String additiveClip, float alpha, boolean meshSpace) {

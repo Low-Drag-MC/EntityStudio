@@ -7,6 +7,9 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.layered.JumpToMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -16,6 +19,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -92,7 +97,7 @@ public final class TemporaryMoverGameTest {
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aMoverLentToAMinecartLeavesItFacingAsItWas(GameTestHelper helper) {
-        var cart = helper.spawn(net.minecraft.world.entity.EntityType.MINECART, new BlockPos(1, 3, 1));
+        var cart = helper.spawn(EntityType.MINECART, new BlockPos(1, 3, 1));
         cart.setYRot(30f);
         cart.yRotO = 30f;
         assertTrue(helper, "the lift is accepted", TemporaryMovers.start(cart, JumpToMove.of(0f, 1f, 0.5f)));
@@ -104,11 +109,11 @@ public final class TemporaryMoverGameTest {
         assertTrue(
                 helper,
                 "it faces as the cart does, a body's way: " + lent.state().yaw,
-                Math.abs(net.minecraft.util.Mth.wrapDegrees(lent.state().yaw - (30f - 90f))) < 1e-3f);
+                Math.abs(Mth.wrapDegrees(lent.state().yaw - (30f - 90f))) < 1e-3f);
         assertTrue(
                 helper,
                 "⭐ and the cart's own facing is as it was: " + cart.getYRot(),
-                Math.abs(net.minecraft.util.Mth.wrapDegrees(cart.getYRot() - 30f)) < 1e-3f);
+                Math.abs(Mth.wrapDegrees(cart.getYRot() - 30f)) < 1e-3f);
         helper.succeed();
     }
 
@@ -121,8 +126,7 @@ public final class TemporaryMoverGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBodyThatAlreadyHasAMoverIsNotLentAnother(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        var entity = helper.spawn(
-                com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 3, 1));
+        var entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 3, 1));
         MoverPrefabs.give(entity);
         MovementComponent own = entity.movement();
         assertTrue(helper, "the fixture has its own mover", own != null);
@@ -155,10 +159,7 @@ public final class TemporaryMoverGameTest {
     public static void aMountWithNothingToDoTakesItselfOff(GameTestHelper helper) {
         Pig pig = spawnPig(helper);
         IESEntity studio = IESEntity.of(pig);
-        studio.addESMount(new com.lowdragmc.entitystudio.runtime.entity.ESMount(
-                TemporaryMovers.MOUNT_ID,
-                TemporaryMovers.PREFAB,
-                com.lowdragmc.entitystudio.runtime.entity.ESMountFlags.LOGIC));
+        studio.addESMount(new ESMount(TemporaryMovers.MOUNT_ID, TemporaryMovers.PREFAB, ESMountFlags.LOGIC));
 
         tick(pig, TemporaryMoverComponent.GRACE_TICKS + 5);
         assertTrue(helper, "a mount nothing ever queued a move on removes itself", !TemporaryMovers.isLent(pig));

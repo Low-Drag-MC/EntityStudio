@@ -3,8 +3,11 @@ package com.lowdragmc.entitystudio.core.util;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 /** The delegate every collision event goes out on — the rules a listener can lean on. */
@@ -41,7 +44,7 @@ class MulticastDelegateTest {
     void closingOneOfTwoSubscriptionsOfTheSameListenerLeavesTheOther() {
         MulticastDelegate<String> delegate = new MulticastDelegate<>();
         List<String> heard = new ArrayList<>();
-        java.util.function.Consumer<String> listener = heard::add;
+        Consumer<String> listener = heard::add;
         Subscription first = delegate.add(listener);
         delegate.add(listener);
         first.close();
@@ -112,7 +115,7 @@ class MulticastDelegateTest {
     void aCheckedExceptionThrownSneakilyStopsNoOtherListener() {
         MulticastDelegate<String> delegate = new MulticastDelegate<>();
         List<String> heard = new ArrayList<>();
-        delegate.add(event -> sneaky(new java.io.IOException("from a mod")));
+        delegate.add(event -> sneaky(new IOException("from a mod")));
         delegate.add(event -> heard.add("after"));
         delegate.broadcast("x");
         assertEquals(List.of("after"), heard);
@@ -125,7 +128,7 @@ class MulticastDelegateTest {
         StackOverflowError grave = new StackOverflowError();
         Throwable led = Thrown.first(plain, grave);
         assertTrue(led == grave, "the overflow leads");
-        assertTrue(java.util.Arrays.asList(grave.getSuppressed()).contains(plain), "the plain one under it");
+        assertTrue(Arrays.asList(grave.getSuppressed()).contains(plain), "the plain one under it");
         RuntimeException other = new IllegalArgumentException("other");
         NoClassDefFoundError missing = new NoClassDefFoundError("a mod's");
         assertTrue(Thrown.first(other, missing) == other, "a missing class does not lead");

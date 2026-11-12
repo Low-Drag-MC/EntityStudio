@@ -1,10 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import com.lowdragmc.entitystudio.core.clip.Track;
-import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.clip.*;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import java.util.ArrayList;
@@ -548,16 +545,16 @@ public final class AdditiveBake {
         return pose;
     }
 
-    private static com.lowdragmc.entitystudio.core.notify.NotifyEvent[] copyNotifies(Clip clip) {
-        var notifies = new com.lowdragmc.entitystudio.core.notify.NotifyEvent[clip.notifyCount()];
+    private static NotifyEvent[] copyNotifies(Clip clip) {
+        var notifies = new NotifyEvent[clip.notifyCount()];
         for (int i = 0; i < notifies.length; i++) {
             notifies[i] = clip.notify(i);
         }
         return notifies;
     }
 
-    private static com.lowdragmc.entitystudio.core.clip.SyncMarker[] copyMarkers(Clip clip) {
-        var markers = new com.lowdragmc.entitystudio.core.clip.SyncMarker[clip.syncMarkerCount()];
+    private static SyncMarker[] copyMarkers(Clip clip) {
+        var markers = new SyncMarker[clip.syncMarkerCount()];
         for (int i = 0; i < markers.length; i++) {
             markers[i] = clip.syncMarker(i);
         }

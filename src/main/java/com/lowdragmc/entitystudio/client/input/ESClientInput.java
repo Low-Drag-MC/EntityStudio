@@ -2,11 +2,9 @@ package com.lowdragmc.entitystudio.client.input;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
-import com.lowdragmc.entitystudio.runtime.input.MappingContexts;
-import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
-import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
+import com.lowdragmc.entitystudio.runtime.input.*;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import java.util.ArrayList;
@@ -83,27 +81,26 @@ public final class ESClientInput {
      * server nothing calls it and every action reads as silent, which is the truth there.
      */
     public static void install() {
-        com.lowdragmc.entitystudio.runtime.input.ActionSource.Holder.install(
-                new com.lowdragmc.entitystudio.runtime.input.ActionSource() {
+        ActionSource.Holder.install(new ActionSource() {
 
-                    @Override
-                    public com.lowdragmc.entitystudio.runtime.input.ActionInstance state(String actionId) {
-                        return ESInputRuntime.get().state(actionId);
-                    }
+            @Override
+            public ActionInstance state(String actionId) {
+                return ESInputRuntime.get().state(actionId);
+            }
 
-                    /**
-                     * ⚠️ The runtime's measurement, not a second {@code getCameraType()} call. Two
-                     * answers to "which perspective is this" is how a script comes to read one
-                     * perspective while the context stack was built for another.
-                     */
-                    @Override
-                    public ViewPerspective perspective() {
-                        return ESInputRuntime.get().perspective();
-                    }
-                });
+            /**
+             * ⚠️ The runtime's measurement, not a second {@code getCameraType()} call. Two
+             * answers to "which perspective is this" is how a script comes to read one
+             * perspective while the context stack was built for another.
+             */
+            @Override
+            public ViewPerspective perspective() {
+                return ESInputRuntime.get().perspective();
+            }
+        });
         // and what the editor may offer when somebody picks a key. Same inversion, same reason:
         // the list is a fact about this machine's keyboard, and runtime may not ask about one
-        com.lowdragmc.entitystudio.runtime.input.KeyCatalogue.install(new ClientKeyCatalogue());
+        KeyCatalogue.install(new ClientKeyCatalogue());
     }
 
     /**
@@ -321,7 +318,7 @@ public final class ESClientInput {
 
     /** The controller of the same body — see {@link #isLocalLookIgnored}. */
     @Nullable
-    private static com.lowdragmc.entitystudio.runtime.control.ControllerComponent predictingController;
+    private static ControllerComponent predictingController;
 
     /** Whether this client is driving its player through a mover — the gate the mixins ask. */
     public static boolean isDrivingLocalPlayer() {

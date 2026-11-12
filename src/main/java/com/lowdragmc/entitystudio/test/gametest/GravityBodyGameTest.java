@@ -14,6 +14,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -145,9 +146,7 @@ public final class GravityBodyGameTest {
         entity.movement().setUpDirectionOverride(true, WALL);
         ESGameTestHelpers.tick(entity);
 
-        Vector3f up = IESEntity.of(entity)
-                .esOrientation(1f, new org.joml.Quaternionf())
-                .transform(new Vector3f(0f, 1f, 0f));
+        Vector3f up = IESEntity.of(entity).esOrientation(1f, new Quaternionf()).transform(new Vector3f(0f, 1f, 0f));
         assertEq(helper, "on the wall at the end of the tick it flipped in, got " + up, 1f, up.x, 1e-4f);
         helper.succeed();
     }

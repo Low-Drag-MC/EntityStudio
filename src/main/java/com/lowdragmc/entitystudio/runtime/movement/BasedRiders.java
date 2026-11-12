@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.base.EntityBaseTracks;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.level.Level;
@@ -22,11 +23,10 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 public final class BasedRiders {
 
     private final List<MovementComponent> riders = new ArrayList<>();
-    private final com.lowdragmc.entitystudio.runtime.movement.base.EntityBaseTracks entityBases =
-            new com.lowdragmc.entitystudio.runtime.movement.base.EntityBaseTracks();
+    private final EntityBaseTracks entityBases = new EntityBaseTracks();
 
     /** Where the entities stood on were at the ends of this level's last ticks — what their speed is measured by. */
-    public com.lowdragmc.entitystudio.runtime.movement.base.EntityBaseTracks entityBases() {
+    public EntityBaseTracks entityBases() {
         return entityBases;
     }
 

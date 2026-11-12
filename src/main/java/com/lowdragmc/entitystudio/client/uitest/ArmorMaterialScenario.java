@@ -28,6 +28,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntPredicate;
 import net.minecraft.core.RegistryAccess;
@@ -537,7 +538,7 @@ public class ArmorMaterialScenario implements UIScenario {
                 .screenshot("armor_material_iron_and_diamond")
                 .check("the batch drew both bases, then the glint they share — every base before any glint", ctx -> {
                     int[] orders = InstanceBatcher.drawnOrdersLastFlush();
-                    ctx.log("groups drawn, by pass: " + java.util.Arrays.toString(orders));
+                    ctx.log("groups drawn, by pass: " + Arrays.toString(orders));
                     int bases = 0;
                     int glints = 0;
                     for (int i = 0; i < orders.length; i++) {

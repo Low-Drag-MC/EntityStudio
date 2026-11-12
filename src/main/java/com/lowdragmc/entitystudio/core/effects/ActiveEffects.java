@@ -5,14 +5,9 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import java.util.*;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 import org.jetbrains.annotations.Nullable;
 
@@ -486,11 +481,11 @@ public final class ActiveEffects {
         var held = effect.heldDynamicTags();
         if (!hold) {
             if (!held.isEmpty()) {
-                var letGo = new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
-                for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : held) {
+                var letGo = new GameplayTagContainer();
+                for (GameplayTag tag : held) {
                     letGo.add(tag);
                 }
-                for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : letGo) {
+                for (GameplayTag tag : letGo) {
                     held.remove(tag);
                 }
                 target.removeTags(letGo);
@@ -498,10 +493,9 @@ public final class ActiveEffects {
             return;
         }
         while (true) {
-            com.lowdragmc.entitystudio.core.tags.GameplayTag change = null;
+            GameplayTag change = null;
             boolean add = false;
-            for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag :
-                    effect.spec().dynamicGrantedTags()) {
+            for (GameplayTag tag : effect.spec().dynamicGrantedTags()) {
                 if (!held.hasTagExact(tag)) {
                     change = tag;
                     add = true;
@@ -509,7 +503,7 @@ public final class ActiveEffects {
                 }
             }
             if (change == null) {
-                for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : held) {
+                for (GameplayTag tag : held) {
                     if (!effect.spec().dynamicGrantedTags().hasTagExact(tag)) {
                         change = tag;
                         break;
@@ -546,7 +540,7 @@ public final class ActiveEffects {
                 target.removeCueTags(cue.tags()); // a cue's tags together, as they come off (GameplayEffect.cpp:5040)
                 continue;
             }
-            for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : cue.tags()) {
+            for (GameplayTag tag : cue.tags()) {
                 target.addCueTag(tag);
             }
         }
@@ -951,7 +945,7 @@ public final class ActiveEffects {
         // after,
         // whose applier may have come to hold what it did not. What the original captured only when this body cannot
         // look the applier up
-        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer now = target.instigatorTags(from.context());
+        GameplayTagContainer now = target.instigatorTags(from.context());
         if (now != null) {
             derived.captureSourceTags(now);
         } else if (from.hasCapturedSourceTags()) {
@@ -968,7 +962,7 @@ public final class ActiveEffects {
             def = resolver.apply(ref);
         }
         if (def == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "effect-ref-" + ref,
                     "[es] the effect '%s' names '%s', which is not an effect in the library",
                     from.def().id(),
@@ -978,10 +972,10 @@ public final class ActiveEffects {
     }
 
     @Nullable
-    private java.util.function.Function<String, EffectDef> resolver;
+    private Function<String, EffectDef> resolver;
 
     /** How this container turns a reference into an effect — set by whoever owns it. */
-    public void setResolver(@Nullable java.util.function.Function<String, EffectDef> resolver) {
+    public void setResolver(@Nullable Function<String, EffectDef> resolver) {
         this.resolver = resolver;
     }
 
@@ -999,7 +993,7 @@ public final class ActiveEffects {
             return;
         }
         // every one of them binds its own, as each of Unreal's components does
-        Set<GameplayTag> tags = new java.util.LinkedHashSet<>();
+        Set<GameplayTag> tags = new LinkedHashSet<>();
         for (var requirements : EffectComponents.of(effect.def(), EffectComponents.TargetTagRequirements.class)) {
             tags.addAll(requirements.listenedTags(mayRemoveByTags(effect)));
         }
@@ -1183,7 +1177,7 @@ public final class ActiveEffects {
         // ⚠️ Said and skipped, never clamped: a period that evaluated to nothing (a forgotten set-by-caller, an
         // attribute) clamped to a millisecond would execute a thousand times a second
         if (period <= 0f) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "period-zero-" + def.id(),
                     "[es] '%s' declares a period that evaluated to %s, so it cannot tick — "
                             + "set it, or make the effect a plain lasting one",
@@ -1409,13 +1403,13 @@ public final class ActiveEffects {
      *
      * @return whether there was such an effect to change — never a copy of the server's, as {@link #setLevel}
      */
-    public boolean setSetByCaller(int handle, Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> values) {
+    public boolean setSetByCaller(int handle, Map<GameplayTag, Float> values) {
         ActiveEffect effect = byHandle(handle);
         if (effect == null || effect.isMirror() || effect.isRemoved()) {
             return false;
         }
         EffectSpec updated = effect.spec().copy();
-        for (Map.Entry<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> value : values.entrySet()) {
+        for (Map.Entry<GameplayTag, Float> value : values.entrySet()) {
             if (value.getKey() != null && value.getValue() != null) {
                 updated.setByCaller(value.getKey(), value.getValue());
             }
@@ -1873,7 +1867,7 @@ public final class ActiveEffects {
     }
 
     @Nullable
-    private com.lowdragmc.entitystudio.core.tags.GameplayTagContainer sourceTags(EffectSpec spec) {
+    private GameplayTagContainer sourceTags(EffectSpec spec) {
         // The applier's tags as they were when the spec was made — Unreal's CapturedSourceTags, a copy rather than a
         // reference, because an active effect outlives the frame it was applied in and another body's live tags may
         // be gone by then. A spec an ability system made has them (EffectSpec.captureSourceTags).
@@ -1895,7 +1889,7 @@ public final class ActiveEffects {
         if (specTags.isEmpty()) {
             return own;
         }
-        var all = new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+        var all = new GameplayTagContainer();
         all.addAll(own);
         all.addAll(specTags);
         return all;

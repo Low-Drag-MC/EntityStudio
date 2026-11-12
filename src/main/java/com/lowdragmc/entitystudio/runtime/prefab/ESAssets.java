@@ -7,15 +7,7 @@ import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
@@ -268,7 +260,7 @@ public final class ESAssets {
         if (stripsClientOnly && kind.isClientOnly()) {
             return List.of();
         }
-        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+        LinkedHashSet<String> all = new LinkedHashSet<>();
         for (AssetSource source : registered) {
             all.addAll(source.refs(kind));
         }

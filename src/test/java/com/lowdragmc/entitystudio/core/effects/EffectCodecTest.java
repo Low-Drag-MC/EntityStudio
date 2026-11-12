@@ -4,11 +4,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.Test;
 
 /** {@link EffectCodec}: what an {@code es_effect} file holds, and what it must survive. */
@@ -24,10 +31,9 @@ class EffectCodecTest {
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -3.5f))
                 .modifier(EffectModifier.of(AttributeSets.MOVE_SPEED, ModOp.MULTIPLY_ADDITIVE, 1.5f))
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.OVERRIDE, 0f))
-                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantTagsToTarget(
-                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse("state.poisoned")))
-                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.ChanceToApply(0.25f))
-                .stacking(com.lowdragmc.entitystudio.core.effects.Stacking.Type.AGGREGATE_BY_TARGET, 5)
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse("state.poisoned")))
+                .component(new EffectComponents.ChanceToApply(0.25f))
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
                 .build();
         EffectDef read = EffectCodec.read("es:complicated", EffectCodec.write(written));
         assertEquals(written, read);
@@ -39,12 +45,11 @@ class EffectCodecTest {
         EffectDef written = EffectDef.builder("es:shiny")
                 .lasting(4f)
                 .cue(new EffectCue(
-                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(
-                                "gameplaycue.shiny,gameplaycue.sparkle"),
-                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.HEALTH),
+                        GameplayTagContainer.parse("gameplaycue.shiny,gameplaycue.sparkle"),
+                        AttributeRef.of(AttributeSets.HEALTH),
                         1f,
                         5f))
-                .cue(EffectCue.of(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse("gameplaycue.hum")))
+                .cue(EffectCue.of(GameplayTagContainer.parse("gameplaycue.hum")))
                 .requireModifierSuccessToTriggerCues(false)
                 .suppressStackingCues(true)
                 .build();
@@ -77,16 +82,13 @@ class EffectCodecTest {
                                 "es:smite",
                                 EffectMagnitude.scalable(
                                         2f,
-                                        new com.lowdragmc.entitystudio.core.clip.ClipCurve(
-                                                "level",
-                                                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                                                new float[] {1f, 5f},
-                                                new float[] {1f, 3f})),
+                                        new ClipCurve(
+                                                "level", Interpolation.LINEAR, new float[] {1f, 5f}, new float[] {1f, 3f
+                                                })),
                                 4,
                                 EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END),
                         EffectComponents.GrantAbilities.AbilityGrant.of("es:guard"))))
-                .component(new EffectComponents.BlockAbilityTags(
-                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse("ability.cast")))
+                .component(new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse("ability.cast")))
                 .component(new EffectComponents.UIData("effect.empowered", "effect.empowered.desc", "es:icons/fist"))
                 .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:strength", 2))
                 .build();
@@ -123,7 +125,7 @@ class EffectCodecTest {
                 List.of(
                         new ConditionalEffect(
                                 "es:spark",
-                                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse("state.enraged"),
+                                GameplayTagContainer.parse("state.enraged"),
                                 ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END,
                                 2),
                         new ConditionalEffect(
@@ -138,7 +140,7 @@ class EffectCodecTest {
         EffectDef read = EffectCodec.read("es:freeze", EffectCodec.write(written));
 
         assertEquals(additional, EffectComponents.first(read, EffectComponents.AdditionalEffects.class));
-        net.minecraft.nbt.ListTag rows = EffectCodec.write(written)
+        ListTag rows = EffectCodec.write(written)
                 .getList("components", 10)
                 .getCompound(0)
                 .getList("onApplication", 10);
@@ -152,11 +154,11 @@ class EffectCodecTest {
     @Test
     void effectQueriesSurviveTheRoundTripWithEveryPartAnAssetCanSay() {
         EffectQuery full = new EffectQuery(
-                com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.parse("any(state.wet)"),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.parse("any(effect.frost)"),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.parse("all(source.spell)"),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.parse("none(state.calm)"),
-                com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.ARMOR),
+                GameplayTagQuery.parse("any(state.wet)"),
+                GameplayTagQuery.parse("any(effect.frost)"),
+                GameplayTagQuery.parse("all(source.spell)"),
+                GameplayTagQuery.parse("none(state.calm)"),
+                AttributeRef.of(AttributeSets.ARMOR),
                 null,
                 "es:chill",
                 List.of(),
@@ -184,7 +186,7 @@ class EffectCodecTest {
         EffectDef written = EffectDef.builder("es:fire_strike")
                 .execution(new ExecutionDef(
                         DamageExecution.ID,
-                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse("damage.fire"),
+                        GameplayTagContainer.parse("damage.fire"),
                         List.of(
                                 ScopedModifier.transientValue(
                                         DamageExecution.MULTIPLIER,
@@ -194,16 +196,11 @@ class EffectCodecTest {
                                         AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.TARGET, false),
                                         ModOp.ADD_BASE,
                                         EffectMagnitude.constant(-3f))),
-                        List.of(new ConditionalEffect(
-                                "es:ignite",
-                                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse("state.enraged")))))
+                        List.of(new ConditionalEffect("es:ignite", GameplayTagContainer.parse("state.enraged")))))
                 // ⚠️ A second row, and one with no calculation: the "and also apply these" shape has
                 // its own branch in both halves of the codec and a single-row test misses it
                 .execution(new ExecutionDef(
-                        "",
-                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.EMPTY,
-                        List.of(),
-                        List.of(ConditionalEffect.of("es:always"))))
+                        "", GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of("es:always"))))
                 .build();
 
         EffectDef read = EffectCodec.read("es:fire_strike", EffectCodec.write(written));
@@ -269,10 +266,7 @@ class EffectCodecTest {
         CompoundTag tag = EffectCodec.write(damage);
         assertFalse(tag.contains("duration"), "instant is the default and is not written");
         assertFalse(
-                tag.getList("modifiers", net.minecraft.nbt.Tag.TAG_COMPOUND)
-                        .getCompound(0)
-                        .contains("op"),
-                "and so is the plain add");
+                tag.getList("modifiers", Tag.TAG_COMPOUND).getCompound(0).contains("op"), "and so is the plain add");
         assertEquals(damage, EffectCodec.read("es:damage_one", tag));
     }
 
@@ -287,9 +281,7 @@ class EffectCodecTest {
                 EffectDef.instant("es:x", EffectModifier.of(AttributeSets.HEALTH, ModOp.MULTIPLY_COMPOUND, 2f)));
         assertEquals(
                 "MULTIPLY_COMPOUND",
-                tag.getList("modifiers", net.minecraft.nbt.Tag.TAG_COMPOUND)
-                        .getCompound(0)
-                        .getString("op"));
+                tag.getList("modifiers", Tag.TAG_COMPOUND).getCompound(0).getString("op"));
     }
 
     /** An empty file is an effect that does nothing, not a failure to load. */
@@ -307,7 +299,7 @@ class EffectCodecTest {
     @Test
     void anUnknownOperatorDegradesToThePlainAddRatherThanLosingTheLine() {
         CompoundTag tag = new CompoundTag();
-        net.minecraft.nbt.ListTag modifiers = new net.minecraft.nbt.ListTag();
+        ListTag modifiers = new ListTag();
         CompoundTag line = new CompoundTag();
         line.putString("attribute", AttributeSets.HEALTH);
         line.putString("op", "SOME_FUTURE_OP");

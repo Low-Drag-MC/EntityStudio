@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The warp targets the steering client resolved for this tick</b>, carried in its request — Unreal's
@@ -69,7 +70,7 @@ public final class MotionWarpingIntentBlock implements MoveIntentBlock {
             MoveIntentBlocks.register("es:motion_warping", MotionWarpingIntentBlock::new, SCHEMA);
 
     /** This request's targets, or null when it carries none and the tick resolves its own. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public static MotionWarpingIntentBlock of(MoveIntent intent) {
         return intent.peek(TYPE);
     }

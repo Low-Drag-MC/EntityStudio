@@ -5,6 +5,7 @@ import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
@@ -107,11 +108,7 @@ public class GameplayCueGameTest {
         return GameplayEffects.define(EffectDef.builder(id)
                 .lasting(30f)
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 4f))
-                .cue(new EffectCue(
-                        GameplayTagContainer.of(cue),
-                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.MAX_HEALTH),
-                        1f,
-                        3f))
+                .cue(new EffectCue(GameplayTagContainer.of(cue), AttributeRef.of(AttributeSets.MAX_HEALTH), 1f, 3f))
                 .build());
     }
 
@@ -189,11 +186,7 @@ public class GameplayCueGameTest {
                                     GameplayTagContainer.of(burning),
                                     GameplayTagQuery.EMPTY),
                             null))
-                    .cue(new EffectCue(
-                            GameplayTagContainer.of(tag),
-                            com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.MAX_HEALTH),
-                            1f,
-                            3f))
+                    .cue(new EffectCue(GameplayTagContainer.of(tag), AttributeRef.of(AttributeSets.MAX_HEALTH), 1f, 3f))
                     .build());
             AbilitySystemComponent server = loaded(new AbilitySystemComponent());
             Copy copy = loaded(new Copy(false));

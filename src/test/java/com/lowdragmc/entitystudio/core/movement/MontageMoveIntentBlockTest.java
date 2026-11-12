@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
@@ -180,13 +181,7 @@ class MontageMoveIntentBlockTest {
         assertTrue(atTheCap.isStart(), "one as long as a reference may be still asks");
         String longestClip = "file(./" + "x".repeat(256 - "file(./)".length()) + ")";
         MontageMoveIntentBlock clipAsMontage = new MontageMoveIntentBlock()
-                .start(
-                        new com.lowdragmc.entitystudio.core.montage.DynamicMontage(
-                                        longestClip, "UpperBody", 0.25f, 0.25f, 2.5f)
-                                .ref(),
-                        0f,
-                        1f,
-                        1);
+                .start(new DynamicMontage(longestClip, "UpperBody", 0.25f, 0.25f, 2.5f).ref(), 0f, 1f, 1);
         clipAsMontage.sanitise();
         assertTrue(
                 clipAsMontage.isStart(),

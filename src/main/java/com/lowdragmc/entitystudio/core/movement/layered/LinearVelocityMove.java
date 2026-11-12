@@ -1,10 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
@@ -117,7 +113,7 @@ public final class LinearVelocityMove extends LayeredMove {
             rotateToWorld(velocity, state.yaw);
             // the yaw is about the body's up (doc 43), so that turned it in the body's frame; the
             // world is one more turn away
-            com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(state.up(new Vector3f()), velocity);
+            MovementUtils.localToWorld(state.up(new Vector3f()), velocity);
             space = Space.WORLD;
         }
     }
@@ -140,7 +136,7 @@ public final class LinearVelocityMove extends LayeredMove {
             // START_RELATIVE, and it is why the field is left in body axes
             rotateToWorld(out.velocity, state.yaw);
         } else {
-            com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(env.up, out.velocity);
+            MovementUtils.worldToLocal(env.up, out.velocity);
         }
         return true;
     }

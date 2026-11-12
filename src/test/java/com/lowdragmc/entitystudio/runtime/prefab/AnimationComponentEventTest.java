@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -55,7 +56,7 @@ class AnimationComponentEventTest {
      * by across two reads. A supplier that minted fresh ids per read would end and re-begin every
      * window on every rebuild, and no document does that.
      */
-    private static java.util.function.Supplier<Clip> liveClip(boolean loop, NotifyEvent... notifies) {
+    private static Supplier<Clip> liveClip(boolean loop, NotifyEvent... notifies) {
         return () -> clipWith(loop, notifies);
     }
 

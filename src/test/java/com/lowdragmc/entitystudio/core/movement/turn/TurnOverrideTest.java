@@ -27,6 +27,8 @@ import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -270,10 +272,10 @@ class TurnOverrideTest {
         }
 
         @Override
-        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {}
+        public void write(ESStateOut out) {}
 
         @Override
-        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {}
+        public void read(ESStateIn in) {}
 
         @Override
         public LayeredMove copy() {

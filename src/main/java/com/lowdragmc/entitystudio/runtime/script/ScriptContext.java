@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.function.BooleanSupplier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -68,7 +69,7 @@ public final class ScriptContext {
     private final Clock clock;
     /** See {@link #whileLive} — null for a run that is always wanted. */
     @Nullable
-    private final java.util.function.BooleanSupplier live;
+    private final BooleanSupplier live;
     /** See {@link #inLevel} — the world of a run with no tree to be in one through. */
     @Nullable
     private final Level world;
@@ -107,7 +108,7 @@ public final class ScriptContext {
             @Nullable LatentHost latentHost,
             @Nullable RunScope scope,
             @Nullable Clock clock,
-            @Nullable java.util.function.BooleanSupplier live,
+            @Nullable BooleanSupplier live,
             @Nullable Level world) {
         this.owner = owner;
         this.component = component;
@@ -197,7 +198,7 @@ public final class ScriptContext {
      * which for a run queued behind another is later than the context was made: a Per Actor ability's chain asked for
      * by one of its runs, still queued when its next run has begun, is not run as that one's.
      */
-    public ScriptContext whileLive(java.util.function.BooleanSupplier live) {
+    public ScriptContext whileLive(BooleanSupplier live) {
         return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, scope, clock, live, world);
     }
 

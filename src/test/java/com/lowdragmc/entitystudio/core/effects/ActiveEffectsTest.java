@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
@@ -13,6 +16,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * {@link ActiveEffects}: durations, periods, stacking, components and the inhibited state.
@@ -456,10 +460,7 @@ class ActiveEffectsTest {
     @Test
     void aStackAtAHigherLevelRaisesTheWholeEffect() {
         Body body = new Body();
-        com.lowdragmc.entitystudio.core.clip.ClipCurve byLevel = new com.lowdragmc.entitystudio.core.clip.ClipCurve(
-                "level", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[] {1f, 2f}, new float[] {
-                    1f, 3f
-                });
+        ClipCurve byLevel = new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 2f}, new float[] {1f, 3f});
         EffectDef rally = EffectDef.builder("es:rally")
                 .lasting(10f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
@@ -1197,7 +1198,7 @@ class ActiveEffectsTest {
                 EffectDef.instant(
                         "es:burst_caller",
                         new EffectModifier(
-                                com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.HEALTH),
+                                AttributeRef.of(AttributeSets.HEALTH),
                                 ModOp.ADD_BASE,
                                 EffectMagnitude.setByCaller(BRANDED),
                                 GameplayTagContainer.EMPTY,
@@ -1363,7 +1364,7 @@ class ActiveEffectsTest {
      */
     @Test
     // a swap that does not re-read what it should hold goes round for ever — failed, not hung
-    @org.junit.jupiter.api.Timeout(value = 10, threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void aSwapStartedByATagItGrantsLeavesEveryTagWithItsHolder() {
         Body body = new Body();
         EffectDef sunder = sunder("es:sunder_nested", 0).build();
@@ -1436,7 +1437,7 @@ class ActiveEffectsTest {
      */
     @Test
     // a stack that lands on the one going off hears its count again — failed, not hung, if that comes back
-    @org.junit.jupiter.api.Timeout(value = 10, threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void anApplicationWhileTheEffectComesOffIsAnEffectOfItsOwn() {
         Body body = new Body();
         EffectDef sunder = sunder("es:sunder_restart", 0).build();
@@ -2454,7 +2455,7 @@ class ActiveEffectsTest {
         EffectDef wardingArmour = EffectDef.builder("es:fire_armour")
                 .infinite()
                 .modifier(new EffectModifier(
-                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.ARMOR),
+                        AttributeRef.of(AttributeSets.ARMOR),
                         ModOp.ADD_BASE,
                         EffectMagnitude.constant(10f),
                         GameplayTagContainer.EMPTY,
@@ -2468,10 +2469,7 @@ class ActiveEffectsTest {
     @Test
     void theLevelIsWhatAScalableMagnitudeScalesBy() {
         Body body = new Body();
-        var curve = new com.lowdragmc.entitystudio.core.clip.ClipCurve(
-                "level", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[] {1f, 5f}, new float[] {
-                    1f, 5f
-                });
+        var curve = new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 5f}, new float[] {1f, 5f});
         EffectDef scaled = EffectDef.builder("es:scaled")
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.scalable(-1f, curve)))
                 .build();

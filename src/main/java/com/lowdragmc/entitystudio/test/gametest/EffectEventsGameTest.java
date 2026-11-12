@@ -32,6 +32,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -92,8 +93,7 @@ public class EffectEventsGameTest {
                 .build();
     }
 
-    private record Body(
-            net.minecraft.world.entity.Entity pig, @Nullable ScriptComponent script, AbilitySystemComponent system) {}
+    private record Body(Entity pig, @Nullable ScriptComponent script, AbilitySystemComponent system) {}
 
     private static Body body(GameTestHelper helper, BlockPos at, @Nullable CompoundTag script) {
         var pig = withPlayerHealth(pig(helper, at));
@@ -115,7 +115,7 @@ public class EffectEventsGameTest {
         return new Body(pig, root.getComponent(ScriptComponent.class), root.getComponent(AbilitySystemComponent.class));
     }
 
-    private static void ticks(net.minecraft.world.entity.Entity pig, int times) {
+    private static void ticks(Entity pig, int times) {
         for (int i = 0; i < times; i++) {
             frameThenTick(pig);
         }

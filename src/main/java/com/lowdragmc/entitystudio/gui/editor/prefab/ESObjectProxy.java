@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
+import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneInteractable;
@@ -71,7 +72,7 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
         super.updateFrame(partialTicks);
         if (adapter != null && adapter.isRoot(this)) {
             // partialTicks is a position between ticks; the frame pass wants an amount of time
-            adapter.updateFrame(com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frameSeconds());
+            adapter.updateFrame(ESFrameDriver.frameSeconds());
         }
     }
 

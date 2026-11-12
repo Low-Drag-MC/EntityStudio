@@ -8,6 +8,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.withPla
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAgent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAttitude;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamSettings;
@@ -21,7 +22,9 @@ import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamageSource;
 import com.lowdragmc.entitystudio.runtime.combat.TeamDamageGate;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -37,6 +40,9 @@ import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.monster.Vindicator;
 import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -356,24 +362,19 @@ public final class TeamGameTest {
         Teams.setTeam(pig, team("heard"));
         Teams.setTeam(mate, team("heard"));
         int[] heard = {0};
-        java.util.function.Consumer<net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent> ear =
-                event -> {
-                    if (event.getEntity() == mate) {
-                        heard[0]++;
-                    }
-                };
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
-                net.neoforged.bus.api.EventPriority.HIGH,
-                false,
-                net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent.class,
-                ear);
+        Consumer<LivingIncomingDamageEvent> ear = event -> {
+            if (event.getEntity() == mate) {
+                heard[0]++;
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, false, LivingIncomingDamageEvent.class, ear);
         try {
             EsDamage.apply(mate, 4f, pig, null, "");
             assertEq(helper, "⭐ the teammate's blow: not heard", 0, heard[0]);
             EsDamage.apply(mate, 4f, pig, null, "", true);
             assertEq(helper, "one that hurts allies: heard", 1, heard[0]);
         } finally {
-            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(ear);
+            NeoForge.EVENT_BUS.unregister(ear);
         }
         helper.succeed();
     }
@@ -391,9 +392,8 @@ public final class TeamGameTest {
         Pig mate = withPlayerHealth(pig(helper, new BlockPos(3, 2, 1)));
         for (Pig body : List.of(pig, mate)) {
             MoverPrefabs.giveBody(body, () -> {
-                com.lowdragmc.entitystudio.runtime.prefab.ESObject root =
-                        new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Agent");
-                root.addComponent(new com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent());
+                ESObject root = new ESObject("Agent");
+                root.addComponent(new AIControllerComponent());
                 return root;
             });
         }
@@ -418,8 +418,7 @@ public final class TeamGameTest {
         assertTrue(
                 helper,
                 "and marked to go to its clients",
-                agent instanceof com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent controller
-                        && controller.isStateDirty());
+                agent instanceof AIControllerComponent controller && controller.isStateDirty());
         assertTrue(helper, "⭐ allies now", pig.isAlliedTo(mate));
         mate.invulnerableTime = 0;
         EsDamage.apply(mate, 4f, pig, null, "");

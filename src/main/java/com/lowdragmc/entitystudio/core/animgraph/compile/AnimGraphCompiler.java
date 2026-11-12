@@ -1,33 +1,10 @@
 package com.lowdragmc.entitystudio.core.animgraph.compile;
 
-import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBuilder;
-import com.lowdragmc.entitystudio.core.animgraph.BlendProfileSlot;
-import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
-import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyAdditiveNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.BindPoseNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledState;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledStateMachine;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledTransition;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.LayeredBlendPerBoneNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.LoopMode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.MakeDynamicAdditiveNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.SettingsPins;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.SyncRole;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
+import com.lowdragmc.entitystudio.core.animdynamics.*;
+import com.lowdragmc.entitystudio.core.animgraph.*;
+import com.lowdragmc.entitystudio.core.animgraph.control.*;
+import com.lowdragmc.entitystudio.core.animgraph.ir.*;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.*;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
@@ -35,16 +12,11 @@ import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.Notify;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import java.util.*;
+import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * The compiler back-end: {@link IRGraph} → {@link CompiledAnimGraph}. Owns all semantic
@@ -68,7 +40,7 @@ public final class AnimGraphCompiler {
      */
     private final AnimGraphBuilder builder;
 
-    private final java.util.ArrayDeque<Integer> cacheCompiling = new java.util.ArrayDeque<>();
+    private final ArrayDeque<Integer> cacheCompiling = new ArrayDeque<>();
     private Map<String, Integer> currentBodyCaches = new HashMap<>();
     /** The table the builder holds, kept to hand to {@link ExprCompiler}. */
     private ParameterTable params;
@@ -77,8 +49,7 @@ public final class AnimGraphCompiler {
     /** The document being compiled — layer bodies are looked up on it from any depth. */
     private IRGraph document;
     /** Declared layer signatures by name, filled before anything is compiled. */
-    private final Map<String, com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer> layerSignatures =
-            new LinkedHashMap<>();
+    private final Map<String, IRLayer> layerSignatures = new LinkedHashMap<>();
     /**
      * How many input poses the layer body currently being compiled declares, or {@code -1} when
      * we are not inside one. Inherited by nested bodies (a state inside a layer may read the
@@ -88,7 +59,7 @@ public final class AnimGraphCompiler {
     /** How deep the cache stack was when the current layer body was entered (see LAYER_INPUT_POSE). */
     private int layerCacheDepth;
     /** Layer names on the instantiation stack — the recursion check. */
-    private final java.util.ArrayDeque<String> layerStack = new java.util.ArrayDeque<>();
+    private final ArrayDeque<String> layerStack = new ArrayDeque<>();
 
     private AnimGraphCompiler() {
         this.builder = new AnimGraphBuilder();
@@ -124,7 +95,7 @@ public final class AnimGraphCompiler {
         // Every declared layer is ALSO compiled standalone, as a root another blueprint can link
         // to. That is a second instantiation of the same body: separate state slots, so a linked
         // caller and this blueprint's own call site never share a playhead.
-        for (com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer layer : layerSignatures.values()) {
+        for (IRLayer layer : layerSignatures.values()) {
             builder.layer(layer);
             builder.root(layer.name(), compileLayerBody(layer, null));
         }
@@ -139,7 +110,7 @@ public final class AnimGraphCompiler {
      * regardless of the order the front-end happened to emit things in.
      */
     private void collectLayerSignatures(IRGraph root) {
-        for (com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer layer : root.layers()) {
+        for (IRLayer layer : root.layers()) {
             String name = layer.name();
             if (name.isEmpty()) {
                 report.error(null, "an animation layer has no name");
@@ -170,8 +141,7 @@ public final class AnimGraphCompiler {
      * @param callSite the node that called it, for error attribution, or {@code null} for the
      *                 standalone linkable root
      */
-    private OutputPoseNode compileLayerBody(
-            com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer layer, @Nullable UUID callSite) {
+    private OutputPoseNode compileLayerBody(IRLayer layer, @Nullable UUID callSite) {
         String name = layer.name();
         if (layerStack.contains(name)) {
             report.error(
@@ -360,7 +330,7 @@ public final class AnimGraphCompiler {
                         // Unreal's FAnimNode_TwoWayBlend: Alpha 0 and bAlphaBoolEnabled true by default
                         ValuePin alpha = valuePin(index, node, "alpha", 0f, visited);
                         ValuePin enabled = valuePin(index, node, "enabled", 1f, visited);
-                        var settings = new com.lowdragmc.entitystudio.core.animgraph.TwoWayBlendSettings();
+                        var settings = new TwoWayBlendSettings();
                         SettingsOptions.read(node, "", settings);
                         yield new BlendNode(
                                 a,
@@ -453,15 +423,11 @@ public final class AnimGraphCompiler {
                         AnimNode source = poseInput(index, node, "source", visited, building, true);
                         ValuePin alphaPin = valuePin(index, node, "alpha", 1f, visited);
                         // the option ids are Unreal's property names — see AnimDynamicsSettings for the table
-                        var settings = new com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings();
+                        var settings = new AnimDynamicsSettings();
                         settings.chain = node.boolOption("chain", settings.chain);
                         settings.simulationSpace = enumOption(
-                                node,
-                                "simulationSpace",
-                                com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSimSpaceType.class,
-                                settings.simulationSpace);
-                        settings.relativeSpaceBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(
-                                node.stringOption("relativeSpaceBone", ""));
+                                node, "simulationSpace", AnimPhysSimSpaceType.class, settings.simulationSpace);
+                        settings.relativeSpaceBone = BoneName.of(node.stringOption("relativeSpaceBone", ""));
                         settings.doUpdate = node.boolOption("doUpdate", settings.doUpdate);
                         settings.doEval = node.boolOption("doEval", settings.doEval);
                         settings.gravityScale = node.floatOption("gravityScale", settings.gravityScale);
@@ -499,19 +465,10 @@ public final class AnimGraphCompiler {
                                 node.intOption("numSolverIterationsPostUpdate", settings.numSolverIterationsPostUpdate);
                         settings.substepHz = node.intOption("substepHz", settings.substepHz);
                         // each list is one string of rows separated by ';' — see AnimDynamicsEditorNode.ROW_SEPARATOR
-                        var bodies = rowsOption(
-                                node,
-                                "bodies",
-                                com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition::parse);
-                        var spheres = rowsOption(
-                                node,
-                                "sphericalLimits",
-                                com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit::parse);
-                        var planes = rowsOption(
-                                node,
-                                "planarLimits",
-                                com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit::parse);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode(
+                        var bodies = rowsOption(node, "bodies", AnimPhysBodyDefinition::parse);
+                        var spheres = rowsOption(node, "sphericalLimits", AnimPhysSphericalLimit::parse);
+                        var planes = rowsOption(node, "planarLimits", AnimPhysPlanarLimit::parse);
+                        yield new AnimDynamicsNode(
                                 source,
                                 alphaPin,
                                 node.stringOption("rootBone", ""),
@@ -523,18 +480,18 @@ public final class AnimGraphCompiler {
                                 nextStateSlot());
                     }
                     case NodeTypeIds.OBSERVE_BONE -> {
-                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.ObserveBoneSettings();
+                        var settings = new ObserveBoneSettings();
                         SettingsOptions.read(node, "", settings);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.ObserveBoneNode(
+                        yield new ObserveBoneNode(
                                 skeletalControlLinks(index, node, visited, building),
                                 node.stringOption("bone", ""),
                                 settings,
                                 nextStateSlot());
                     }
                     case NodeTypeIds.MODIFY_BONE -> {
-                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.ModifyBoneSettings();
+                        var settings = new ModifyBoneSettings();
                         SettingsOptions.read(node, "", settings);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.ModifyBoneNode(
+                        yield new ModifyBoneNode(
                                 skeletalControlLinks(index, node, visited, building),
                                 node.stringOption("bone", ""),
                                 settings,
@@ -544,9 +501,9 @@ public final class AnimGraphCompiler {
                                 nextStateSlot());
                     }
                     case NodeTypeIds.TWO_BONE_IK -> {
-                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.TwoBoneIKSettings();
+                        var settings = new TwoBoneIKSettings();
                         SettingsOptions.read(node, "", settings);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.TwoBoneIKNode(
+                        yield new TwoBoneIKNode(
                                 skeletalControlLinks(index, node, visited, building),
                                 node.stringOption("ikBone", ""),
                                 node.stringOption("lowerBone", ""),
@@ -556,9 +513,9 @@ public final class AnimGraphCompiler {
                                 nextStateSlot());
                     }
                     case NodeTypeIds.FABRIK -> {
-                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.FabrikSettings();
+                        var settings = new FabrikSettings();
                         SettingsOptions.read(node, "", settings);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.FabrikNode(
+                        yield new FabrikNode(
                                 skeletalControlLinks(index, node, visited, building),
                                 node.stringOption("tipBone", ""),
                                 node.stringOption("rootBone", ""),
@@ -567,9 +524,9 @@ public final class AnimGraphCompiler {
                                 nextStateSlot());
                     }
                     case NodeTypeIds.CCDIK -> {
-                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.CcdIkSettings();
+                        var settings = new CcdIkSettings();
                         SettingsOptions.read(node, "", settings);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.CcdIkNode(
+                        yield new CcdIkNode(
                                 skeletalControlLinks(index, node, visited, building),
                                 node.stringOption("tipBone", ""),
                                 node.stringOption("rootBone", ""),
@@ -578,21 +535,15 @@ public final class AnimGraphCompiler {
                                 nextStateSlot());
                     }
                     case NodeTypeIds.APPLY_LIMITS -> {
-                        var rows = rowsOption(
-                                node,
-                                "limits",
-                                com.lowdragmc.entitystudio.core.animgraph.control.AngularRangeLimit::parse);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyLimitsNode(
+                        var rows = rowsOption(node, "limits", AngularRangeLimit::parse);
+                        yield new ApplyLimitsNode(
                                 skeletalControlLinks(index, node, visited, building), rows, nextStateSlot());
                     }
                     case NodeTypeIds.SPLINE_IK -> {
-                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.SplineIkSettings();
+                        var settings = new SplineIkSettings();
                         SettingsOptions.read(node, "", settings);
-                        var points = rowsOption(
-                                node,
-                                "controlPoints",
-                                com.lowdragmc.entitystudio.core.animgraph.control.SplineControlPoint::parse);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.SplineIkNode(
+                        var points = rowsOption(node, "controlPoints", SplineControlPoint::parse);
+                        yield new SplineIkNode(
                                 skeletalControlLinks(index, node, visited, building),
                                 node.stringOption("startBone", ""),
                                 node.stringOption("endBone", ""),
@@ -602,11 +553,10 @@ public final class AnimGraphCompiler {
                                 nextStateSlot());
                     }
                     case NodeTypeIds.LEG_IK -> {
-                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings();
+                        var settings = new LegIKSettings();
                         SettingsOptions.read(node, "", settings);
-                        var legs = rowsOption(
-                                node, "legs", com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition::parse);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LegIKNode(
+                        var legs = rowsOption(node, "legs", LegIKDefinition::parse);
+                        yield new LegIKNode(
                                 skeletalControlLinks(index, node, visited, building),
                                 settings,
                                 settingsPins(index, node, settings, visited),
@@ -614,23 +564,17 @@ public final class AnimGraphCompiler {
                                 nextStateSlot());
                     }
                     case NodeTypeIds.FOOT_PLACEMENT -> {
-                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementSettings();
+                        var settings = new FootPlacementSettings();
                         SettingsOptions.read(node, "", settings);
-                        var legs = rowsOption(
-                                node,
-                                "legs",
-                                com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition::parse);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.FootPlacementNode(
+                        var legs = rowsOption(node, "legs", FootPlacementLegDefinition::parse);
+                        yield new FootPlacementNode(
                                 skeletalControlLinks(index, node, visited, building), settings, legs, nextStateSlot());
                     }
                     case NodeTypeIds.STRIDE_WARPING -> {
-                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingSettings();
+                        var settings = new StrideWarpingSettings();
                         SettingsOptions.read(node, "", settings);
-                        var warpFeet = rowsOption(
-                                node,
-                                "feet",
-                                com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition::parse);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode(
+                        var warpFeet = rowsOption(node, "feet", StrideWarpingFootDefinition::parse);
+                        yield new StrideWarpingNode(
                                 skeletalControlLinks(index, node, visited, building),
                                 settings,
                                 settingsPins(index, node, settings, visited),
@@ -641,8 +585,7 @@ public final class AnimGraphCompiler {
                                 nextStateSlot());
                     }
                     case NodeTypeIds.ORIENTATION_WARPING -> {
-                        var settings =
-                                new com.lowdragmc.entitystudio.core.animgraph.control.OrientationWarpingSettings();
+                        var settings = new OrientationWarpingSettings();
                         SettingsOptions.read(node, "", settings);
                         // ⚠️ Optional, and -1 when unset rather than an error: the look-ahead is what the
                         // clip is FOR, and a node without one still warps — it just cannot see past this
@@ -653,7 +596,7 @@ public final class AnimGraphCompiler {
                                 index, node, "currentClip", "an Orientation Warping's Current Clip pin", visited);
                         String ahead = node.stringOption("currentClip", "");
                         int aheadSlot = aheadLane >= 0 || ahead.isEmpty() ? -1 : builder.clipSlot(ahead);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.OrientationWarpingNode(
+                        yield new OrientationWarpingNode(
                                 skeletalControlLinks(index, node, visited, building),
                                 settings,
                                 settingsPins(index, node, settings, visited),
@@ -667,9 +610,9 @@ public final class AnimGraphCompiler {
                                 nextStateSlot());
                     }
                     case NodeTypeIds.LOOK_AT -> {
-                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings();
+                        var settings = new LookAtSettings();
                         SettingsOptions.read(node, "", settings);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode(
+                        yield new LookAtNode(
                                 skeletalControlLinks(index, node, visited, building),
                                 node.stringOption("bone", ""),
                                 settings,
@@ -678,7 +621,7 @@ public final class AnimGraphCompiler {
                                 nextStateSlot());
                     }
                     case NodeTypeIds.RIGID_BODY -> {
-                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySettings();
+                        var settings = new RigidBodySettings();
                         SettingsOptions.read(node, "", settings);
                         int overrideLane = assetReferenceLane(
                                 index,
@@ -686,7 +629,7 @@ public final class AnimGraphCompiler {
                                 "overridePhysicsAsset",
                                 "a Rigid Body's Override Physics Asset pin",
                                 visited);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode(
+                        yield new RigidBodyNode(
                                 skeletalControlLinks(index, node, visited, building),
                                 settings,
                                 settingsPins(index, node, settings, visited),
@@ -706,7 +649,7 @@ public final class AnimGraphCompiler {
                         int falseProfile = node.boolOption("useSeparateBlendProfileForFalse", false)
                                 ? blendListProfile(node, "blendProfileForFalse")
                                 : profile;
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByBoolNode(
+                        yield new BlendPosesByBoolNode(
                                 truePose,
                                 falsePose,
                                 active,
@@ -726,7 +669,7 @@ public final class AnimGraphCompiler {
                             blendTimes[i] = pinnableValuePin(index, node, "blendTime" + i, BLEND_LIST_TIME, visited);
                         }
                         ValuePin indexPin = valuePin(index, node, "index", 0f, visited);
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByIntNode(
+                        yield new BlendPosesByIntNode(
                                 poses,
                                 indexPin,
                                 blendTimes,
@@ -745,7 +688,7 @@ public final class AnimGraphCompiler {
                             report.error(node.id(), "cached pose cycle through '" + name + "'");
                             yield new BindPoseNode();
                         }
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.UseCachedPoseNode(cacheIndex);
+                        yield new UseCachedPoseNode(cacheIndex);
                     }
                     case NodeTypeIds.SAVE_CACHED_POSE -> {
                         report.error(node.id(), "Save Cached Pose has no pose output — read it with Use Cached Pose");
@@ -783,11 +726,9 @@ public final class AnimGraphCompiler {
                                             + currentLayerInputs + " input pose(s)");
                             yield new BindPoseNode();
                         }
-                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LayerInputPoseNode(inputIndex);
+                        yield new LayerInputPoseNode(inputIndex);
                     }
-                    case NodeTypeIds.POSE_SNAPSHOT ->
-                        new com.lowdragmc.entitystudio.core.animgraph.nodes.PoseSnapshotNode(
-                                node.stringOption("snapshotName", ""));
+                    case NodeTypeIds.POSE_SNAPSHOT -> new PoseSnapshotNode(node.stringOption("snapshotName", ""));
                     default -> {
                         report.error(node.id(), "not a pose node: " + node.typeId());
                         yield new BindPoseNode();
@@ -811,7 +752,7 @@ public final class AnimGraphCompiler {
             report.error(node.id(), "Linked Anim Layer has no layer assigned");
             return new BindPoseNode();
         }
-        com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer layer = layerSignatures.get(name);
+        IRLayer layer = layerSignatures.get(name);
         if (layer == null) {
             report.error(
                     node.id(),
@@ -829,8 +770,7 @@ public final class AnimGraphCompiler {
             inputs[i] = poseInput(index, node, "in" + i, visited, building, false);
         }
         AnimNode self = compileLayerBody(layer, node.id());
-        return new com.lowdragmc.entitystudio.core.animgraph.nodes.LinkedAnimLayerNode(
-                name, inputNames.toArray(new String[0]), inputs, self, nextStateSlot());
+        return new LinkedAnimLayerNode(name, inputNames.toArray(new String[0]), inputs, self, nextStateSlot());
     }
 
     private AnimNode compileSequencePlayer(GraphIndex index, IRNode node, Set<UUID> visited) {
@@ -917,8 +857,8 @@ public final class AnimGraphCompiler {
                 continue;
             }
             try {
-                if (field.getType() == org.joml.Vector3f.class) {
-                    org.joml.Vector3f authored = (org.joml.Vector3f) field.get(settings);
+                if (field.getType() == Vector3f.class) {
+                    Vector3f authored = (Vector3f) field.get(settings);
                     entries.add(new SettingsPins.Entry(
                             vectorPin(index, node, field.getName(), authored.x, authored.y, authored.z, visited),
                             field));
@@ -1034,8 +974,8 @@ public final class AnimGraphCompiler {
      * curve to none — linear — as a transition's do: a fade is a look, and a graph written by a newer build must still
      * play.
      */
-    private com.lowdragmc.entitystudio.core.animgraph.BlendListSettings blendListSettings(IRNode node) {
-        var settings = new com.lowdragmc.entitystudio.core.animgraph.BlendListSettings();
+    private BlendListSettings blendListSettings(IRNode node) {
+        var settings = new BlendListSettings();
         SettingsOptions.read(node, "", settings);
         String problem =
                 settings.blendType == AlphaBlendOption.CUSTOM ? customCurveProblem(settings.customBlendCurve) : null;
@@ -1058,7 +998,7 @@ public final class AnimGraphCompiler {
         }
         if (curve.firstKey().time == curve.lastKey().time) {
             return String.format(
-                    java.util.Locale.ROOT,
+                    Locale.ROOT,
                     "its curve's keys are all at one time, so the blend holds at %.2f "
                             + "the whole way instead of blending",
                     AlphaBlendOption.CUSTOM.apply(0f, curve));
@@ -1127,7 +1067,7 @@ public final class AnimGraphCompiler {
         StateMachineNode compiled = new StateMachineNode(machine, nextStateSlot());
         // so a state machine canvas finds its machine from any state it draws
         for (int i = 0; i < machine.stateCount(); i++) {
-            java.util.UUID uid = machine.state(i).uid();
+            UUID uid = machine.state(i).uid();
             if (uid != null) {
                 builder.assignDebugMachine(uid, compiled);
             }
@@ -1405,7 +1345,7 @@ public final class AnimGraphCompiler {
     }
 
     /** A vector option, exported as three floats; anything else leaves {@code into} as it was. */
-    private static void vectorOption(IRNode node, String key, org.joml.Vector3f into) {
+    private static void vectorOption(IRNode node, String key, Vector3f into) {
         float[] xyz = node.floatArrayOption(key);
         if (xyz.length == 3) {
             into.set(xyz[0], xyz[1], xyz[2]);
@@ -1413,7 +1353,7 @@ public final class AnimGraphCompiler {
     }
 
     /** A list option: one string of rows separated by ';' — see AnimDynamicsEditorNode.ROW_SEPARATOR. */
-    private static <T> List<T> rowsOption(IRNode node, String key, java.util.function.Function<String, T> parse) {
+    private static <T> List<T> rowsOption(IRNode node, String key, Function<String, T> parse) {
         List<T> rows = new ArrayList<>();
         for (String row : node.stringOption(key, "").split(";")) {
             if (!row.isBlank()) {
@@ -1432,15 +1372,14 @@ public final class AnimGraphCompiler {
      * <p>Both pins default to "on": an alpha nobody wired is 1 and an enabled nobody wired is
      * true, so a freshly placed control does what it says rather than nothing.
      */
-    private com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode.Links skeletalControlLinks(
+    private SkeletalControlNode.Links skeletalControlLinks(
             GraphIndex index, IRNode node, Set<UUID> visited, Set<UUID> building) {
         AnimNode source = poseInput(index, node, "source", visited, building, true);
         ValuePin alphaPin = valuePin(index, node, "alpha", 1f, visited);
         ValuePin enabledPin = valuePin(index, node, "enabled", 1f, visited);
-        var alpha = new com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha();
+        var alpha = new SkeletalControlAlpha();
         SettingsOptions.read(node, "", alpha);
-        return new com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode.Links(
-                source, alpha, alphaPin, enabledPin);
+        return new SkeletalControlNode.Links(source, alpha, alphaPin, enabledPin);
     }
 
     // ---- value pins
@@ -1482,31 +1421,29 @@ public final class AnimGraphCompiler {
      * an error rather than a vector with one component filled — the same rule the vector nodes
      * apply to their own pins.
      */
-    private com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin vectorPin(
+    private VectorPin vectorPin(
             GraphIndex index, IRNode node, String port, float x, float y, float z, Set<UUID> visited) {
         IRWire wire = index.singleIncoming(node.id(), port, report);
         if (wire == null) {
             float[] xyz = node.floatArrayOption("pin." + port);
-            return xyz.length == 3
-                    ? com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin.constant(xyz[0], xyz[1], xyz[2])
-                    : com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin.constant(x, y, z);
+            return xyz.length == 3 ? VectorPin.constant(xyz[0], xyz[1], xyz[2]) : VectorPin.constant(x, y, z);
         }
         IRNode source = index.byId.get(wire.fromNode());
         if (source == null) {
             report.error(node.id(), "wire into '" + port + "' comes from a missing node");
-            return com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin.constant(x, y, z);
+            return VectorPin.constant(x, y, z);
         }
         ExprCompiler compiler = new ExprCompiler(index, params, report, false, visited);
         ExprCompiler.Result result = compiler.compile(source, wire.fromPort());
         if (result == null) {
-            return com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin.constant(x, y, z);
+            return VectorPin.constant(x, y, z);
         }
         if (result.program().resultWidth() != 3) {
             report.error(node.id(), "'" + port + "' takes a vector but a number is wired into it — use Make Vector");
-            return com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin.constant(x, y, z);
+            return VectorPin.constant(x, y, z);
         }
         builder.noteExprRegisters(result.program().regCount());
-        return new com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin(result.program(), x, y, z);
+        return new VectorPin(result.program(), x, y, z);
     }
 
     private int nextStateSlot() {

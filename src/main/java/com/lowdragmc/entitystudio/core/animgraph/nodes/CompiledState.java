@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -15,8 +16,8 @@ public final class CompiledState {
     final CompiledTransition[] transitions;
     final PhasedPlayer[] players;
     /** The editor state node it was compiled from — what a debugger matches a state box by — or null. */
-    @org.jetbrains.annotations.Nullable
-    final java.util.UUID uid;
+    @Nullable
+    final UUID uid;
     /** What it fires as it is entered, left and fully blended in — see {@link Notifies}. */
     final Notifies notifies;
 
@@ -38,7 +39,7 @@ public final class CompiledState {
             AnimNode poseRoot,
             CompiledTransition[] transitions,
             PhasedPlayer[] players,
-            @Nullable java.util.UUID uid) {
+            @Nullable UUID uid) {
         this(name, poseRoot, transitions, players, uid, Notifies.NONE);
     }
 
@@ -47,7 +48,7 @@ public final class CompiledState {
             AnimNode poseRoot,
             CompiledTransition[] transitions,
             PhasedPlayer[] players,
-            @Nullable java.util.UUID uid,
+            @Nullable UUID uid,
             Notifies notifies) {
         this.name = name;
         this.poseRoot = poseRoot;
@@ -66,8 +67,8 @@ public final class CompiledState {
         return notifies;
     }
 
-    @org.jetbrains.annotations.Nullable
-    public java.util.UUID uid() {
+    @Nullable
+    public UUID uid() {
         return uid;
     }
 

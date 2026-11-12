@@ -10,6 +10,13 @@ import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode;
+import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
+import com.lowdragmc.entitystudio.core.movement.modes.FlyingMode;
+import com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import java.util.List;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -112,8 +119,7 @@ class DirectionIntentTest {
         layers.velocity.set(8f, 0f, 0f); // a shove, with no opinion about intent
 
         layers.mixMode = MoveMixMode.ADDITIVE_VELOCITY;
-        new MovementMixer()
-                .mixProposedMoves(layers, new org.joml.Vector3f(0f, 1f, 0f), 0.05f, SharedSettings.defaults(), out);
+        new MovementMixer().mixProposedMoves(layers, new Vector3f(0f, 1f, 0f), 0.05f, SharedSettings.defaults(), out);
         assertTrue(out.hasDirectionIntent, "the mode still wants to walk");
         assertEquals(1f, out.directionIntent.z, 1e-5f);
     }
@@ -126,11 +132,7 @@ class DirectionIntentTest {
      */
     @Test
     void everyModeProposesTheIntentItWasGiven() {
-        for (com.lowdragmc.entitystudio.core.movement.MovementMode mode : java.util.List.of(
-                new com.lowdragmc.entitystudio.core.movement.modes.FallingMode(),
-                new com.lowdragmc.entitystudio.core.movement.modes.FlyingMode(),
-                new com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode(),
-                new com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode())) {
+        for (MovementMode mode : List.of(new FallingMode(), new FlyingMode(), new SwimmingMode(), new ClimbingMode())) {
             String name = mode.getClass().getSimpleName();
             input.clear();
             input.intent.set(0f, 0f, 0.5f);
@@ -153,8 +155,8 @@ class DirectionIntentTest {
      */
     @Test
     void upAndDownAreIntentOnlyWhenAsked() {
-        var flying = new com.lowdragmc.entitystudio.core.movement.modes.FlyingMode();
-        var swimming = new com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode();
+        var flying = new FlyingMode();
+        var swimming = new SwimmingMode();
 
         input.clear();
         input.set(MoveFlags.JUMP, true);
@@ -224,12 +226,12 @@ class DirectionIntentTest {
         }
 
         @Override
-        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {
+        public void write(ESStateOut out) {
             writeBase(out);
         }
 
         @Override
-        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {
+        public void read(ESStateIn in) {
             readBase(in);
         }
 

@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.util.Locale;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -105,7 +106,7 @@ public class MpWorldUIScenario implements MPScenario {
                     int full = ctx.get(RED_FULL);
                     int half = EsMpClient.barRedOnScreen(ctx);
                     ctx.log("bar pixels: full=" + full + " half=" + half + " ratio="
-                            + String.format(java.util.Locale.ROOT, "%.3f", (double) half / full));
+                            + String.format(Locale.ROOT, "%.3f", (double) half / full));
                 })
                 .screenshot("mp_world_ui_half_health"));
 

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.input;
 
 import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
+import com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedPressTrigger;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -191,9 +192,7 @@ public final class BuiltinInputs {
         // ⚠️ The one built-in action with a trigger on it. Everything else here fires while its key
         // is down; this one has to fire once, on the second press, or "toggle" would mean "flip
         // twenty times a second while jumping".
-        ACTIONS.put(
-                TOGGLE_FLY,
-                button().trigger(new com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedPressTrigger()));
+        ACTIONS.put(TOGGLE_FLY, button().trigger(new RepeatedPressTrigger()));
 
         CONTEXTS.put(DEFAULT_CONTROLS, defaultControls());
     }

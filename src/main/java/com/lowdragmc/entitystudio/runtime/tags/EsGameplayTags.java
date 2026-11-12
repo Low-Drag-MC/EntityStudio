@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.tags;
 
+import com.lowdragmc.entitystudio.core.effects.BuiltInEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTags;
 
@@ -75,11 +76,11 @@ public final class EsGameplayTags {
         GameplayTags.define(
                 EVENT_DEATH.name(), "This body died — instigator the killer, magnitude the killing blow", SOURCE);
         GameplayTags.define(
-                com.lowdragmc.entitystudio.core.effects.BuiltInEffects.VANILLA_DAMAGE.name(),
+                BuiltInEffects.VANILLA_DAMAGE.name(),
                 "Minecraft's own hit, as the effect a body with an ability system takes it through",
                 SOURCE);
         GameplayTags.define(
-                com.lowdragmc.entitystudio.core.effects.BuiltInEffects.VANILLA_HEALING.name(),
+                BuiltInEffects.VANILLA_HEALING.name(),
                 "Minecraft's own healing — regeneration, a potion — as the effect it arrives through",
                 SOURCE);
     }

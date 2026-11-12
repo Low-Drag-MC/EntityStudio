@@ -43,6 +43,7 @@ import com.lowdragmc.minebox3d.physics.ShapeDef;
 import com.lowdragmc.minebox3d.physics.SurfaceMaterial;
 import com.lowdragmc.minebox3d.physics.SwingLimitShape;
 import com.lowdragmc.minebox3d.physics.WorldEvents;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -143,7 +144,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     private final float[] scaleOf;
     private final List<ConstraintJoint> joints = new ArrayList<>();
     /** By joint, its parent body and its child body */
-    private final it.unimi.dsi.fastutil.ints.IntArrayList jointBodies = new it.unimi.dsi.fastutil.ints.IntArrayList();
+    private final IntArrayList jointBodies = new IntArrayList();
 
     private final List<PhysicsConstraint> jointSources = new ArrayList<>();
     /** What each body and joint was made or last brought up to date from — what {@link #refresh} tells an edit by */

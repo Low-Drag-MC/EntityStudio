@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BindPoseNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -59,8 +60,7 @@ public final class AnimGraphBuilder {
     /** Editor-node uuid → every node compiled from it; see {@link CompiledAnimGraph.DebugInfo}. */
     private final Map<UUID, List<AnimNode>> debugNodes = new LinkedHashMap<>();
     /** Editor state uuid → every machine it is a state of; see {@link CompiledAnimGraph.DebugInfo}. */
-    private final Map<UUID, List<com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode>> debugMachines =
-            new LinkedHashMap<>();
+    private final Map<UUID, List<StateMachineNode>> debugMachines = new LinkedHashMap<>();
 
     /**
      * ⚠️ Every graph carries its debug tables. They were an editor-preview option, which meant a body in
@@ -204,8 +204,7 @@ public final class AnimGraphBuilder {
     }
 
     /** Says which machine an editor state became a state of — every one, when it was compiled twice. */
-    public void assignDebugMachine(
-            UUID editorStateUid, com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode machine) {
+    public void assignDebugMachine(UUID editorStateUid, StateMachineNode machine) {
         debugMachines.computeIfAbsent(editorStateUid, uid -> new ArrayList<>()).add(machine);
     }
 

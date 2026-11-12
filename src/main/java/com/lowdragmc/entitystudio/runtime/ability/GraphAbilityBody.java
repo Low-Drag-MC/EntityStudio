@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -47,8 +50,7 @@ public final class GraphAbilityBody implements AbilityBody {
      * @param ability what a failure of its flows is said under, once for each definition of it
      * @param side    which copy it runs on — said apart, as a world played alone runs both in one game
      */
-    public GraphAbilityBody(
-            EsScriptRunner runner, com.lowdragmc.entitystudio.core.ability.AbilityDef ability, String side) {
+    public GraphAbilityBody(EsScriptRunner runner, AbilityDef ability, String side) {
         this.runner = runner;
         runner.keepFailuresInTheirFlow(ability.id(), ability, side);
         EsScriptGraph graph = runner.graph();
@@ -110,7 +112,7 @@ public final class GraphAbilityBody implements AbilityBody {
         } else if (!activateEntries.isEmpty()) {
             runner.executeNow(run.runningContext(null), activateEntries);
         } else {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "ability-from-event-without-event-" + run.spec().def().id(),
                     "the ability '{}' expects event data but none is being supplied: it has only Event Activate Ability "
                             + "From Event, and was started by name. Use Event Activate Ability instead; it was ended",
@@ -124,7 +126,7 @@ public final class GraphAbilityBody implements AbilityBody {
      * {@code BP_EditSpecValues} from inside {@code MakeOutgoingGameplayEffectSpec} ({@code GameplayAbility.cpp:1376}).
      */
     @Override
-    public void editSpecValues(AbilityActivation run, com.lowdragmc.entitystudio.core.effects.EffectSpec spec) {
+    public void editSpecValues(AbilityActivation run, EffectSpec spec) {
         if (!editSpecValuesEntries.isEmpty()) {
             runner.executeNow(run.askingContext(spec), editSpecValuesEntries);
         }

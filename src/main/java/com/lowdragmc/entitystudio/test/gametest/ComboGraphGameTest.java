@@ -4,10 +4,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.ability.AbilityDef;
-import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
-import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
-import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.ability.*;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
@@ -22,6 +19,7 @@ import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -30,6 +28,8 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun;
 import com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify;
 import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
+import com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -88,7 +88,7 @@ public final class ComboGraphGameTest {
             "combo_l1",
             1.0f,
             window("next", 0.4f, 0.9f),
-            NotifyEvent.instant(2, 0.3f, 2, new com.lowdragmc.entitystudio.runtime.notify.MontageNotify(CAST)),
+            NotifyEvent.instant(2, 0.3f, 2, new MontageNotify(CAST)),
             cancelPoint(0.6f));
     private static final Montage L2 = montage("combo_l2", 1.0f, window("next", 0.4f, 0.9f), cancelPoint(0.6f));
     private static final Montage L3 = montage("combo_l3", 1.2f, cancelPoint(0.8f));
@@ -118,12 +118,7 @@ public final class ComboGraphGameTest {
     private static final Montage RECOVERING_M = montage(
             "combo_recovering",
             1.0f,
-            NotifyEvent.state(
-                    1,
-                    0.6f,
-                    0.4f,
-                    0,
-                    new com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify(List.of(DODGE.name()))),
+            NotifyEvent.state(1, 0.6f, 0.4f, 0, new InterruptWindowNotify(List.of(DODGE.name()))),
             cancelPoint(0.6f));
 
     /**
@@ -135,9 +130,7 @@ public final class ComboGraphGameTest {
         ComboMove light1 = graph.addMove(new ComboMove()
                 .setName("Light1")
                 .setMontage("estest:combo_l1")
-                .setMixMode(
-                        com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode
-                                .OVERRIDE_EXCEPT_VERTICAL_VELOCITY));
+                .setMixMode(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY));
         ComboMove light2 = graph.addMove(new ComboMove().setName("Light2").setMontage("estest:combo_l2"));
         ComboMove light3 = graph.addMove(
                 new ComboMove().setName("Light3").setMontage("estest:combo_l3").setFinisher(true));
@@ -336,7 +329,7 @@ public final class ComboGraphGameTest {
             ComboRun combo = run.combo();
             starting.add("~" + move + "<" + from + (combo != null && combo.play() != null ? " (playing)" : ""));
             if (move.equals(locks)) {
-                run.setComboMoveTurn(com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn.LOCKED);
+                run.setComboMoveTurn(RootMotionTurn.LOCKED);
             }
             if (move.equals(endsStarting)) {
                 run.endAbility();
@@ -703,7 +696,7 @@ public final class ComboGraphGameTest {
         List<String> told = new ArrayList<>();
         system.addTagListener(
                 SWINGING,
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
+                GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
                 (tag, now, was) -> told.add((now > 0 ? "+" : "-") + playing(system)));
         press(system, LIGHT);
         assertTrue(helper, "⭐ held at once, before any update", system.hasTag(SWINGING));
@@ -1623,10 +1616,7 @@ public final class ComboGraphGameTest {
         AbilitySystemComponent system = bare();
         Heard heard = new Heard();
         AbilitySettings perActor = settings(GRAPH)
-                .withNet(AbilitySettings.NONE
-                        .net()
-                        .withInstancingPolicy(
-                                com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_ACTOR));
+                .withNet(AbilitySettings.NONE.net().withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR));
         system.grantAbility(GameplayAbilities.define("estest:combo_per_actor", perActor, () -> heard), 1);
         press(system, LIGHT);
         advance(system, 0.7f);

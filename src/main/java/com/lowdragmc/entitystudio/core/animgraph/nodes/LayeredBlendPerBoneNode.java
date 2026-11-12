@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import java.util.Arrays;
 import java.util.function.Consumer;
 
 /**
@@ -43,7 +44,7 @@ public final class LayeredBlendPerBoneNode extends AnimNode {
 
     @Override
     protected void reset(AnimGraphInstance instance) {
-        java.util.Arrays.fill(state(instance).layerWeights, 0f);
+        Arrays.fill(state(instance).layerWeights, 0f);
     }
 
     private State state(AnimGraphInstance instance) {

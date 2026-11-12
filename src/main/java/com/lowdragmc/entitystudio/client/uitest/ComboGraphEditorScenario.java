@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify;
 import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -353,8 +354,7 @@ public class ComboGraphEditorScenario implements UIScenario {
         });
     }
 
-    private static <T> void remove(
-            com.lowdragmc.lowdraglib2.editor.resource.Resource<T> resource, @Nullable IResourcePath path) {
+    private static <T> void remove(Resource<T> resource, @Nullable IResourcePath path) {
         var provider = EsUiTest.fileProvider(resource);
         if (provider != null && path != null && provider.hasResource(path)) {
             provider.removeResource(path);

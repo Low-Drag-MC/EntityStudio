@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
@@ -242,10 +243,8 @@ public final class CollisionSettingsNodesGameTest {
         GraphAuthoring.wire(model, keptInside, "next", setFrom(model, "compList", comps, result, 900, y), "trigger");
 
         y += 450f;
-        NodeModel begin = GraphAuthoring.addEvent(
-                model,
-                com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.ON_COMPONENT_BEGIN_OVERLAP,
-                new Vector2f(0, y));
+        NodeModel begin =
+                GraphAuthoring.addEvent(model, ColliderComponent.ON_COMPONENT_BEGIN_OVERLAP, new Vector2f(0, y));
         NodeModel keptOther = setFrom(model, "otherComp", begin, "otherComp", 300, y);
         GraphAuthoring.wire(model, begin, "next", keptOther, "trigger");
         GraphAuthoring.wire(
@@ -286,9 +285,8 @@ public final class CollisionSettingsNodesGameTest {
         GraphAuthoring.setOption(
                 event,
                 EventParams.OPTION,
-                EventParams.write(List.of(new EventParams.Param(
-                        "component",
-                        TypeHandleHelpers.fromType(com.lowdragmc.entitystudio.runtime.prefab.ESComponent.class)))));
+                EventParams.write(
+                        List.of(new EventParams.Param("component", TypeHandleHelpers.fromType(ESComponent.class)))));
         return event;
     }
 

@@ -1,10 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.ESReferences;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -263,10 +260,8 @@ public final class PrefabUtility {
         if (tree == null || tree.prefabRef() == null || object.parent() == null) {
             return null;
         }
-        ESObject template = tree.assets()
-                .get(
-                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.PREFAB,
-                        tree.prefabRef().toString());
+        ESObject template =
+                tree.assets().get(ESAssetKinds.PREFAB, tree.prefabRef().toString());
         ESObject inTemplate = template == null ? null : template.findByUuid(object.uuid());
         PrefabLink link = inTemplate == null ? null : inTemplate.prefabLink();
         return link != null && link.isRootOf(inTemplate) ? link.instance().prefab() : null;

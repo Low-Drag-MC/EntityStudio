@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -43,7 +44,7 @@ public record GameplayEventData(
         @ScriptProperty GameplayTagContainer instigatorTags,
         @ScriptProperty GameplayTagContainer targetTags,
         @ScriptProperty(name = "contextHandle") EffectContext context,
-        @ScriptProperty com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle targetData,
+        @ScriptProperty TargetDataHandle targetData,
         @ScriptProperty @Nullable Object optionalObject,
         @ScriptProperty @Nullable Object optionalObject2) {
 
@@ -54,8 +55,7 @@ public record GameplayEventData(
         instigatorTags = instigatorTags == null ? GameplayTagContainer.EMPTY : instigatorTags;
         targetTags = targetTags == null ? GameplayTagContainer.EMPTY : targetTags;
         context = context == null ? EffectContext.NONE : context;
-        targetData =
-                targetData == null ? com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.EMPTY : targetData;
+        targetData = targetData == null ? TargetDataHandle.EMPTY : targetData;
     }
 
     /** An event with nothing on it but its name. */

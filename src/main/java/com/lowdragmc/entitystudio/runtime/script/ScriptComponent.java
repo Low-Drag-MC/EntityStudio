@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcInvocation;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -37,6 +38,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -634,7 +636,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
                 task.tickTask(deltaSeconds);
             } catch (Exception | LinkageError e) {
                 StackTraceElement[] at = e.getStackTrace();
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "script-task-tick-threw-" + side() + "-" + resolvedScript + "#"
                                 + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0]),
                         e,
@@ -763,7 +765,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         } catch (Exception | LinkageError e) {
             StackTraceElement[] at = e.getStackTrace();
             String going = resolvedScript;
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "script-let-go-threw-" + side() + "-" + going + "#"
                             + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString()),
                     e,
@@ -774,7 +776,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
 
     /** Which machine this copy is, for what it says — its level's side; the server's when it has no level. */
     private String side() {
-        net.minecraft.world.level.Level level = level();
+        Level level = level();
         return level != null && level.isClientSide() ? "client" : "server";
     }
 

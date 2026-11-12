@@ -14,24 +14,25 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
-import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -87,14 +88,7 @@ public final class MorphNodesGameTest {
     private static Clip clipWithCurve() {
         Clip plain = ESGameTestHelpers.constX("a", "spine", 1f, 1f, true);
         ClipCurve curve = new ClipCurve(SHAPE, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {0f, 1f});
-        return new Clip(
-                "a",
-                1f,
-                true,
-                new com.lowdragmc.entitystudio.core.clip.Track[] {plain.track(0)},
-                Clip.NO_NOTIFIES,
-                new ClipCurve[] {curve},
-                null);
+        return new Clip("a", 1f, true, new Track[] {plain.track(0)}, Clip.NO_NOTIFIES, new ClipCurve[] {curve}, null);
     }
 
     /** The same clip with no curve at all — the "nothing is animating this face" case. */
@@ -115,8 +109,7 @@ public final class MorphNodesGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    private static SkinnedMeshRendererComponent rendererOf(
-            com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent blueprint) {
+    private static SkinnedMeshRendererComponent rendererOf(AnimationBlueprintComponent blueprint) {
         return blueprint.owner().getComponent(SkinnedMeshRendererComponent.class);
     }
 
@@ -127,10 +120,10 @@ public final class MorphNodesGameTest {
     public static void aScriptReachesTheMorphWeights(GameTestHelper helper) {
         // what the menu offers, not only what the table declared: a rule keeping the renderer out of script graphs
         // would leave every function in the table and none of them placeable
-        java.util.List<com.lowdragmc.entitystudio.runtime.script.member.Member> offered = new java.util.ArrayList<>();
+        List<Member> offered = new ArrayList<>();
         ScriptMembers.byCategory(EsScriptGraph.class).values().forEach(offered::addAll);
         var renderer = ScriptMembers.of(MeshRendererBase.class);
-        for (String name : java.util.List.of("setMorphWeight", "getMorphWeight", "clearMorphWeights")) {
+        for (String name : List.of("setMorphWeight", "getMorphWeight", "clearMorphWeights")) {
             var function = renderer.function(name);
             assertTrue(helper, name + " is a renderer's script function", function != null);
             assertTrue(helper, name + " is in the script graph's menu", offered.contains(function));
@@ -165,7 +158,7 @@ public final class MorphNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aScriptReadsTheWeightFromTheRendererThatHasIt(GameTestHelper helper) {
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         CompoundTag graph = readingScript();
         var blueprint = giveBlueprint(
                 pig,
@@ -216,7 +209,7 @@ public final class MorphNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aCurveOfTheShapesNameDrivesItsWeight(GameTestHelper helper) {
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var blueprint =
                 giveBlueprint(pig, clipBlueprint("a"), meshLibrary(ref -> clipWithCurve(), ref -> faceMesh()), root -> {
                     var renderer = new SkinnedMeshRendererComponent();
@@ -253,7 +246,7 @@ public final class MorphNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aCurveDrivesAFaceNestedInThePrefab(GameTestHelper helper) {
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         ESObject face = new ESObject("face");
         var authored = new SkinnedMeshRendererComponent();
         authored.setMeshName(MESH_REF);
@@ -283,7 +276,7 @@ public final class MorphNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void withoutACurveNothingDrivesTheShape(GameTestHelper helper) {
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var blueprint = giveBlueprint(
                 pig, clipBlueprint("a"), meshLibrary(ref -> clipWithoutCurve(), ref -> faceMesh()), root -> {
                     var renderer = new SkinnedMeshRendererComponent();
@@ -310,7 +303,7 @@ public final class MorphNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aCurveThatWentAwayReleasesTheShapeItWasDriving(GameTestHelper helper) {
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var blueprint =
                 giveBlueprint(pig, clipBlueprint("a"), meshLibrary(ref -> clipWithCurve(), ref -> faceMesh()), root -> {
                     var renderer = new SkinnedMeshRendererComponent();
@@ -347,7 +340,7 @@ public final class MorphNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aScriptSetsTheWeightWhenNoCurveIsDrivingIt(GameTestHelper helper) {
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         CompoundTag graph = script();
         var blueprint = giveBlueprint(
                 pig,
@@ -384,7 +377,7 @@ public final class MorphNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aScriptedWeightOverridesACurveOfTheSameName(GameTestHelper helper) {
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         CompoundTag graph = script();
         var blueprint = giveBlueprint(
                 pig,

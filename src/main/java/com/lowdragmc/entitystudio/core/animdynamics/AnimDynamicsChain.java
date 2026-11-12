@@ -3,6 +3,9 @@ package com.lowdragmc.entitystudio.core.animdynamics;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -270,7 +273,7 @@ public final class AnimDynamicsChain {
     /** Every bone from {@code root} down, or null when {@code tipBone} is not under {@code root}. */
     private static int[] resolveChain(Skeleton skeleton, int root, String tipBone) {
         if (tipBone == null || tipBone.isEmpty()) {
-            java.util.List<Integer> walk = new java.util.ArrayList<>();
+            List<Integer> walk = new ArrayList<>();
             int at = root;
             while (at >= 0) {
                 walk.add(at);
@@ -282,7 +285,7 @@ public final class AnimDynamicsChain {
         if (tip < 0) {
             return null;
         }
-        java.util.List<Integer> upwards = new java.util.ArrayList<>();
+        List<Integer> upwards = new ArrayList<>();
         int at = tip;
         while (at >= 0 && at != root) {
             upwards.add(at);
@@ -292,11 +295,11 @@ public final class AnimDynamicsChain {
             return null; // the tip is not under the root at all
         }
         upwards.add(root);
-        java.util.Collections.reverse(upwards);
+        Collections.reverse(upwards);
         return toArray(upwards);
     }
 
-    private static int[] toArray(java.util.List<Integer> list) {
+    private static int[] toArray(List<Integer> list) {
         int[] array = new int[list.size()];
         for (int i = 0; i < array.length; i++) {
             array[i] = list.get(i);
@@ -685,7 +688,7 @@ public final class AnimDynamicsChain {
         if (!built || bodyCount == 0) {
             return;
         }
-        java.util.Arrays.fill(touched, 0, skeleton.jointCount(), false);
+        Arrays.fill(touched, 0, skeleton.jointCount(), false);
         int lowest = Integer.MAX_VALUE;
         for (int i = 0; i < bodyCount; i++) {
             AnimPhysBody body = bodies[i];

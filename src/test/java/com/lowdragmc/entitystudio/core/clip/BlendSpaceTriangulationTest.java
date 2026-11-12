@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.clip;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -14,7 +15,7 @@ class BlendSpaceTriangulationTest {
     private static final float EPS = 1e-4f;
 
     private static BlendSpace oneD(float... positions) {
-        List<BlendSpace.Sample> samples = new java.util.ArrayList<>();
+        List<BlendSpace.Sample> samples = new ArrayList<>();
         for (int i = 0; i < positions.length; i++) {
             samples.add(new BlendSpace.Sample("clip" + i, positions[i], 0f));
         }

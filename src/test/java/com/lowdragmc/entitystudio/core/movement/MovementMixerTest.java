@@ -3,9 +3,9 @@ package com.lowdragmc.entitystudio.core.movement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
-import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
-import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.*;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import java.util.ArrayList;
 import java.util.List;
 import org.joml.Vector3f;
@@ -210,9 +210,8 @@ class MovementMixerTest {
 
     /** Declared additive; asks to be mixed as an override every tick it generates. */
     private static final class SaysAdditiveMixesOverride extends LayeredMove {
-        static final com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType<SaysAdditiveMixesOverride> TYPE =
-                com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves.register(
-                        "es:test/says_additive_mixes_override", SaysAdditiveMixesOverride::new);
+        static final LayeredMoveType<SaysAdditiveMixesOverride> TYPE =
+                LayeredMoves.register("es:test/says_additive_mixes_override", SaysAdditiveMixesOverride::new);
 
         SaysAdditiveMixesOverride() {
             this.mixMode = MoveMixMode.ADDITIVE_VELOCITY;
@@ -220,7 +219,7 @@ class MovementMixerTest {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType<?> type() {
+        public LayeredMoveType<?> type() {
             return TYPE;
         }
 
@@ -233,12 +232,12 @@ class MovementMixerTest {
         }
 
         @Override
-        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {
+        public void write(ESStateOut out) {
             writeBase(out);
         }
 
         @Override
-        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {
+        public void read(ESStateIn in) {
             readBase(in);
         }
 

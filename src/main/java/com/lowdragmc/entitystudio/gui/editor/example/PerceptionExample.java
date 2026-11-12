@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTags;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
@@ -139,10 +140,10 @@ public final class PerceptionExample {
     public static void addBrain(ESObject root, String scriptRef, String treeRef) {
         root.addComponent(new CharacterMovementComponent());
         // declared, so the Inspector's picker offers it
-        com.lowdragmc.entitystudio.core.tags.GameplayTags.define(
+        GameplayTags.define(
                 TEAM, "The watchers: friends to each other, and told " + "each other's news", "example:watcher");
         AIControllerComponent controller = new AIControllerComponent();
-        controller.setTeam(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TEAM));
+        controller.setTeam(GameplayTag.of(TEAM));
         root.addComponent(controller);
         root.addComponent(new PathFollowingComponent());
         root.addComponent(new NavMoverComponent());

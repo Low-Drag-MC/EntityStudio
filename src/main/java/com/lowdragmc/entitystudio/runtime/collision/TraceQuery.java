@@ -12,7 +12,9 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -499,10 +501,10 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         AABB startBounds = Narrowphase.bounds(shape, from.x, from.y, from.z);
         for (BlockPos pos : BlockPos.betweenClosed(
                 LoadedBlocks.column(startBounds.minX),
-                net.minecraft.util.Mth.floor(startBounds.minY),
+                Mth.floor(startBounds.minY),
                 LoadedBlocks.column(startBounds.minZ),
                 LoadedBlocks.column(startBounds.maxX),
-                net.minecraft.util.Mth.floor(startBounds.maxY),
+                Mth.floor(startBounds.maxY),
                 LoadedBlocks.column(startBounds.maxZ))) {
             for (AABB part : blocks.boxes(pos)) {
                 if (Narrowphase.overlaps(shape, rotation, from.x, from.y, from.z, part)) {
@@ -521,7 +523,7 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
                 ? from.add(to.subtract(from).scale(LoadedBlocks.MAX_REACH / length))
                 : to;
         double reachable = from.distanceTo(end);
-        int reach = net.minecraft.util.Mth.ceil(shape.boundingRadius());
+        int reach = Mth.ceil(shape.boundingRadius());
         // ⚠️ Walked only where blocks can be. Above and below the world there are none, and a ground trace's drop of
         // a thousand blocks, tried once per step back towards its caster, walked every one of those cells: aimed at
         // the horizon it held the thread for minutes
@@ -549,7 +551,7 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         AABB[] bestBox = {null};
         int[][] last = {null};
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        net.minecraft.world.level.BlockGetter.traverseBlocks(
+        BlockGetter.traverseBlocks(
                 walkFrom,
                 walkTo,
                 this,

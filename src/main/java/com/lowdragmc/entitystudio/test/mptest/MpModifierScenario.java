@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -31,8 +33,7 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpModifierScenario implements MPScenario {
 
-    private static final com.lowdragmc.entitystudio.core.tags.GameplayTag TAG =
-            com.lowdragmc.entitystudio.core.tags.GameplayTag.of("es_mp_slow");
+    private static final GameplayTag TAG = GameplayTag.of("es_mp_slow");
     private static final String CORRECTIONS = "es.mp.modifier.corrections";
     private static final String SERVER_SPEED = "es.mp.modifier.server_speed";
 
@@ -100,9 +101,7 @@ public class MpModifierScenario implements MPScenario {
                             + (mover == null
                                     ? "<none>"
                                     : mover.getGameplayTags().write()));
-                    return mover != null
-                            && mover.hasGameplayTag(
-                                    com.lowdragmc.entitystudio.core.movement.MoverTags.IS_ON_GROUND, true);
+                    return mover != null && mover.hasGameplayTag(MoverTags.IS_ON_GROUND, true);
                 }));
 
         s.fetch(

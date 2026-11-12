@@ -18,20 +18,15 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PropertyS
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.StandNoTick;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.TestEnum;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.EnumSet;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.PriorityQueue;
-import java.util.Set;
-import java.util.TreeSet;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import java.util.*;
 import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import org.joml.Matrix4d;
+import org.joml.Quaterniond;
+import org.joml.Vector3fc;
+import org.joml.Vector3i;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -519,7 +514,7 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         StateTreeEditorData data = newEditorData();
         data.rootParameters.add("Long", long.class);
         StateTreeEditorNode<Targets> target = data.addSubTree("Root").addTask(new Targets("Target"));
-        target.<Targets.Data>getInstanceData().target = java.util.UUID.randomUUID();
+        target.<Targets.Data>getInstanceData().target = UUID.randomUUID();
         data.addPropertyBinding(
                 PropertyBindingPath.parse(data.rootParametersId, "Long"),
                 PropertyBindingPath.parse(target.id, "target.leastSigBits"));
@@ -560,13 +555,13 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
 
     @Test
     void jomlValuesAreEachRunsOwn() {
-        org.joml.Vector3i vector = new org.joml.Vector3i(1, 2, 3);
+        Vector3i vector = new Vector3i(1, 2, 3);
         Object copy = StateTreeStructs.copyValue(vector);
         assertNotSame(vector, copy);
         assertEquals(vector, copy);
-        assertTrue(StateTreeStructs.isStruct(org.joml.Quaterniond.class));
-        assertTrue(StateTreeStructs.isStruct(org.joml.Matrix4d.class));
-        assertTrue(!StateTreeStructs.isStruct(org.joml.Vector3fc.class), "a read-only view is no value to copy");
+        assertTrue(StateTreeStructs.isStruct(Quaterniond.class));
+        assertTrue(StateTreeStructs.isStruct(Matrix4d.class));
+        assertTrue(!StateTreeStructs.isStruct(Vector3fc.class), "a read-only view is no value to copy");
     }
 
     /** A value interface and a class of it. */
@@ -592,16 +587,16 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
     @Test
     void defaultsAreUnrealsDefaults() {
         StateTreePropertyBag bag = new StateTreePropertyBag();
-        bag.add("Tag", com.lowdragmc.entitystudio.core.tags.GameplayTag.class);
+        bag.add("Tag", GameplayTag.class);
         bag.add("Text", String.class);
         bag.add("Count", Integer.class);
         bag.add("Mode", TestEnum.class);
-        bag.add("Sorted", java.util.SortedMap.class);
-        assertEquals(com.lowdragmc.entitystudio.core.tags.GameplayTag.NONE, bag.get("Tag"));
+        bag.add("Sorted", SortedMap.class);
+        assertEquals(GameplayTag.NONE, bag.get("Tag"));
         assertEquals("", bag.get("Text"));
         assertEquals(0, bag.get("Count"));
         assertEquals(TestEnum.A, bag.get("Mode"));
-        assertTrue(bag.get("Sorted") instanceof java.util.SortedMap<?, ?>);
+        assertTrue(bag.get("Sorted") instanceof SortedMap<?, ?>);
     }
 
     @Test

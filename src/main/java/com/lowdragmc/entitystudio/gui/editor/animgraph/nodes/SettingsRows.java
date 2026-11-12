@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.ExtraCodecs;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -197,7 +198,7 @@ final class SettingsRows {
                                     ? PinnableValue.codec(Codec.FLOAT)
                                     : type == boolean.class
                                             ? PinnableValue.codec(Codec.BOOL)
-                                            : PinnableValue.codec(net.minecraft.util.ExtraCodecs.VECTOR3F))
+                                            : PinnableValue.codec(ExtraCodecs.VECTOR3F))
                     .withDefaultValue(new PinnableValue<>(field.isAnnotationPresent(PinShownByDefault.class), initial))
                     .showInInspectorOnly()
                     .withoutConfigurator()
@@ -469,7 +470,7 @@ final class SettingsRows {
         if (node.getNodeModel() instanceof NodeModel model) {
             // a pinnable setting keeps its Pin switch where it was — the row edits the value inside
             Object stored = node.rawPinnableOption(id) instanceof PinnableValue held ? held.withValue(value) : value;
-            AnimEditorNode.setOptions(model, java.util.Map.of(id, stored));
+            AnimEditorNode.setOptions(model, Map.of(id, stored));
         }
     }
 

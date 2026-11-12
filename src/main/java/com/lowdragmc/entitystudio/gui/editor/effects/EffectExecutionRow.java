@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
 import com.lowdragmc.entitystudio.core.effects.ScopedModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.gui.editor.calculation.CalculationLookup;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.CalculationConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
@@ -249,8 +250,7 @@ public class EffectExecutionRow {
                         },
                         true,
                         false,
-                        id -> com.lowdragmc.entitystudio.gui.editor.calculation.CalculationLookup.allowsScopedModifier(
-                                formula.get(), id))
+                        id -> CalculationLookup.allowsScopedModifier(formula.get(), id))
                 .setTips("es.effect.scoped_attribute.tips"));
         row.addConfigurators(new SelectorConfigurator<>(
                         "es.effect.scoped_side",

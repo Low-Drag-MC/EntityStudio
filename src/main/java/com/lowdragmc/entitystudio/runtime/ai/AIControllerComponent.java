@@ -14,12 +14,16 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.TagWire;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionLibrary;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAgent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.PredictionEvent;
+import com.lowdragmc.entitystudio.runtime.body.BodyDeath;
 import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
@@ -29,6 +33,7 @@ import com.lowdragmc.entitystudio.runtime.navigation.MoveRequestResult;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationLibrary;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.ArrayList;
 import java.util.List;
@@ -87,8 +92,7 @@ import org.joml.Vector3fc;
  * filter, strafing for AI MoveTo, the look with nothing to look at.
  */
 @ScriptClass(category = "es_ai")
-public class AIControllerComponent extends ControllerComponent
-        implements TeamAgent, com.lowdragmc.entitystudio.runtime.body.BodyDeath {
+public class AIControllerComponent extends ControllerComponent implements TeamAgent, BodyDeath {
 
     public static final String TYPE = "ai_controller";
 
@@ -211,17 +215,14 @@ public class AIControllerComponent extends ControllerComponent
      * out, and what a graph asking about teams answers there (doc 52 §4.19.20). Lyra replicates its team ids too.
      */
     @Override
-    protected void defineState(
-            com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<
-                            com.lowdragmc.entitystudio.runtime.prefab.ESComponent>
-                    builder) {
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
         super.defineState(builder);
         builder.as(AIControllerComponent.class)
                 .custom(
                         "team",
-                        com.lowdragmc.entitystudio.core.state.ESStateField.NET,
-                        (controller, out) -> com.lowdragmc.entitystudio.core.tags.TagWire.write(out, controller.team),
-                        (controller, in) -> controller.team = com.lowdragmc.entitystudio.core.tags.TagWire.read(in));
+                        ESStateField.NET,
+                        (controller, out) -> TagWire.write(out, controller.team),
+                        (controller, in) -> controller.team = TagWire.read(in));
     }
 
     @Override

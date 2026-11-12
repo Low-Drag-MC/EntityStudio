@@ -16,14 +16,28 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -89,8 +103,7 @@ public class PhysicsExampleScenario implements UIScenario {
                 .check("and her twin with the physics backend (doc 61)", ctx -> {
                     String twin = built(ctx).physicsCharacter();
                     return !twin.isEmpty()
-                            && com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.fileFor(
-                                            net.minecraft.resources.ResourceLocation.parse(twin))
+                            && PrefabLoader.fileFor(ResourceLocation.parse(twin))
                                     .isFile();
                 })
                 .step(
@@ -113,7 +126,7 @@ public class PhysicsExampleScenario implements UIScenario {
                 // a PHY_ bone no vertex is mostly weighted to has nothing to fit a body to: UE makes none there either
                 .check("the PHY_ parts bodies that simulate, the rest following the animation", ctx -> {
                     PhysicsAsset asset = view(ctx).state().asset();
-                    java.util.Set<String> withBodies = new java.util.HashSet<>();
+                    Set<String> withBodies = new HashSet<>();
                     for (PhysicsBody body : asset.bodies) {
                         boolean isLoose = body.bone.startsWith("PHY_");
                         if (isLoose != (body.physicsType == PhysicsType.SIMULATED) || body.shapes.isEmpty()) {
@@ -123,7 +136,7 @@ public class PhysicsExampleScenario implements UIScenario {
                         withBodies.add(body.bone);
                     }
                     var rig = view(ctx).preview().previewedSkeleton();
-                    java.util.List<String> without = new java.util.ArrayList<>();
+                    List<String> without = new ArrayList<>();
                     int bones = 0;
                     for (int i = 0; i < rig.jointCount(); i++) {
                         String bone = rig.joint(i).name();
@@ -190,7 +203,7 @@ public class PhysicsExampleScenario implements UIScenario {
             PhysicsSimulation.Motion.JUMP,
             PhysicsSimulation.Motion.TURN
         }) {
-            String name = motion.name().toLowerCase(java.util.Locale.ROOT);
+            String name = motion.name().toLowerCase(Locale.ROOT);
             s.step(name, ctx -> view(ctx).preview().simulation().setMotion(motion))
                     .waitUntil(name + " for a second and a half, nothing flung", ctx -> {
                         flung(ctx, name);
@@ -256,7 +269,7 @@ public class PhysicsExampleScenario implements UIScenario {
                         ctx -> !view(ctx).preview().simulation().isRunning());
 
         s.teardown("put the editor's settings back", ctx -> {
-            net.minecraft.nbt.CompoundTag saved = ctx.get(PREFS);
+            CompoundTag saved = ctx.get(PREFS);
             if (saved != null) {
                 EditorPrefs.restore(saved);
             }
@@ -318,13 +331,13 @@ public class PhysicsExampleScenario implements UIScenario {
         if (running == null) {
             return;
         }
-        java.util.List<Integer> order = new java.util.ArrayList<>();
+        List<Integer> order = new ArrayList<>();
         for (int i = 0; i < running.bodyCount(); i++) {
             if (running.isSimulating(i)) {
                 order.add(i);
             }
         }
-        order.sort(java.util.Comparator.comparingDouble(i -> running.body(i).mass()));
+        order.sort(Comparator.comparingDouble(i -> running.body(i).mass()));
         for (int k = 0; k < Math.min(10, order.size()); k++) {
             int i = order.get(k);
             var source = running.bodySource(i);
@@ -418,21 +431,20 @@ public class PhysicsExampleScenario implements UIScenario {
         return true;
     }
 
-    private static void deleteTree(java.nio.file.Path root) {
-        if (!java.nio.file.Files.exists(root)) {
+    private static void deleteTree(Path root) {
+        if (!Files.exists(root)) {
             return;
         }
-        try (var walk = java.nio.file.Files.walk(root)) {
-            for (java.nio.file.Path p :
-                    walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
-                java.nio.file.Files.deleteIfExists(p);
+        try (var walk = Files.walk(root)) {
+            for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(p);
             }
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
-    private static <T> void remove(com.lowdragmc.lowdraglib2.editor.resource.Resource<T> resource, String ref) {
+    private static <T> void remove(Resource<T> resource, String ref) {
         var provider = EsUiTest.fileProvider(resource);
         IResourcePath path = ref.isEmpty() ? null : IResourcePath.parse(ref);
         if (provider != null && path != null && provider.hasResource(path)) {

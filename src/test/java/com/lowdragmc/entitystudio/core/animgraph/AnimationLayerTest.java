@@ -7,10 +7,15 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
-import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.clip.*;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -161,7 +166,7 @@ public class AnimationLayerTest {
         g.wire(right, "pose", blend, "b");
         g.wire(alpha, "out", blend, "alpha");
         g.wire(blend, "pose", out, "result");
-        g.var("alpha", com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT, 0f);
+        g.var("alpha", VarType.FLOAT, 0f);
         g.layer("Ramp", fullBodyLayerBody("ramp"));
 
         AnimGraphInstance inst = instance(g.build(), linearX("ramp", "root", 0f, 10f, 10f, true));
@@ -306,11 +311,7 @@ public class AnimationLayerTest {
         g.layer("UpperBody", passthroughLayerBody(), "Base");
         AnimGraphInstance base = instance(g.build(), constX("walk", "root", 7f, 1f, true));
 
-        Skeleton other = new Skeleton(
-                new com.lowdragmc.entitystudio.core.skeleton.Joint[] {
-                    new com.lowdragmc.entitystudio.core.skeleton.Joint("root", -1)
-                },
-                new LocalPose(1));
+        Skeleton other = new Skeleton(new Joint[] {new Joint("root", -1)}, new LocalPose(1));
         AnimGraphInstance impl = AnimGraphBinding.bind(
                         compileOk(implementationOnly(passthroughLayerBody())), other, resolver())
                 .newInstance();
@@ -445,25 +446,13 @@ public class AnimationLayerTest {
 
     /** 2 units of travel per second along +X, in the shape the importer produces. */
     private static Clip travelClip() {
-        var inPlace = new com.lowdragmc.entitystudio.core.clip.Track(
-                "root",
-                com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
-                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[] {0, 1},
-                new float[] {0, 0, 0, 0, 0, 0});
-        var travel = new com.lowdragmc.entitystudio.core.clip.Track(
-                "root",
-                com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
-                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[] {0, 1},
-                new float[] {0, 0, 0, 2, 0, 0});
-        return new Clip(
-                "travel",
-                1f,
-                true,
-                new com.lowdragmc.entitystudio.core.clip.Track[] {inPlace},
-                com.lowdragmc.entitystudio.core.clip.Clip.NO_NOTIFIES,
-                new com.lowdragmc.entitystudio.core.clip.RootMotionTrack(travel, 1f));
+        var inPlace = new Track(
+                "root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {0, 0, 0, 0, 0, 0
+                });
+        var travel = new Track(
+                "root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {0, 0, 0, 2, 0, 0
+                });
+        return new Clip("travel", 1f, true, new Track[] {inPlace}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f));
     }
 
     // ---- link cycles and reset (all three found by the post-implementation review)
@@ -605,14 +594,10 @@ public class AnimationLayerTest {
                         "walk",
                         1f,
                         true,
-                        new com.lowdragmc.entitystudio.core.clip.Track[] {linearXTrack("spine", 0f, 0f, 1f)},
+                        new Track[] {linearXTrack("spine", 0f, 0f, 1f)},
                         Clip.NO_NOTIFIES,
-                        new com.lowdragmc.entitystudio.core.clip.ClipCurve[] {
-                            new com.lowdragmc.entitystudio.core.clip.ClipCurve(
-                                    "Raise",
-                                    com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                                    new float[] {0f, 1f},
-                                    new float[] {0.6f, 0.6f})
+                        new ClipCurve[] {
+                            new ClipCurve("Raise", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {0.6f, 0.6f})
                         },
                         null));
         AnimGraphInstance overlay =
@@ -733,9 +718,7 @@ public class AnimationLayerTest {
                 built.variables(),
                 built.nested(),
                 built.rootMotionMode(),
-                java.util.List.of(
-                        com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer.of("UpperBody", "Base"),
-                        com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer.of("UpperBody", "Base")));
+                List.of(IRLayer.of("UpperBody", "Base"), IRLayer.of("UpperBody", "Base")));
         assertTrue(errorsOf(duplicated).contains("duplicate animation layer name"));
     }
 
@@ -751,7 +734,7 @@ public class AnimationLayerTest {
                 built.variables(),
                 built.nested(),
                 built.rootMotionMode(),
-                java.util.List.of(com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer.of("UpperBody", "Base")));
+                List.of(IRLayer.of("UpperBody", "Base")));
         assertTrue(errorsOf(noBody).contains("has no body graph"));
     }
 
@@ -777,11 +760,11 @@ public class AnimationLayerTest {
         g.layer("UpperBody", passthroughLayerBody(), "Base");
         g.layer("Face", fullBodyLayerBody("walk"));
         CompiledAnimGraph graph = compileOk(g.build());
-        assertEquals(java.util.Set.of("UpperBody", "Face"), graph.layerNames());
+        assertEquals(Set.of("UpperBody", "Face"), graph.layerNames());
         assertNotNull(graph.root("UpperBody"));
         assertNotNull(graph.root(CompiledAnimGraph.MAIN_ROOT));
-        assertEquals(java.util.List.of("Base"), graph.layerInputs("UpperBody"));
-        assertEquals(java.util.List.of(), graph.layerInputs("Face"));
+        assertEquals(List.of("Base"), graph.layerInputs("UpperBody"));
+        assertEquals(List.of(), graph.layerInputs("Face"));
         assertEquals(3, graph.roots().size());
     }
 

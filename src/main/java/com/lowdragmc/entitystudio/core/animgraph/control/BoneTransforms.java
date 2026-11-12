@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.animgraph.control;
 
+import java.util.Arrays;
 import org.joml.Matrix4f;
 
 /**
@@ -27,7 +28,7 @@ public final class BoneTransforms {
 
     public BoneTransforms(int jointCount) {
         slotOf = new int[jointCount];
-        java.util.Arrays.fill(slotOf, -1);
+        Arrays.fill(slotOf, -1);
     }
 
     /**
@@ -41,7 +42,7 @@ public final class BoneTransforms {
         }
         if (count == joints.length) {
             int grown = joints.length * 2;
-            joints = java.util.Arrays.copyOf(joints, grown);
+            joints = Arrays.copyOf(joints, grown);
             Matrix4f[] more = new Matrix4f[grown];
             System.arraycopy(transforms, 0, more, 0, count);
             for (int i = count; i < grown; i++) {

@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.core.montage;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -87,7 +89,7 @@ public final class MontageBoneBlend {
 
         /** Ready for another frame: the totals are the only thing that must not carry over. */
         public void reset() {
-            java.util.Arrays.fill(totals, 0f);
+            Arrays.fill(totals, 0f);
         }
     }
 
@@ -196,7 +198,7 @@ public final class MontageBoneBlend {
             BlendProfileMode mode,
             float boneFactor,
             AlphaBlendOption option,
-            @Nullable com.lowdragmc.entitystudio.core.curve.RichCurve curve,
+            @Nullable RichCurve curve,
             float linearAlpha,
             float desiredValue,
             float startAlpha,
@@ -242,7 +244,7 @@ public final class MontageBoneBlend {
     public static void fill(float[] out, @Nullable Profile profile, MontageEvalState state) {
         float weight = state.weight();
         if (profile == null) {
-            java.util.Arrays.fill(out, weight);
+            Arrays.fill(out, weight);
             return;
         }
         float[] scales = profile.scales();

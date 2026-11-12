@@ -2,17 +2,16 @@ package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import java.util.function.Predicate;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.OwnableEntity;
@@ -74,7 +73,7 @@ public final class ESEntityRuntime {
      * generic over any type, including interfaces nothing implements as a component, so anything
      * that is not one is simply taken at face value.
      */
-    private static final java.util.function.Predicate<Object> RUNNING =
+    private static final Predicate<Object> RUNNING =
             found -> !(found instanceof ESComponent component) || component.isActive();
 
     private final Entity entity;
@@ -103,7 +102,7 @@ public final class ESEntityRuntime {
         this.entity = entity;
         // here rather than at the field, because a field initialiser runs before the constructor
         // body and would read the entity this line is still assigning
-        this.updateRate = new com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate(entity.getId());
+        this.updateRate = new ESUpdateRate(entity.getId());
     }
 
     public Entity entity() {
@@ -144,7 +143,7 @@ public final class ESEntityRuntime {
      * {@link #findAll}, whose contract is explicitly "no ranking".
      */
     @Nullable
-    public <T> T find(Class<T> type, java.util.function.Predicate<? super T> wanted) {
+    public <T> T find(Class<T> type, Predicate<? super T> wanted) {
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
         T observer = null;
         for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
@@ -254,7 +253,7 @@ public final class ESEntityRuntime {
      * of those would be a prefab holding a body it was explicitly not attached to drive.
      */
     @Nullable
-    public com.lowdragmc.entitystudio.runtime.control.ControllerComponent drivingController() {
+    public ControllerComponent drivingController() {
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
         if (mounts == null) {
             return null;
@@ -266,10 +265,7 @@ public final class ESEntityRuntime {
             if (mount == null || !mount.controls()) {
                 continue;
             }
-            var found = trees[i].root()
-                    .getComponentInChildren(
-                            com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class,
-                            ESComponent::isActive);
+            var found = trees[i].root().getComponentInChildren(ControllerComponent.class, ESComponent::isActive);
             if (found != null) {
                 return found;
             }
@@ -435,7 +431,7 @@ public final class ESEntityRuntime {
     }
 
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent drivingController(Entity entity) {
+    public static ControllerComponent drivingController(Entity entity) {
         ESEntityRuntime runtime = of(entity);
         return runtime == null ? null : runtime.drivingController();
     }
@@ -869,7 +865,7 @@ public final class ESEntityRuntime {
      * owner has been told none of them, so a change of hands resends them whole.
      */
     @Nullable
-    private java.util.UUID stateOwner;
+    private UUID stateOwner;
 
     public short shapeHash() {
         return shapeHash;
@@ -965,11 +961,11 @@ public final class ESEntityRuntime {
     }
 
     @Nullable
-    public java.util.UUID stateOwner() {
+    public UUID stateOwner() {
         return stateOwner;
     }
 
-    public void stateOwner(@Nullable java.util.UUID owner) {
+    public void stateOwner(@Nullable UUID owner) {
         stateOwner = owner;
     }
 
@@ -1152,9 +1148,9 @@ public final class ESEntityRuntime {
      * <p>The id is the stagger key: without one, every entity in a crowd would evaluate on the same
      * frame and the saving would arrive as a spike every N frames rather than as a lower flat cost.
      */
-    private final com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate updateRate;
+    private final ESUpdateRate updateRate;
 
-    public com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate updateRate() {
+    public ESUpdateRate updateRate() {
         return updateRate;
     }
 
@@ -1217,11 +1213,7 @@ public final class ESEntityRuntime {
      * @param workers where the worker halves go, or null to run them inline — see
      *                {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponent#evaluateFrame()}
      */
-    public int updateFrame(
-            int frameId,
-            float deltaSeconds,
-            boolean ownerSeen,
-            @Nullable java.util.List<com.lowdragmc.entitystudio.runtime.prefab.ESComponent> workers) {
+    public int updateFrame(int frameId, float deltaSeconds, boolean ownerSeen, @Nullable List<ESComponent> workers) {
         if (frameId == lastFrameAdvanced) {
             return 0;
         }

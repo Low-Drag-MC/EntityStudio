@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
@@ -373,7 +374,7 @@ public final class ESComponentType {
 
     /** The presets' ids and labels — what they declare, without the factories (see above). */
     private List<String> presetNames() {
-        List<String> names = new java.util.ArrayList<>(presets.size() * 2);
+        List<String> names = new ArrayList<>(presets.size() * 2);
         for (Preset preset : presets) {
             names.add(preset.id());
             names.add(preset.displayName());

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** The set the example ships with, and what a set refuses to be. */
@@ -44,9 +45,9 @@ class SwordCharacterExampleTest {
                         base.sheathe(),
                         base.jumpUp(),
                         base.jumpDown(),
-                        java.util.List.of(),
-                        java.util.List.of(),
-                        java.util.List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
                         base.heavy(),
                         base.heavyHit(),
                         base.finisher(),
@@ -73,7 +74,7 @@ class SwordCharacterExampleTest {
                         base.jumpUp(),
                         base.jumpDown(),
                         base.lightCombo(),
-                        java.util.List.of(0.3f),
+                        List.of(0.3f),
                         base.lightHits(),
                         base.heavy(),
                         base.heavyHit(),

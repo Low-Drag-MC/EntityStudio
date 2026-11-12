@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
 import java.io.File;
 import java.nio.file.Path;
@@ -17,6 +18,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.nbt.NbtIo;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -96,7 +98,7 @@ class ImportPhysicsTest {
                 .findFirst()
                 .orElseThrow();
         assertTrue(physics.file().getName().endsWith(ImportedKind.PHYSICS.extension()));
-        var wrapper = net.minecraft.nbt.NbtIo.read(physics.file().toPath());
+        var wrapper = NbtIo.read(physics.file().toPath());
         PhysicsAsset back = (PhysicsAsset) ImportedKind.PHYSICS.decode(wrapper.getCompound("data"));
         assertEquals(made.physics(), back);
     }
@@ -111,11 +113,8 @@ class ImportPhysicsTest {
     @Test
     void aSourceModelKeepsItTicked() {
         SourceModel source = new SourceModel("model.glb", "uuid", ASKED.withScale(2));
-        var tag = com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource.INSTANCE.serializeResource(
-                source, null);
-        SourceModel back =
-                com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource.INSTANCE.deserializeResource(
-                        tag, null);
+        var tag = SourceModelResource.INSTANCE.serializeResource(source, null);
+        SourceModel back = SourceModelResource.INSTANCE.deserializeResource(tag, null);
         assertEquals(source, back);
         assertTrue(back.settings().createPhysicsAsset());
         assertTrue(ASKED.hashCode() != ImportSettings.DEFAULT.hashCode(), "a cache stamped unticked is made again");

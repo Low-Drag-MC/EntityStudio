@@ -1,19 +1,56 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
+import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.client.render.ColliderOutlines;
-import com.lowdragmc.entitystudio.client.render.ESRenderCaches;
-import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
-import com.lowdragmc.entitystudio.client.render.RenderPaths;
+import com.lowdragmc.entitystudio.client.debug.ComponentDebuggers;
+import com.lowdragmc.entitystudio.client.fx.ClientFrames;
+import com.lowdragmc.entitystudio.client.fx.ClientFxPlayback;
+import com.lowdragmc.entitystudio.client.fx.FxPickers;
+import com.lowdragmc.entitystudio.client.input.ESClientInput;
+import com.lowdragmc.entitystudio.client.material.ArmorPasses;
+import com.lowdragmc.entitystudio.client.material.MaterialPassProviders;
+import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
+import com.lowdragmc.entitystudio.client.notify.ClientNotifyTypes;
+import com.lowdragmc.entitystudio.client.notify.ClientSoundPlayback;
+import com.lowdragmc.entitystudio.client.prefab.ESClientComponents;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
+import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
+import com.lowdragmc.entitystudio.client.render.*;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshData;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
+import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
+import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver;
+import com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath;
+import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.prefab.ESEditorGizmos;
+import com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityCheatsNetwork;
+import com.lowdragmc.entitystudio.runtime.ai.perception.TeamsNetwork;
+import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
+import com.lowdragmc.entitystudio.runtime.audio.SoundPlaybacks;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
+import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
+import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
+import com.lowdragmc.entitystudio.runtime.material.EquippedArmorMaterial;
+import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
+import com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIWidgets;
+import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
+import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
@@ -38,40 +75,40 @@ public final class ESClientRuntime {
         private GameBus() {}
 
         @SubscribeEvent
-        public static void onLoggedOut(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
-            com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs.clear();
-            com.lowdragmc.entitystudio.runtime.animation.SharedBindings.invalidateAll();
+        public static void onLoggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
+            SharedEventGraphs.clear();
+            SharedBindings.invalidateAll();
             // and the render side, which had no caller at all — see ESRenderCaches
             ESRenderCaches.releaseAll();
             // and the input stack: a context pushed by a prefab in a world we have left would keep
             // its bindings, so the first key pressed in the next world would still be bound to an
             // action from the previous one
-            com.lowdragmc.entitystudio.client.input.ESClientInput.reset();
+            ESClientInput.reset();
             // and what a predicting ability queued to search a level that is going away
-            com.lowdragmc.entitystudio.runtime.targeting.Targeting.forgetClient();
+            Targeting.forgetClient();
             // and what waited on keys that server will never acknowledge now — each holding the old world's bodies
-            com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates.clear();
+            PredictionKeyDelegates.clear();
             // and the notifies' scripts, which the assets hold for the life of the game: what they kept between
             // runs — the last entity one ran for among it — is the old world's
-            com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner.releaseClientSide();
+            ScriptNotifyRunner.releaseClientSide();
             // and the ability cheats a server we played on switched here — they must not follow us into our own world
-            com.lowdragmc.entitystudio.runtime.ability.AbilityCheatsNetwork.forgetServer();
+            AbilityCheatsNetwork.forgetServer();
             // and which teams that server let hurt each other
-            com.lowdragmc.entitystudio.runtime.ai.perception.TeamsNetwork.forgetServer();
+            TeamsNetwork.forgetServer();
         }
 
         /** The client's own targeting queue — a predicting ability's async requests (see {@code Targeting}). */
         @SubscribeEvent
-        public static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
-            com.lowdragmc.entitystudio.runtime.targeting.Targeting.tickClient();
+        public static void onClientTick(ClientTickEvent.Post event) {
+            Targeting.tickClient();
         }
 
         /** The bodies on a base carried after everything moved this tick — MineBox3D's replicas included. */
-        @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
-        public static void onClientTickLast(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
-            net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
+        @SubscribeEvent(priority = EventPriority.LOWEST)
+        public static void onClientTickLast(ClientTickEvent.Post event) {
+            Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.level != null && !minecraft.isPaused()) {
-                com.lowdragmc.entitystudio.runtime.movement.BasedRiders.carryRiders(minecraft.level);
+                BasedRiders.carryRiders(minecraft.level);
             }
         }
 
@@ -82,13 +119,12 @@ public final class ESClientRuntime {
          * {@code !pause}, after this event).
          */
         @SubscribeEvent
-        public static void onClientTickPre(net.neoforged.neoforge.client.event.ClientTickEvent.Pre event) {
-            net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
+        public static void onClientTickPre(ClientTickEvent.Pre event) {
+            Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.level == null || minecraft.isPaused()) {
                 return;
             }
-            com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline timeline =
-                    com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.timelineOf(minecraft.level);
+            ProxyTimeline timeline = ESLevelRuntime.timelineOf(minecraft.level);
             if (timeline != null) {
                 timeline.advance();
             }
@@ -106,60 +142,52 @@ public final class ESClientRuntime {
          * quietly missing its renderers.
          */
         @SubscribeEvent
-        public static void onClientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
+        public static void onClientSetup(FMLClientSetupEvent event) {
             event.enqueueWork(() -> {
-                com.lowdragmc.entitystudio.client.prefab.ESClientComponents.register();
+                ESClientComponents.register();
                 // where a movement correction lands. Common code owns the endpoint (LDLib2 scans
                 // for @RPCPacket on a dedicated server too); this is the client saying where to put it
                 // what a graph may call: the pure maths core can supply, plus the host queries
                 // only this layer can (velocity, facing) — a mod adds its own the same way
-                com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath.registerAll();
+                NativeMath.registerAll();
                 // and how those components find assets and draw their reference rows: the runtime
                 // declares what it needs, the editor layer supplies it (design doc 17 §3)
-                com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge.install();
+                EditorAssetBridge.install();
                 // and the pickers of a script's pins whose choices only this side knows: the FX it can
                 // see, and the attributes Java and its library declare
-                com.lowdragmc.entitystudio.client.fx.FxPickers.registerPinEditor();
-                com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator.registerPinEditor();
+                FxPickers.registerPinEditor();
+                AttributeConfigurator.registerPinEditor();
                 // and what a component with nothing to look at shows the author in the viewport —
                 // a camera is invisible until something draws its frustum
-                com.lowdragmc.entitystudio.gui.editor.prefab.ESEditorGizmos.register();
+                ESEditorGizmos.register();
                 // and what the debugger shows for each component class — the drawing half; what the
                 // server reads for them was registered at common setup (ComponentReadings)
-                com.lowdragmc.entitystudio.client.debug.ComponentDebuggers.bootstrap();
+                ComponentDebuggers.bootstrap();
                 // and how a prefab script asks what an action is worth: the component declares the
                 // question, the side with a keyboard answers it
-                com.lowdragmc.entitystudio.client.input.ESClientInput.install();
+                ESClientInput.install();
                 // and the notify types only this side has — a sound, an effect. Not in the common
                 // bootstrap on purpose: a dedicated server must never learn their ids (doc 27 §6-5)
-                com.lowdragmc.entitystudio.client.notify.ClientNotifyTypes.bootstrap();
+                ClientNotifyTypes.bootstrap();
                 // and how each kind of texture source becomes pixels — the client half of the kinds
                 // the common bootstrap registered; an add-on registers its own beside them
-                com.lowdragmc.entitystudio.client.material.TextureSourceResolvers.registerBuiltins();
+                TextureSourceResolvers.registerBuiltins();
                 // and what each kind of material draws — the built-in armor kind beside any an add-on adds
-                com.lowdragmc.entitystudio.client.material.MaterialPassProviders.register(
-                        com.lowdragmc.entitystudio.runtime.material.EquippedArmorMaterial.TYPE,
-                        com.lowdragmc.entitystudio.client.material.ArmorPasses.INSTANCE);
+                MaterialPassProviders.register(EquippedArmorMaterial.TYPE, ArmorPasses.INSTANCE);
                 // and what a script's FX nodes reach on this side — a dedicated server installs
                 // nothing, and the nodes there do nothing (doc 27 §9.5)
-                com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks.install(
-                        com.lowdragmc.entitystudio.client.fx.ClientFxPlayback.INSTANCE);
+                FxPlaybacks.install(ClientFxPlayback.INSTANCE);
                 // and the sounds common code plays — a cue's (doc 33 §29)
-                com.lowdragmc.entitystudio.runtime.audio.SoundPlaybacks.install(
-                        com.lowdragmc.entitystudio.client.notify.ClientSoundPlayback.INSTANCE);
+                SoundPlaybacks.install(ClientSoundPlayback.INSTANCE);
                 // and the live interfaces a World UI's userWidget() and its script nodes reach — the
                 // same arrangement: a dedicated server installs nothing and gets null
-                com.lowdragmc.entitystudio.runtime.prefab.WorldUIWidgets.install(
-                        com.lowdragmc.entitystudio.client.prefab.WorldUIs.ACCESS);
+                WorldUIWidgets.install(WorldUIs.ACCESS);
                 // and how far into the tick a frame is, for the components that move on the frame
                 // clock and are common code. A dedicated server installs nothing and gets 1.
-                com.lowdragmc.entitystudio.runtime.prefab.FrameTime.install(
-                        com.lowdragmc.entitystudio.client.fx.ClientFrames::partialTicks);
+                FrameTime.install(ClientFrames::partialTicks);
                 // and what steps a Rigid Body node's bodies: only where poses are drawn (doc 56 §18.4)
-                com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.Provider.install(
-                        com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation::new);
-                com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.Provider.installSwitch(
-                        com.lowdragmc.entitystudio.ESClientConfig::rigidBodyNodes);
+                RigidBodySolver.Provider.install(RigidBodySimulation::new);
+                RigidBodySolver.Provider.installSwitch(ESClientConfig::rigidBodyNodes);
             });
         }
 
@@ -189,11 +217,11 @@ public final class ESClientRuntime {
             return;
         }
         // an entity culled and never drawn (the camera's own, in first person) leaves no frustum behind for a doll
-        com.lowdragmc.entitystudio.client.prefab.RenderBounds.forget();
+        RenderBounds.forget();
         // the prefabs with no entity under them, queued like the entity pass's and before its flush
         ClientLocalPrefabs.render(
                 event.getPoseStack(),
-                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
+                Minecraft.getInstance().renderBuffers().bufferSource(),
                 event.getCamera().getPosition());
         // ⚠️ Deform BEFORE the flush: everything the entity pass queued has to be written and made
         // visible by a memory barrier before a draw reads it. One batch, one barrier.
@@ -218,23 +246,17 @@ public final class ESClientRuntime {
         // flush and depth state, because they own the switch they only make sense under.
         ColliderOutlines.render(
                 event.getPoseStack(),
-                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
+                Minecraft.getInstance().renderBuffers().bufferSource(),
                 event.getCamera().getPosition());
         // and what queries asked to be drawn with — on no switch but their own
-        com.lowdragmc.entitystudio.client.render.DebugDrawRenderer.render(
-                event.getPoseStack(),
-                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
-                event.getCamera());
+        DebugDrawRenderer.render(
+                event.getPoseStack(), Minecraft.getInstance().renderBuffers().bufferSource(), event.getCamera());
         // and the navigation cells /es nav show streams — on no switch but the command
-        com.lowdragmc.entitystudio.client.render.NavDebugRenderer.render(
-                event.getPoseStack(),
-                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
-                event.getCamera());
+        NavDebugRenderer.render(
+                event.getPoseStack(), Minecraft.getInstance().renderBuffers().bufferSource(), event.getCamera());
         // and the AI perceptions the debugger is looking at — their cones, rings and stimuli (doc 50 §6)
-        com.lowdragmc.entitystudio.client.render.PerceptionDebugRenderer.render(
-                event.getPoseStack(),
-                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
-                event.getCamera());
+        PerceptionDebugRenderer.render(
+                event.getPoseStack(), Minecraft.getInstance().renderBuffers().bufferSource(), event.getCamera());
     }
 
     /**

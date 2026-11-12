@@ -1,11 +1,16 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AbpRig;
+import com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -37,8 +42,8 @@ public final class BlendProfileOptions {
     public static SelectorConfigurator<String> selector(
             String label,
             AnimEditorNode node,
-            java.util.function.Supplier<String> get,
-            java.util.function.Consumer<String> set,
+            Supplier<String> get,
+            Consumer<String> set,
             @Nullable BlendProfileMode wanted) {
         List<String> candidates = new ArrayList<>();
         candidates.add(NONE);
@@ -68,11 +73,8 @@ public final class BlendProfileOptions {
             // warning that would otherwise have to explain it afterwards.
             @Override
             protected boolean canDropObject(Object object) {
-                return object instanceof com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem item
-                        && (wanted == null
-                                ? item.kind()
-                                        == com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem.Kind.PROFILE
-                                : item.isProfileFor(wanted));
+                return object instanceof DraggedRigItem item
+                        && (wanted == null ? item.kind() == DraggedRigItem.Kind.PROFILE : item.isProfileFor(wanted));
             }
 
             /**
@@ -87,7 +89,7 @@ public final class BlendProfileOptions {
             @Override
             protected void onDropObject(Object object) {
                 if (canDropObject(object)) {
-                    setValue(((com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem) object).name(), true);
+                    setValue(((DraggedRigItem) object).name(), true);
                 }
             }
         };
@@ -99,10 +101,9 @@ public final class BlendProfileOptions {
      * <p>Found the way the preview panel finds its rig, so the dropdown and the viewport can never
      * be looking at two different skeletons.
      */
-    private static java.util.Map<String, com.lowdragmc.entitystudio.core.skeleton.BlendProfile> profilesOf(
-            AnimEditorNode node) {
+    private static Map<String, BlendProfile> profilesOf(AnimEditorNode node) {
         Skeleton skeleton = previewSkeleton(node);
-        return skeleton == null ? java.util.Map.of() : skeleton.profiles();
+        return skeleton == null ? Map.of() : skeleton.profiles();
     }
 
     /**

@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -98,7 +100,7 @@ class ObjImporterTest {
         assertEquals(0, mesh.submesh(0).materialSlot());
         assertEquals(1, mesh.submesh(1).materialSlot());
         assertEquals(
-                java.util.List.of("body", "trim"),
+                List.of("body", "trim"),
                 result.meshMaterials().get("prop"),
                 "slot order is the order the file first used each material, which is what the "
                         + "renderer's material rows are generated against");
@@ -248,9 +250,9 @@ class ObjImporterTest {
 
     @Test
     void theRegistryPicksTheRightImporterAndNamesFilesTheSameWay() {
-        assertInstanceOf(ObjImporter.class, ModelImporter.forFile(new java.io.File("a/b/prop.OBJ")));
-        assertInstanceOf(GltfImporter.class, ModelImporter.forFile(new java.io.File("a/b/hero.glb")));
-        assertNull(ModelImporter.forFile(new java.io.File("a/b/notes.txt")));
+        assertInstanceOf(ObjImporter.class, ModelImporter.forFile(new File("a/b/prop.OBJ")));
+        assertInstanceOf(GltfImporter.class, ModelImporter.forFile(new File("a/b/hero.glb")));
+        assertNull(ModelImporter.forFile(new File("a/b/notes.txt")));
 
         assertEquals("prop", ModelImporter.baseName("prop.obj"));
         assertEquals("hero", ModelImporter.baseName("hero.GLB"));

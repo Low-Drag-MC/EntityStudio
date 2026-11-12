@@ -16,14 +16,17 @@ import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
+import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.*;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -33,6 +36,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
@@ -172,7 +178,7 @@ public final class MovementGameTest {
         // a pool two deep at x 1..8, z 1..4, walled to the water's top; beyond it a bank (z 5..8) level with the water
         // — snow on it at x 3..4, a block higher at x 7..9 — and a wall behind it, so a body that climbs out stays on
         // it
-        var stone = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        var stone = Blocks.STONE.defaultBlockState();
         for (int y = 2; y <= 3; y++) {
             for (int x = 0; x <= 9; x++) {
                 helper.setBlock(new BlockPos(x, y, 0), stone);
@@ -185,9 +191,7 @@ public final class MovementGameTest {
                 helper.setBlock(new BlockPos(9, y, z), stone);
             }
         }
-        var snow = net.minecraft.world.level.block.Blocks.SNOW
-                .defaultBlockState()
-                .setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS, 2);
+        var snow = Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 2);
         for (int z = 5; z <= 8; z++) {
             for (int x = 3; x <= 4; x++) {
                 helper.setBlock(new BlockPos(x, 4, z), snow);
@@ -201,7 +205,7 @@ public final class MovementGameTest {
                 helper.setBlock(new BlockPos(x, y, 9), stone);
             }
         }
-        fill(helper, 1, 2, 1, 8, 3, 4, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState());
+        fill(helper, 1, 2, 1, 8, 3, 4, Blocks.WATER.defaultBlockState());
         StudioEntity level = swimmingAshore(helper, new BlockPos(1, 3, 3), 0f);
         StudioEntity snowy = swimmingAshore(helper, new BlockPos(3, 3, 3), 0f);
         // ⚠️ asking to rise only slowly: a request that rises well gets it out anyway, the climb's speed carried into
@@ -249,7 +253,7 @@ public final class MovementGameTest {
         InputProducerGameTest.registerTestTypes();
         ESGameTestHelpers.buildFloor(helper);
         // a pool a block deep at x 1..3, z 1..3, a bank level with it beyond (z 4..6) and a wall behind that
-        var stone = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        var stone = Blocks.STONE.defaultBlockState();
         for (int x = 0; x <= 4; x++) {
             helper.setBlock(new BlockPos(x, 2, 0), stone);
             for (int z = 4; z <= 6; z++) {
@@ -263,7 +267,7 @@ public final class MovementGameTest {
             helper.setBlock(new BlockPos(0, 2, z), stone);
             helper.setBlock(new BlockPos(4, 2, z), stone);
         }
-        fill(helper, 1, 2, 1, 3, 2, 3, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState());
+        fill(helper, 1, 2, 1, 3, 2, 3, Blocks.WATER.defaultBlockState());
         StudioEntity swimmer = swimmingAshore(helper, new BlockPos(2, 2, 2), 1.5f);
         double bankTop = helper.absolutePos(new BlockPos(0, 3, 0)).getY();
         double bankFace = helper.absolutePos(new BlockPos(0, 0, 4)).getZ();
@@ -284,15 +288,7 @@ public final class MovementGameTest {
                 body.getY() >= top - 1.0E-3 && body.getZ() > face);
     }
 
-    private static void fill(
-            GameTestHelper helper,
-            int x0,
-            int y0,
-            int z0,
-            int x1,
-            int y1,
-            int z1,
-            net.minecraft.world.level.block.state.BlockState state) {
+    private static void fill(GameTestHelper helper, int x0, int y0, int z0, int x1, int y1, int z1, BlockState state) {
         for (int x = x0; x <= x1; x++) {
             for (int y = y0; y <= y1; y++) {
                 for (int z = z0; z <= z1; z++) {
@@ -324,7 +320,7 @@ public final class MovementGameTest {
         for (int y = 2; y <= 3; y++) {
             for (int x = 0; x <= 3; x++) {
                 for (int z = 0; z <= 3; z++) {
-                    helper.setBlock(new BlockPos(x, y, z), net.minecraft.world.level.block.Blocks.WATER);
+                    helper.setBlock(new BlockPos(x, y, z), Blocks.WATER);
                 }
             }
         }
@@ -334,7 +330,7 @@ public final class MovementGameTest {
         for (int y = 2; y <= 3; y++) {
             for (int x = 0; x <= 3; x++) {
                 for (int z = 0; z <= 3; z++) {
-                    helper.setBlock(new BlockPos(x, y, z), net.minecraft.world.level.block.Blocks.AIR);
+                    helper.setBlock(new BlockPos(x, y, z), Blocks.AIR);
                 }
             }
         }
@@ -563,8 +559,7 @@ public final class MovementGameTest {
     public static void aModifierScalingTheJumpScalesIt(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, JUMP_AT);
         CharacterMovementComponent movement = entity.movement();
-        com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier halved =
-                com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier.of(1f, -1f);
+        ScaledSpeedModifier halved = ScaledSpeedModifier.of(1f, -1f);
         halved.jumpScale = 0.5f;
         movement.queueModifier(halved);
         double groundY = standing(helper, entity);
@@ -634,10 +629,9 @@ public final class MovementGameTest {
         StudioEntity entity = spawnMover(helper, JUMP_AT);
         CharacterMovementComponent movement = entity.movement();
         double groundY = standing(helper, entity);
-        movement.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
-        movement.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
-        com.lowdragmc.entitystudio.runtime.movement.ReplayBackend backend =
-                new com.lowdragmc.entitystudio.runtime.movement.ReplayBackend(64);
+        movement.owner().addComponent(new WalkForwardComponent());
+        movement.assumeRole(MovementRole.AUTONOMOUS);
+        ReplayBackend backend = new ReplayBackend(64);
         movement.setBackend(backend);
         step(entity);
         int mark = backend.latestTick();
@@ -756,10 +750,9 @@ public final class MovementGameTest {
         CharacterMovementComponent movement = entity.movement();
         double groundY = standing(helper, entity);
         movement.setMaximumInAirJumps(1);
-        movement.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
-        movement.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
-        com.lowdragmc.entitystudio.runtime.movement.ReplayBackend backend =
-                new com.lowdragmc.entitystudio.runtime.movement.ReplayBackend(64);
+        movement.owner().addComponent(new WalkForwardComponent());
+        movement.assumeRole(MovementRole.AUTONOMOUS);
+        ReplayBackend backend = new ReplayBackend(64);
         movement.setBackend(backend);
         for (int i = 0; i < 3; i++) {
             step(entity);
@@ -809,8 +802,7 @@ public final class MovementGameTest {
         boolean[] queued = {false};
         MovementComponent.PreSimulationListener launch = (mover, input) -> {
             if (!queued[0]) {
-                queued[0] = mover.queueInstantEffect(
-                        com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect.of(8.4f));
+                queued[0] = mover.queueInstantEffect(JumpImpulseEffect.of(8.4f));
             }
         };
         movement.addPreSimulationListener(launch);
@@ -1029,15 +1021,12 @@ public final class MovementGameTest {
         sender.settleState();
         sender.state().modeId = MovementModes.WALKING;
         var schema = sender.stateSchema();
-        var wire = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
+        var wire = new ESStateBytes();
         schema.write(sender, schema.netMask(), wire);
 
         CharacterMovementComponent movement = new CharacterMovementComponent();
         // arrives before anything on this side has asked for the table
-        schema.read(
-                movement,
-                schema.netMask(),
-                com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(wire.toByteArray()));
+        schema.read(movement, schema.netMask(), ESStateBytes.reading(wire.toByteArray()));
         assertEq(helper, "the replicated mode is what it was told", MovementModes.WALKING, movement.modeId());
 
         movement.isFalling(); // the first question that needs the table
@@ -1065,15 +1054,12 @@ public final class MovementGameTest {
         assertEq(helper, "and settling is what decides it", MovementModes.FALLING, fresh.state().modeId);
 
         var schema = fresh.stateSchema();
-        var replicated = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
+        var replicated = new ESStateBytes();
         schema.write(fresh, schema.netMask(), replicated);
         assertTrue(helper, "it has something to send", replicated.size() > 0);
 
         CharacterMovementComponent receiver = new CharacterMovementComponent();
-        schema.read(
-                receiver,
-                schema.netMask(),
-                com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(replicated.toByteArray()));
+        schema.read(receiver, schema.netMask(), ESStateBytes.reading(replicated.toByteArray()));
         assertEq(helper, "which round-trips", fresh.modeId(), receiver.modeId());
         helper.succeed();
     }
@@ -1168,11 +1154,8 @@ public final class MovementGameTest {
         // Through the interface a reader actually holds, because the compiler refuses the direct
         // instanceof — HoverMovement is final and provably not one, which is the strongest form this
         // claim can take and also unassertable.
-        com.lowdragmc.entitystudio.runtime.movement.MovementView asRead = hover;
-        assertTrue(
-                helper,
-                "a mover with no legs is not asked about them",
-                !(asRead instanceof com.lowdragmc.entitystudio.runtime.movement.CharacterMovementView));
+        MovementView asRead = hover;
+        assertTrue(helper, "a mover with no legs is not asked about them", !(asRead instanceof CharacterMovementView));
         helper.succeed();
     }
 
@@ -1306,9 +1289,8 @@ public final class MovementGameTest {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer gameplayTags() {
-            return com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.of(
-                    com.lowdragmc.entitystudio.core.movement.MoverTags.IS_FLYING);
+        public GameplayTagContainer gameplayTags() {
+            return GameplayTagContainer.of(MoverTags.IS_FLYING);
         }
 
         @Override
@@ -1537,8 +1519,8 @@ public final class MovementGameTest {
 
         MoverPrefabs.controller(locked).setIgnoreMoveInput(true);
         for (int i = 0; i < 2; i++) {
-            locked.movement().setIntentFlag(com.lowdragmc.entitystudio.core.movement.MoveFlags.JUMP, true);
-            control.movement().setIntentFlag(com.lowdragmc.entitystudio.core.movement.MoveFlags.JUMP, true);
+            locked.movement().setIntentFlag(MoveFlags.JUMP, true);
+            control.movement().setIntentFlag(MoveFlags.JUMP, true);
             ESGameTestHelpers.tick(locked);
             ESGameTestHelpers.tick(control);
         }

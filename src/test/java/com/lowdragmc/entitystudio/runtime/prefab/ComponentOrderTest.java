@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -157,9 +158,7 @@ class ComponentOrderTest {
         list.begin(object.structureEpoch());
         list.add(object);
         list.end();
-        return java.util.stream.IntStream.range(0, list.size())
-                .mapToObj(i -> list.get(i).type())
-                .toList();
+        return IntStream.range(0, list.size()).mapToObj(i -> list.get(i).type()).toList();
     }
 
     /** A component that ticks and carries nothing, so only its position can be measured. */

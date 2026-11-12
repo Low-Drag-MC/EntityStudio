@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.Test;
 
 /** {@link BlendProfile}: what an unlisted bone is worth, what a subtree means, and what order does. */
@@ -264,9 +265,7 @@ class BlendProfileTest {
     @Test
     void anUnknownModeReadsAsTheOneThatChangesNothing() {
         var tag = SkeletonCodec.write(carrying(BlendProfile.empty("p", BlendProfileMode.TIME_FACTOR)));
-        tag.getList("profiles", net.minecraft.nbt.Tag.TAG_COMPOUND)
-                .getCompound(0)
-                .putString("mode", "SOME_MODE_FROM_A_LATER_BUILD");
+        tag.getList("profiles", Tag.TAG_COMPOUND).getCompound(0).putString("mode", "SOME_MODE_FROM_A_LATER_BUILD");
         // BLEND_MASK's default is 0, i.e. "this table affects no bone" — the only honest answer for
         // one nobody can interpret
         assertEquals(

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineState;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -195,7 +196,7 @@ public final class ClipEditorState extends TimelineState {
     }
 
     public void setFocusedJoint(@Nullable String joint) {
-        if (java.util.Objects.equals(joint, focusedJoint)) {
+        if (Objects.equals(joint, focusedJoint)) {
             return;
         }
         focusedJoint = joint;

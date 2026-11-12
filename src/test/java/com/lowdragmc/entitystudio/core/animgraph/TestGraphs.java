@@ -5,11 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.ir.*;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
@@ -96,7 +92,7 @@ public final class TestGraphs {
         private final List<IRWire> wires = new ArrayList<>();
         private final List<IRVariable> vars = new ArrayList<>();
         private final Map<String, IRGraph> nested = new HashMap<>();
-        private final List<com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer> layers = new ArrayList<>();
+        private final List<IRLayer> layers = new ArrayList<>();
 
         GB(String type) {
             this.type = type;
@@ -145,20 +141,13 @@ public final class TestGraphs {
 
         /** Declares an animation layer and files its body under the layer's nested key. */
         void layer(String name, IRGraph body, String... inputs) {
-            layers.add(com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer.of(name, inputs));
+            layers.add(IRLayer.of(name, inputs));
             nested.put(IRGraph.layerKey(name), body);
         }
 
         IRGraph build() {
             return new IRGraph(
-                    IRGraph.CURRENT_VERSION,
-                    type,
-                    nodes,
-                    wires,
-                    vars,
-                    nested,
-                    com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.DEFAULT,
-                    layers);
+                    IRGraph.CURRENT_VERSION, type, nodes, wires, vars, nested, RootMotionMode.DEFAULT, layers);
         }
     }
 }

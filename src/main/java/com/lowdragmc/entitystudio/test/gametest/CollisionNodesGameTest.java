@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -463,9 +464,9 @@ public final class CollisionNodesGameTest {
         // ⚠️ Ten blocks up: the template is one block and the scenes a few apart, so a sphere at pig
         // height would also find the next scene's pig. Nothing else in the suite is up there.
         var tree = MoverPrefabs.giveBody(victim, () -> {
-            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("body");
+            var root = new ESObject("body");
             for (int i = 0; i < 2; i++) {
-                var carrier = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Part" + i);
+                var carrier = new ESObject("Part" + i);
                 ColliderComponent part = ColliderComponent.hurtBox(EsShape.sphere(0.4f));
                 part.offset().set(0f, 10f + i * 0.3f, 0f);
                 carrier.addComponent(part);
@@ -513,10 +514,10 @@ public final class CollisionNodesGameTest {
         EsScriptRunner runner = scripted.runner();
         assertTrue(helper, "the script ran", runner != null && !runner.hasFailed());
 
-        java.util.List<?> named = (java.util.List<?>) runner.variable("actors");
-        java.util.List<?> rows = (java.util.List<?>) runner.variable("results");
+        List<?> named = (List<?>) runner.variable("actors");
+        List<?> rows = (List<?>) runner.variable("results");
         assertTrue(helper, "both answers were written", named != null && rows != null);
-        assertEq(helper, "Actors names the victim once", java.util.List.of(victim), named);
+        assertEq(helper, "Actors names the victim once", List.of(victim), named);
         assertEq(helper, "and Results has a row for each of its two volumes", 2, rows.size());
         helper.succeed();
     }

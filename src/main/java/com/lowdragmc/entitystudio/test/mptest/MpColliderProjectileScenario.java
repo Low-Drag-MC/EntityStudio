@@ -13,9 +13,17 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stats;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.projectile.Snowball;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 
 /**
  * <b>A thrown snowball finds a collider, over a real connection</b> — and both machines agree where
@@ -73,7 +81,7 @@ public class MpColliderProjectileScenario implements MPScenario {
         s.server("stand them apart", sc -> EsMpStage.stand(sc, ASIDE, 0, -90f));
         s.server("the thrower in creative; the victim in survival so a hit shows", sc -> {
             EsMpStage.creative(sc);
-            sc.player(EsMpStage.DRIVER).setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            sc.player(EsMpStage.DRIVER).setGameMode(GameType.SURVIVAL);
         });
         s.serverSettle(20);
 
@@ -181,7 +189,7 @@ public class MpColliderProjectileScenario implements MPScenario {
             thrower.getAbilities().flying = true;
             thrower.onUpdateAbilities();
             thrower.getInventory().items.clear();
-            thrower.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.SNOWBALL, 16));
+            thrower.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SNOWBALL, 16));
             listenForImpacts();
         });
         s.serverSettle(10);
@@ -223,7 +231,7 @@ public class MpColliderProjectileScenario implements MPScenario {
         s.serverSettle(20);
         s.server("...thrown from where we think, at what we think", sc -> {
             ServerPlayer thrower = sc.player(EsMpStage.WATCHER);
-            int used = thrower.getStats().getValue(net.minecraft.stats.Stats.ITEM_USED.get(Items.SNOWBALL));
+            int used = thrower.getStats().getValue(Stats.ITEM_USED.get(Items.SNOWBALL));
             sc.check(
                     "the thrower is holding snowballs (" + thrower.getMainHandItem()
                             + ", facing " + thrower.getYRot() + "/" + thrower.getXRot()
@@ -300,7 +308,7 @@ public class MpColliderProjectileScenario implements MPScenario {
      * {@code ProjectileUtilMixin}. That is the thing this scenario is about, and it is true whether
      * or not the target happens to be something a snowball can hurt.
      */
-    private static volatile net.minecraft.world.entity.Entity lastImpact;
+    private static volatile Entity lastImpact;
 
     private static boolean listening;
 
@@ -311,25 +319,20 @@ public class MpColliderProjectileScenario implements MPScenario {
             return;
         }
         listening = true;
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
-                (net.neoforged.neoforge.event.entity.ProjectileImpactEvent event) -> {
-                    if (event.getProjectile().level().isClientSide
-                            || !(event.getProjectile() instanceof net.minecraft.world.entity.projectile.Snowball)) {
-                        return;
-                    }
-                    if (event.getRayTraceResult() instanceof net.minecraft.world.phys.EntityHitResult hit) {
-                        lastImpact = hit.getEntity();
-                    }
-                });
+        NeoForge.EVENT_BUS.addListener((ProjectileImpactEvent event) -> {
+            if (event.getProjectile().level().isClientSide || !(event.getProjectile() instanceof Snowball)) {
+                return;
+            }
+            if (event.getRayTraceResult() instanceof EntityHitResult hit) {
+                lastImpact = hit.getEntity();
+            }
+        });
     }
 
     /** Every snowball in flight anywhere near the thrower. */
-    private static List<net.minecraft.world.entity.Entity> snowballsNear(ServerPlayer thrower) {
+    private static List<Entity> snowballsNear(ServerPlayer thrower) {
         return thrower.serverLevel()
-                .getEntities(
-                        thrower,
-                        thrower.getBoundingBox().inflate(40.0),
-                        e -> e instanceof net.minecraft.world.entity.projectile.Snowball);
+                .getEntities(thrower, thrower.getBoundingBox().inflate(40.0), e -> e instanceof Snowball);
     }
 
     /** Where the server has the victim's volume — {@code Vec3.ZERO} when it has none. */

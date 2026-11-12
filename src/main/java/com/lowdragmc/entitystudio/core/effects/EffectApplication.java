@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 
 /**
  * The instant arithmetic, for a caller that has attributes and no body. An effect that lasts needs an active list, a
@@ -22,7 +23,7 @@ public final class EffectApplication {
             return false;
         }
         if (effect.duration().lasts()) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "effect-duration-" + effect.id(),
                     "[es] the effect '%s' lasts, so it needs a body to live on — apply it through an "
                             + "ability system rather than to bare attributes",

@@ -18,12 +18,10 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.minecraft.FileUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderStateShard;
@@ -317,7 +315,7 @@ public final class ShaderPrograms {
         json.addProperty("fragment", program.fragment().toString());
         JsonArray samplers = new JsonArray();
         JsonArray uniforms = new JsonArray();
-        Set<String> declared = new java.util.HashSet<>();
+        Set<String> declared = new HashSet<>();
         for (String sampler : new String[] {"Sampler1", "Sampler2"}) {
             if (mentions(sources, sampler)) {
                 samplers.add(sampler(sampler));
@@ -368,7 +366,7 @@ public final class ShaderPrograms {
 
     /** Whether the GLSL names it as a whole word — a parameter called {@code Color} is not {@code vertexColor}. */
     private static boolean mentions(String sources, String name) {
-        return java.util.regex.Pattern.compile("\\b" + java.util.regex.Pattern.quote(name) + "\\b")
+        return Pattern.compile("\\b" + Pattern.quote(name) + "\\b")
                 .matcher(sources)
                 .find();
     }
@@ -382,18 +380,14 @@ public final class ShaderPrograms {
     private static String withImports(ResourceProvider resources, ResourceLocation file) throws IOException {
         StringBuilder all = new StringBuilder();
         appendWithImports(
-                resources,
-                read(resources, file),
-                FileUtil.getFullResourcePath(file.getPath()),
-                new java.util.HashSet<>(),
-                all);
+                resources, read(resources, file), FileUtil.getFullResourcePath(file.getPath()), new HashSet<>(), all);
         return all.toString();
     }
 
     private static void appendWithImports(
             ResourceProvider resources, String source, String basePath, Set<ResourceLocation> seen, StringBuilder all) {
         all.append(source).append('\n');
-        java.util.regex.Matcher imports = IMPORT.matcher(source);
+        Matcher imports = IMPORT.matcher(source);
         while (imports.find()) {
             boolean relative = imports.group(2) != null;
             ResourceLocation file;
@@ -414,8 +408,7 @@ public final class ShaderPrograms {
         }
     }
 
-    private static final java.util.regex.Pattern IMPORT =
-            java.util.regex.Pattern.compile("#moj_import\\s*(?:<([^>]+)>|\"([^\"]+)\")");
+    private static final Pattern IMPORT = Pattern.compile("#moj_import\\s*(?:<([^>]+)>|\"([^\"]+)\")");
 
     private static String read(ResourceProvider resources, ResourceLocation location) throws IOException {
         try (InputStream in = resources.getResourceOrThrow(location).open()) {

@@ -7,13 +7,17 @@ import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollDisplay;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
@@ -22,6 +26,9 @@ import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -29,6 +36,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -361,8 +369,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             l.width(3);
             l.heightPercent(100);
         });
-        chip.style(style ->
-                style.backgroundTexture(new com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture(curve.color())));
+        chip.style(style -> style.backgroundTexture(new ColorRectTexture(curve.color())));
 
         Label label = new Label();
         label.setValue(curve.label());
@@ -371,12 +378,11 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         label.layout(l -> l.flex(1).heightPercent(100));
 
         Label value = new Label();
-        value.bindDataSource(com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(
-                () -> Component.literal(String.format(
-                        Locale.ROOT,
-                        "%.3f",
-                        ClipTimelineContext.curveDocument(ctx)
-                                .sampleComponent(curve.channel(), curve.component(), ctx.playhead())))));
+        value.bindDataSource(SupplierDataSource.of(() -> Component.literal(String.format(
+                Locale.ROOT,
+                "%.3f",
+                ClipTimelineContext.curveDocument(ctx)
+                        .sampleComponent(curve.channel(), curve.component(), ctx.playhead())))));
         value.textStyle(style -> style.textColor(ColorPattern.GRAY.color));
         ClipTimelineContext.styleLabel(value);
         value.layout(l -> l.width(30).heightPercent(100));
@@ -563,7 +569,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         float end = start + width / ctx.scale();
         // uniform samples PLUS every key time in view: a STEP channel's riser is vertical only if
         // both sides of the key are sampled, and a uniform grid straddles it
-        java.util.TreeSet<Float> times = new java.util.TreeSet<>();
+        TreeSet<Float> times = new TreeSet<>();
         float step = POLY_STEP_PX / Math.max(1e-4f, ctx.scale());
         for (float t = start; t <= end; t += step) {
             times.add(t);
@@ -682,7 +688,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
                 return;
             }
             ClipDocument.Key key = curve.channel().key(keyIndex);
-            e.hoverTooltips = new com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips(
+            e.hoverTooltips = new HoverTooltips(
                     List.of(
                             curve.label(),
                             Component.literal(String.format(
@@ -1084,7 +1090,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             ClipDocument.Key key = curve.channel().key(st.dragKey);
             // ⚠️ excluding the key being dragged: its own time is a snap candidate sitting exactly
             // under the cursor, so without this it sticks to where it started and never moves
-            float time = ctx.snapKeyTime(ctx.xToTime(e.x), e.isCtrlDown(), java.util.Set.of(key));
+            float time = ctx.snapKeyTime(ctx.xToTime(e.x), e.isCtrlDown(), Set.of(key));
             float lo = st.dragKey > 0 ? curve.channel().key(st.dragKey - 1).time() + MIN_KEY_GAP : 0f;
             float hi = st.dragKey < curve.channel().keyCount() - 1
                     ? curve.channel().key(st.dragKey + 1).time() - MIN_KEY_GAP
@@ -1166,8 +1172,8 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     }
 
     /** The keys a group drag is moving, so none of them is a snap candidate for the others. */
-    private static java.util.Set<Object> draggedKeys(CurveRowUIState st, List<CurveRef> curves) {
-        java.util.Set<Object> moving = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    private static Set<Object> draggedKeys(CurveRowUIState st, List<CurveRef> curves) {
+        Set<Object> moving = Collections.newSetFromMap(new IdentityHashMap<>());
         for (long id : st.selectedKeys) {
             int c = curveOf(id);
             int k = keyOf(id);
@@ -1313,7 +1319,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
                     key.inTangent().clone(),
                     key.outTangent().clone()));
         }
-        KEY_CLIPBOARD.sort(java.util.Comparator.comparingDouble(CopiedKey::offset));
+        KEY_CLIPBOARD.sort(Comparator.comparingDouble(CopiedKey::offset));
         return !KEY_CLIPBOARD.isEmpty();
     }
 
@@ -1340,7 +1346,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             ClipDocument.KeyChannel channel = curves.get(copied.curve()).channel();
             float[] value = channel.components() == copied.value().length
                     ? copied.value().clone()
-                    : java.util.Arrays.copyOf(copied.value(), channel.components());
+                    : Arrays.copyOf(copied.value(), channel.components());
             // ⚠️ Only what actually landed counts: a row whose keys live inside a notify's window
             // refuses one pasted outside it, and "something was pasted" is what decides whether a
             // history entry is pushed — one for a paste that added nothing would undo the edit
@@ -1431,9 +1437,9 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
                 ClipDocument.KeySnapshot x = entry.getValue().get(i);
                 ClipDocument.KeySnapshot y = other.get(i);
                 if (x.time() != y.time()
-                        || !java.util.Arrays.equals(x.value(), y.value())
-                        || !java.util.Arrays.equals(x.inTangent(), y.inTangent())
-                        || !java.util.Arrays.equals(x.outTangent(), y.outTangent())) {
+                        || !Arrays.equals(x.value(), y.value())
+                        || !Arrays.equals(x.inTangent(), y.inTangent())
+                        || !Arrays.equals(x.outTangent(), y.outTangent())) {
                     return false;
                 }
             }
@@ -1527,7 +1533,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         ClipDocument.KeyChannel channel = curve.channel();
         boolean readOnly = !editable(ctx, track);
         return IConfigurable.create(group -> {
-            var time = new com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator(
+            var time = new NumberConfigurator(
                     "es.clip.key.time",
                     key::time,
                     value -> {
@@ -1540,7 +1546,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             group.addConfigurator(time);
             for (int c = 0; c < channel.components(); c++) {
                 final int component = c;
-                group.addConfigurator(new com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator(
+                group.addConfigurator(new NumberConfigurator(
                         componentKey(channel, c),
                         () -> key.value()[component],
                         value -> {

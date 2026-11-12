@@ -16,11 +16,11 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.NotifyFire;
-import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
-import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
-import com.lowdragmc.entitystudio.core.notify.TestNotifies;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
+import com.lowdragmc.entitystudio.core.notify.*;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -151,7 +151,7 @@ class MontagePlayerTest {
         MontagePlayer player = new MontagePlayer(library);
         player.addListener(recorder);
         // the branching points go through a dispatcher, as they do on a component; the recorder listens
-        var dispatcher = new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
+        var dispatcher = new NotifyDispatcher();
         dispatcher.setMontages(player);
         dispatcher.addListener(recorder.fires::add);
         player.setNotifySink(dispatcher);
@@ -212,11 +212,11 @@ class MontagePlayerTest {
     void aCustomBlendInAndOutFollowTheirDrawnCurves() {
         Clip clip = clip("walk", 2f);
         // in: most of the way there a quarter of the way through; out: barely gone halfway through
-        var in = new com.lowdragmc.entitystudio.core.curve.RichCurve();
+        var in = new RichCurve();
         in.addKey(0f, 0f);
         in.addKey(0.25f, 0.8f);
         in.addKey(1f, 1f);
-        var out = new com.lowdragmc.entitystudio.core.curve.RichCurve();
+        var out = new RichCurve();
         out.addKey(0f, 0f);
         out.addKey(0.5f, 0.1f);
         out.addKey(1f, 1f);
@@ -250,7 +250,7 @@ class MontagePlayerTest {
     void aPlaysRootMotionMixIsOnItsInstanceWhenItStarts() {
         Clip clip = rootClip("lunge", true);
         Montage montage = simple(clip, Montage.defaultSections());
-        List<com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix> heard = new ArrayList<>();
+        List<RootMotionMix> heard = new ArrayList<>();
         MontagePlayer player = new MontagePlayer(new Library().with(clip));
         player.addListener(new MontageListener() {
             @Override
@@ -258,14 +258,12 @@ class MontagePlayerTest {
                 heard.add(instance.rootMotionMix());
             }
         });
-        var locked = new com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix(
-                com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_ALL,
-                com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn.LOCKED);
+        var locked = new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.LOCKED);
 
         player.play(montage, "lib:lunge", 1f, 0f, true, 0, locked);
         player.play(montage, "lib:lunge", 1f, 0f, true, 0);
 
-        assertEquals(List.of(locked, com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix.DEFAULT), heard);
+        assertEquals(List.of(locked, RootMotionMix.DEFAULT), heard);
     }
 
     @Test
@@ -434,7 +432,7 @@ class MontagePlayerTest {
                         new MontageSection("A", 0f, "B"),
                         new MontageSection("B", 0.4f, "C"),
                         new MontageSection("C", 0.7f, "A")),
-                com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.8f, "Hit"));
+                TestNotifies.point(0.8f, "Hit"));
         Recorder recorder = new Recorder();
         MontagePlayer player = player(new Library().with(clip), recorder);
         MontageInstance instance = player.instance(player.play(montage, -1f, montage.length(), true));
@@ -528,8 +526,7 @@ class MontagePlayerTest {
     @Test
     void aLinkChangedByABranchingPointHandlerIsHonouredAtTheBoundaryItFiredBefore() {
         Clip clip = clip("combo", 1f);
-        NotifyEvent branch = com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.2f, "Decide")
-                .withTickType(NotifyTickType.BRANCHING_POINT);
+        NotifyEvent branch = TestNotifies.point(0.2f, "Decide").withTickType(NotifyTickType.BRANCHING_POINT);
         Montage montage = montage(
                 "m",
                 Montage.DEFAULT_GROUP,
@@ -543,7 +540,7 @@ class MontagePlayerTest {
         Recorder recorder = new Recorder();
         MontagePlayer player = player(new Library().with(clip), recorder);
         // a listener reacting from inside the synchronous delivery — what a Montage Notify's script does
-        var deciding = new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
+        var deciding = new NotifyDispatcher();
         deciding.setMontages(player);
         deciding.addListener(fire -> {
             recorder.fires.add(fire);
@@ -576,8 +573,7 @@ class MontagePlayerTest {
         Montage montage = simple(
                 clip,
                 Montage.defaultSections(),
-                com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0f, "Open")
-                        .withTickType(NotifyTickType.BRANCHING_POINT));
+                TestNotifies.point(0f, "Open").withTickType(NotifyTickType.BRANCHING_POINT));
         Recorder recorder = new Recorder();
         MontagePlayer player = player(new Library().with(clip), recorder);
         player.play(montage);
@@ -612,8 +608,7 @@ class MontagePlayerTest {
     void aWindowClosingOnTheSectionBoundaryStillChoosesTheNextSection() {
         Clip clip = clip("combo", 1f);
         // the window runs 0.3 → 0.5, and section B starts at exactly 0.5
-        NotifyEvent window = com.lowdragmc.entitystudio.core.notify.TestNotifies.state(0.3f, 0.2f, "ComboWindow")
-                .withTickType(NotifyTickType.BRANCHING_POINT);
+        NotifyEvent window = TestNotifies.state(0.3f, 0.2f, "ComboWindow").withTickType(NotifyTickType.BRANCHING_POINT);
         Montage montage = montage(
                 "m",
                 Montage.DEFAULT_GROUP,
@@ -626,7 +621,7 @@ class MontagePlayerTest {
                 window);
         Recorder recorder = new Recorder();
         MontagePlayer player = player(new Library().with(clip), recorder);
-        var deciding = new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
+        var deciding = new NotifyDispatcher();
         deciding.setMontages(player);
         deciding.addListener(fire -> {
             recorder.fires.add(fire);
@@ -796,14 +791,14 @@ class MontagePlayerTest {
                 TestNotifies.state(0.5f, 0.25f, "Window").withTickType(NotifyTickType.BRANCHING_POINT));
         Recorder recorder = new Recorder();
         MontagePlayer player = player(new Library().with(clip), recorder);
-        var dispatcher = (com.lowdragmc.entitystudio.core.notify.NotifyDispatcher) player.notifySink();
+        var dispatcher = (NotifyDispatcher) player.notifySink();
         player.play(montage);
         advance(player, 5); // 0.625: inside the window
         assertEquals("BEGIN:Window", recorder.fire(0));
         assertEquals(1, dispatcher.activeCount());
 
         // the frame's join: the graph's queue, which has nothing to say about this window
-        dispatcher.dispatch(new com.lowdragmc.entitystudio.core.notify.NotifyQueue(), STEP);
+        dispatcher.dispatch(new NotifyQueue(), STEP);
         assertEquals(1, dispatcher.activeCount(), "the montage's window is not the queue's to close");
         assertTrue(recorder.fires.stream().noneMatch(f -> f.phase() == NotifyPhase.END), recorder.fires.toString());
 
@@ -1041,8 +1036,8 @@ class MontagePlayerTest {
         Clip clip = clip("swing", 2f);
         NotifyEvent window = TestNotifies.state(0.25f, 1.0f, "Window").withTickType(NotifyTickType.BRANCHING_POINT);
         MontagePlayer player = new MontagePlayer(new Library().with(clip));
-        var frame = new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
-        var tick = new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
+        var frame = new NotifyDispatcher();
+        var tick = new NotifyDispatcher();
         List<String> seen = new ArrayList<>();
         frame.setMontages(player);
         tick.setMontages(player);
@@ -1667,8 +1662,7 @@ class MontagePlayerTest {
     private static NotifyFire notifyFire(int montageInstanceId, NotifyPhase phase) {
         NotifyEvent event = TestNotifies.state(0f, 1f, "Window");
         return new NotifyFire(
-                new com.lowdragmc.entitystudio.core.notify.NotifyRef(
-                        event, null, "montage", 1f, 0f, false, montageInstanceId),
+                new NotifyRef(event, null, "montage", 1f, 0f, false, montageInstanceId),
                 phase,
                 1f,
                 0f,

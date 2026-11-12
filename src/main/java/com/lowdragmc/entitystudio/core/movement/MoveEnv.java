@@ -1,5 +1,16 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.montage.MontageAssets;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.warp.MotionWarping;
+import com.lowdragmc.entitystudio.core.warp.RootMotionProcessor;
+import com.lowdragmc.entitystudio.core.warp.WarpTargetSet;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+
 /**
  * What the world looked like at the start of a tick — the <b>only</b> way world state reaches the
  * solver.
@@ -40,13 +51,13 @@ public final class MoveEnv {
      * from {@link #gravityAcceleration}, or the world's up. Never zero. Resolved by the solver at the
      * top of every step ({@link #resolveGravity}), so a mode reads it rather than working it out.
      */
-    public final org.joml.Vector3f up = new org.joml.Vector3f(0f, 1f, 0f);
+    public final Vector3f up = new Vector3f(0f, 1f, 0f);
 
     /**
      * <b>Gravity, this step</b>, blocks/s², world space — Unreal's {@code GetGravityAcceleration}: the
      * state's override, zero included, or {@link #gravity} pointing down. Resolved with {@link #up}.
      */
-    public final org.joml.Vector3f gravityAcceleration = new org.joml.Vector3f(0f, -VANILLA_GRAVITY, 0f);
+    public final Vector3f gravityAcceleration = new Vector3f(0f, -VANILLA_GRAVITY, 0f);
 
     /** Resolves {@link #up} and {@link #gravityAcceleration} from what the state overrides. */
     public void resolveGravity(GravityOverrides overrides) {
@@ -205,8 +216,8 @@ public final class MoveEnv {
      * {@link #copyFrom} and left alone by {@link #reset()}, so a replayed tick resolves the same
      * asset the recorded one did.
      */
-    @org.jetbrains.annotations.Nullable
-    public com.lowdragmc.entitystudio.core.montage.MontageAssets assets;
+    @Nullable
+    public MontageAssets assets;
 
     /**
      * What this body's mesh is actually playing, or null where nothing on the tree plays montages.
@@ -227,8 +238,8 @@ public final class MoveEnv {
      *
      * <p>Not world state, on the same terms as {@link #assets}.
      */
-    @org.jetbrains.annotations.Nullable
-    public com.lowdragmc.entitystudio.core.montage.MontagePlayer montages;
+    @Nullable
+    public MontagePlayer montages;
 
     /**
      * Where an authored movement graph is resolved from — see
@@ -240,15 +251,15 @@ public final class MoveEnv {
      * for the reason {@code CompiledMoveGraph.ref} gives, so this is what turns that reference back
      * into something runnable.
      */
-    @org.jetbrains.annotations.Nullable
-    public com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets moveGraphs;
+    @Nullable
+    public MoveGraphAssets moveGraphs;
 
     /**
      * Where another entity is — see {@link EntityLocator}. Beside {@link #assets} and on the same
      * terms: set by the component that owns this env, carried by {@link #copyFrom}, left alone by
      * {@link #reset()}.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public EntityLocator entities;
 
     /**
@@ -260,7 +271,7 @@ public final class MoveEnv {
      * <p>⚠️ <b>Not</b> carried by {@link #copyFrom}: a copy is a prediction's, and a mode it only
      * predicted the body into is no change of the body's.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public ModeChangeListener modeChanged;
 
     /** See {@link #modeChanged}. */
@@ -329,7 +340,7 @@ public final class MoveEnv {
      * {@code BasedMovementUtils.cpp:519-524}). What the body takes with it when it <b>leaves</b> is
      * {@link #baseVelocity}.
      */
-    public final org.joml.Vector3f baseCarry = new org.joml.Vector3f();
+    public final Vector3f baseCarry = new Vector3f();
 
     /**
      * <b>How fast what the body stands on is carrying it</b>, blocks per second, world space —
@@ -341,7 +352,7 @@ public final class MoveEnv {
      * momentum" ({@code WalkingMode.cpp:393-402}). Zero while nothing carries the body, and while
      * resimulating: a replay does not ask the world where its platforms were.
      */
-    public final org.joml.Vector3f baseVelocity = new org.joml.Vector3f();
+    public final Vector3f baseVelocity = new Vector3f();
 
     /**
      * How far the platform has turned this tick about the body's up, degrees — the twist of its turn, so a deck
@@ -383,7 +394,7 @@ public final class MoveEnv {
      * target is reads it from here. On a replay it is the position the replay has reached, which
      * is the right one — see {@code ReplayBackend}.
      */
-    public final org.joml.Vector3d position = new org.joml.Vector3d();
+    public final Vector3d position = new Vector3d();
 
     /**
      * The body's warp targets, resolved to world transforms for this tick — what a montage's root
@@ -391,23 +402,22 @@ public final class MoveEnv {
      * that owns this env from its {@code MotionWarpingComponent}, carried across {@link #copyFrom},
      * left alone by {@link #reset()}. Empty for a body with none.
      */
-    public final com.lowdragmc.entitystudio.core.warp.WarpTargetSet warpTargets =
-            new com.lowdragmc.entitystudio.core.warp.WarpTargetSet();
+    public final WarpTargetSet warpTargets = new WarpTargetSet();
 
     /**
      * The skeleton the body's montages play on, for a warp point that is a bone; null where the
      * body has none, in which case such a window degrades to the root itself. Set with
      * {@link #assets}.
      */
-    @org.jetbrains.annotations.Nullable
-    public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton;
+    @Nullable
+    public Skeleton skeleton;
 
     /**
      * What answers a script root motion window ({@code es:script_root_motion}); null where no
      * script runs — a server with no graph, a test. Set with {@link #assets}.
      */
-    @org.jetbrains.annotations.Nullable
-    public com.lowdragmc.entitystudio.core.warp.RootMotionProcessor rootMotionScripts;
+    @Nullable
+    public RootMotionProcessor rootMotionScripts;
 
     /**
      * Who hears a warp window begin, update and end — {@code WarpEvents} in a world, null in a
@@ -421,8 +431,8 @@ public final class MoveEnv {
      * on every rollback, because {@code copy()} does not carry it. Reading it off the env at the
      * moment of use has neither problem.
      */
-    @org.jetbrains.annotations.Nullable
-    public com.lowdragmc.entitystudio.core.warp.MotionWarping.Listener warpListener;
+    @Nullable
+    public MotionWarping.Listener warpListener;
 
     public void reset() {
         baseCarry.zero();

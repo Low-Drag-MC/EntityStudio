@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.FootPlacementNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode;
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderExample;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -12,7 +14,12 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.Arrays;
+import net.minecraft.client.CameraType;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -149,10 +156,8 @@ public class SpiderScenario implements UIScenario {
                     for (int up = 0; up <= 4; up++) {
                         sc.level()
                                 .setBlock(
-                                        new net.minecraft.core.BlockPos(px + dx, py + up - 1, pz + dz),
-                                        up < high
-                                                ? net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()
-                                                : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(),
+                                        new BlockPos(px + dx, py + up - 1, pz + dz),
+                                        up < high ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState(),
                                         3);
                     }
                 }
@@ -165,9 +170,7 @@ public class SpiderScenario implements UIScenario {
                         "es mount @s body " + sc.<String>get(PREFAB) + " replace"));
         // …with the debug view on, so every screenshot below says what the node thought it was doing
         s.step("turn on F3+B", ctx -> ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(true));
-        s.step(
-                "look at it from behind",
-                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        s.step("look at it from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
 
         s.group("walking it with W", g -> {
             // ⚠️ 30 s: building, spawning and binding a character is setup, and three shards doing
@@ -301,15 +304,13 @@ public class SpiderScenario implements UIScenario {
         // ---- and the case the node exists for: a body outrunning its animation ----
         s.group("driven faster than the walk was authored for", g -> {
             g.step("let it run, on this client", ctx -> {
-                MovementComponent mover =
-                        com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(ctx.mc().player);
+                MovementComponent mover = ESEntityRuntime.drivingMover(ctx.mc().player);
                 if (mover != null) {
                     mover.settings().characterMovement().maxSpeed = OVER_SPEED;
                 }
             });
             g.server("and on the server, or the two predict different rules", sc -> {
-                MovementComponent mover =
-                        com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(sc.player());
+                MovementComponent mover = ESEntityRuntime.drivingMover(sc.player());
                 if (mover != null) {
                     mover.settings().characterMovement().maxSpeed = OVER_SPEED;
                 }
@@ -435,7 +436,7 @@ public class SpiderScenario implements UIScenario {
     private static void frameFromBehind(ScenarioBuilder g, double back, double side, double up, float pitch) {
         g.server("stand behind and above it", sc -> {
             for (var entity : sc.level().getEntities().getAll()) {
-                if (entity instanceof com.lowdragmc.entitystudio.runtime.entity.StudioEntity studio) {
+                if (entity instanceof StudioEntity studio) {
                     double yaw = Math.toRadians(studio.getYRot());
                     // a body at yaw faces (-sin yaw, 0, cos yaw), and its right is (cos yaw, 0, sin yaw)
                     double fx = -Math.sin(yaw);
@@ -498,16 +499,13 @@ public class SpiderScenario implements UIScenario {
         int strideWarpedFrames;
 
         Stats() {
-            java.util.Arrays.fill(speedMin, Float.POSITIVE_INFINITY);
-            java.util.Arrays.fill(distanceMin, Float.POSITIVE_INFINITY);
-            java.util.Arrays.fill(groundMin, Float.POSITIVE_INFINITY);
-            java.util.Arrays.fill(groundMax, Float.NEGATIVE_INFINITY);
+            Arrays.fill(speedMin, Float.POSITIVE_INFINITY);
+            Arrays.fill(distanceMin, Float.POSITIVE_INFINITY);
+            Arrays.fill(groundMin, Float.POSITIVE_INFINITY);
+            Arrays.fill(groundMax, Float.NEGATIVE_INFINITY);
         }
 
-        void sample(
-                FootPlacementNode.Bound feet,
-                @Nullable StrideWarpingNode.Bound warp,
-                net.minecraft.world.entity.Entity entity) {
+        void sample(FootPlacementNode.Bound feet, @Nullable StrideWarpingNode.Bound warp, Entity entity) {
             if (warp != null) {
                 strideFrames++;
                 float scale = warp.strideScale();

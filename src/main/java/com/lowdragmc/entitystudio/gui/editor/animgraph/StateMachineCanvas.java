@@ -14,10 +14,7 @@ import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.curve.HeldCurve;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
-import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.*;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
@@ -440,8 +437,7 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
      * pane usable, since it is a corner overlay rather than a full-height details panel. The
      * header's id is the group's, so a test can click it open.
      */
-    private static ConfiguratorGroup collapsed(
-            String nameKey, com.lowdragmc.lowdraglib2.configurator.ui.Configurator... rows) {
+    private static ConfiguratorGroup collapsed(String nameKey, Configurator... rows) {
         ConfiguratorGroup group = new ConfiguratorGroup(nameKey, true);
         // ⚠️ the "_group" suffix, not the bare key: the row inside a one-row group is named after
         // the same thing, and two elements answering one selector is a query that picks either

@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import java.util.Arrays;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
@@ -107,9 +108,9 @@ public final class ModelPass {
 
         public void add(VertexBuffer mesh, Matrix4fc model, int argb) {
             if (count == meshes.length) {
-                meshes = java.util.Arrays.copyOf(meshes, count * 2);
-                models = java.util.Arrays.copyOf(models, count * 2);
-                colours = java.util.Arrays.copyOf(colours, count * 2);
+                meshes = Arrays.copyOf(meshes, count * 2);
+                models = Arrays.copyOf(models, count * 2);
+                colours = Arrays.copyOf(colours, count * 2);
             }
             if (models[count] == null) {
                 models[count] = new Matrix4f();
@@ -138,7 +139,7 @@ public final class ModelPass {
         }
 
         public void clear() {
-            java.util.Arrays.fill(meshes, 0, count, null);
+            Arrays.fill(meshes, 0, count, null);
             count = 0;
         }
     }

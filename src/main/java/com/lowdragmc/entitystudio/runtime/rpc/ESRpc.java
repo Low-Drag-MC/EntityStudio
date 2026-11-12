@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.rpc.RpcKind;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -160,7 +161,7 @@ public final class ESRpc {
                 if (message == null) {
                     return false;
                 }
-                com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(player, new ESRpcPayload(message));
+                ESPackets.sendTo(player, new ESRpcPayload(message));
                 return true;
             }
             case MULTICAST -> {
@@ -182,7 +183,7 @@ public final class ESRpc {
                 if (host.level() instanceof ServerLevel level) {
                     ESRpcPayload payload = new ESRpcPayload(message);
                     for (ServerPlayer watcher : ESStateSync.recipients(level, host)) {
-                        com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(watcher, payload);
+                        ESPackets.sendTo(watcher, payload);
                     }
                 }
                 return true;

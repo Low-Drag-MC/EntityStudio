@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -87,7 +88,7 @@ public interface CollisionBackend {
          * @param targetMask   which channels of volume to consider — an attack looking for
          *                     {@code es:hurt}
          */
-        java.util.List<Object> overlap(
+        List<Object> overlap(
                 EsShape shape, double x, double y, double z, Quaternionf rotation, long queryChannel, long targetMask);
 
         /**

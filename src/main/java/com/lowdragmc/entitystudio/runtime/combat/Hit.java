@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.world.entity.Entity;
@@ -120,8 +121,7 @@ public record Hit(
         PhysicsBody struck = result.physicsBody();
         if (struck == null && result.volume() != null) {
             // a volume a simulating rigid body is made of: the crate is its entity's, and pushed as any crate is
-            com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent body =
-                    com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.holding(result.volume());
+            RigidBodyComponent body = RigidBodyComponent.holding(result.volume());
             return body != null && body.isSimulatingPhysics() ? body.getPhysicsBody() : null;
         }
         return struck;

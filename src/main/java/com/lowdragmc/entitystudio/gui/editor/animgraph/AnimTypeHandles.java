@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 
@@ -24,7 +26,7 @@ public final class AnimTypeHandles {
      * handles with the same identification string would be two incompatible pin types that look
      * identical, which is the worst possible failure shape.
      */
-    public static final TypeHandle VECTOR = com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles.VECTOR;
+    public static final TypeHandle VECTOR = EsTypeHandles.VECTOR;
     /** State-machine transition wires (entry→state, state→state). Structure only, no value. */
     public static final TypeHandle TRANSITION;
     /**
@@ -48,8 +50,8 @@ public final class AnimTypeHandles {
         TRANSITION = TypeHandleHelpers.customType(TransitionFlow.class, "ES_TRANSITION", "Transition");
         TypeHandleHelpers.setCustomColor(TRANSITION, 0xFFE8D44D);
 
-        BONE = TypeHandleHelpers.customType(com.lowdragmc.entitystudio.core.skeleton.BoneName.class, "ES_BONE", "Bone");
-        TypeHandleHelpers.setCustomDefaultValue(BONE, () -> com.lowdragmc.entitystudio.core.skeleton.BoneName.EMPTY);
+        BONE = TypeHandleHelpers.customType(BoneName.class, "ES_BONE", "Bone");
+        TypeHandleHelpers.setCustomDefaultValue(BONE, () -> BoneName.EMPTY);
     }
 
     /** Class-load trigger for the static registrations. */

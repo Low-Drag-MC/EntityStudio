@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
+import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -11,6 +12,7 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import org.joml.Vector3f;
 
 /**
  * <b>A real character, with a body, walking on somebody else's screen.</b>
@@ -195,7 +197,7 @@ public class MpCharacterScenario implements MPScenario {
                 double first = EsMpClient.poseFingerprint(ctx, EsMpStage.DRIVER_NAME);
                 ctx.put(POSE_MIN, first);
                 ctx.put(POSE_MAX, first);
-                ctx.put(FRAME_BEFORE, com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frame());
+                ctx.put(FRAME_BEFORE, ESFrameDriver.frame());
             });
             // ⚠️ Wait for FRAMES, not milliseconds. `settleMs(400)` delivered eight rendered frames
             // — about 90 ms of animation — so the window depended on how fast this client happened
@@ -215,8 +217,7 @@ public class MpCharacterScenario implements MPScenario {
                     ctx.put(POSE_MIN, Math.min(ctx.<Double>get(POSE_MIN), sample));
                     ctx.put(POSE_MAX, Math.max(ctx.<Double>get(POSE_MAX), sample));
                 }
-                return com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frame() - (int) ctx.get(FRAME_BEFORE)
-                        >= 60;
+                return ESFrameDriver.frame() - (int) ctx.get(FRAME_BEFORE) >= 60;
             });
             b.check("and the pose it is drawn in is moving like a walk", ctx -> {
                 double before = ctx.get(POSE_MIN);
@@ -260,8 +261,8 @@ public class MpCharacterScenario implements MPScenario {
                 if (mover == null) {
                     return false;
                 }
-                float intent = mover.movementIntent(new org.joml.Vector3f()).length();
-                float input = mover.requestedMove(new org.joml.Vector3f()).length();
+                float intent = mover.movementIntent(new Vector3f()).length();
+                float input = mover.requestedMove(new Vector3f()).length();
                 ctx.log("movement intent " + intent + ", last input " + input);
                 return intent > 0.5f && intent <= 1.0001f && input == 0f;
             });

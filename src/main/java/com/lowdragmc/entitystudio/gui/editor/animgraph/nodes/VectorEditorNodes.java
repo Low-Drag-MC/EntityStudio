@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import java.util.List;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -231,8 +232,8 @@ public final class VectorEditorNodes {
         }
 
         @Override
-        public java.util.List<String> exportedOptions() {
-            return java.util.List.of("fn");
+        public List<String> exportedOptions() {
+            return List.of("fn");
         }
 
         /**

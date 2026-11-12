@@ -8,12 +8,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputC
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
-import com.lowdragmc.entitystudio.core.ability.AbilityDef;
-import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
-import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
-import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
-import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
-import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
+import com.lowdragmc.entitystudio.core.ability.*;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -44,6 +39,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
@@ -56,6 +52,8 @@ import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.convert.NumberFormatNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.text.TextNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.ui.ctx.UIContextNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.ui.element.UIQueryNodes;
@@ -321,7 +319,7 @@ public final class GasExample {
         // ({@code InputProducerComponent}: "the mover asks, inside its own tick"), and a prefab with
         // no mover therefore never asks — so the key arrives nowhere, with nothing to see. Found by
         // the scenario, which is what it is for.
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
+        root.addComponent(new CharacterMovementComponent());
         // the two halves of "a key reaches this prefab": the component that reads the player's
         // input at all, and the context that says which key means what
         root.addComponent(new PlayerInputComponent());
@@ -421,8 +419,7 @@ public final class GasExample {
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(340, 0));
         wire(model, activate, "next", commit, "trigger");
-        NodeModel paid =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(680, 0));
+        NodeModel paid = addNode(model, BranchNode.class, new Vector2f(680, 0));
         wire(model, commit, MemberNodes.RESULT, paid, "cond");
         wire(model, commit, "next", paid, "in");
 
@@ -458,7 +455,7 @@ public final class GasExample {
                         new GameplayTagContainer(),
                         "",
                         "")
-                .withTriggers(List.of(com.lowdragmc.entitystudio.core.ability.AbilityTrigger.onTagAdded(POISONED_TAG)))
+                .withTriggers(List.of(AbilityTrigger.onTagAdded(POISONED_TAG)))
                 .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY));
     }
 
@@ -756,8 +753,7 @@ public final class GasExample {
         // pin is one that does its whole job for free on the tick it could not afford it.
         NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(340, 0));
         wire(model, activate, "next", commit, "trigger");
-        NodeModel paid =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(680, 0));
+        NodeModel paid = addNode(model, BranchNode.class, new Vector2f(680, 0));
         wire(model, commit, MemberNodes.RESULT, paid, "cond");
         wire(model, commit, "next", paid, "in");
 
@@ -863,8 +859,7 @@ public final class GasExample {
         // reason a demo of a seven-link chain needs it: every way the chain can break shows up as
         // nothing happening, and this is the one reading that separates "the key never arrived" from
         // "the key arrived and the server said no".
-        NodeModel pressed = addNode(
-                model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode.class, new Vector2f(340, y - 180));
+        NodeModel pressed = addNode(model, SetVarNode.class, new Vector2f(340, y - 180));
         setOption(pressed, "varName", pressedVar);
         wire(model, key, "elapsedSeconds", pressed, "value");
         wire(model, key, "started", pressed, "trigger");

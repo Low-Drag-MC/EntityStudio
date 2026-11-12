@@ -1,25 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
-import com.lowdragmc.entitystudio.core.clip.AdditiveBasePose;
-import com.lowdragmc.entitystudio.core.clip.AdditiveSettings;
-import com.lowdragmc.entitystudio.core.clip.AdditiveType;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
-import com.lowdragmc.entitystudio.core.clip.Track;
-import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.clip.*;
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
+import com.lowdragmc.entitystudio.core.notify.*;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -245,7 +232,7 @@ public final class ClipDocument extends KeyedDocument
         float time;
         float duration;
         int track;
-        com.lowdragmc.entitystudio.core.notify.Notify notify;
+        Notify notify;
         float triggerWeightThreshold = NotifyEvent.DEFAULT_WEIGHT_THRESHOLD;
         float triggerChance = 1f;
         boolean triggerOnDedicatedServer = true;
@@ -255,8 +242,7 @@ public final class ClipDocument extends KeyedDocument
         /** ARGB; {@code 0} = the type's colour. */
         int color;
 
-        NotifyItem(
-                int id, float time, float duration, int track, com.lowdragmc.entitystudio.core.notify.Notify notify) {
+        NotifyItem(int id, float time, float duration, int track, Notify notify) {
             this.id = id;
             this.time = time;
             this.duration = duration;
@@ -329,7 +315,7 @@ public final class ClipDocument extends KeyedDocument
         }
 
         public boolean isState() {
-            return notify.kind() == com.lowdragmc.entitystudio.core.notify.NotifyKind.STATE;
+            return notify.kind() == NotifyKind.STATE;
         }
 
         public float endTime() {
@@ -340,11 +326,11 @@ public final class ClipDocument extends KeyedDocument
             return track;
         }
         /** The typed notify itself; {@code instance} because {@code Object.notify()} owns the better name. */
-        public com.lowdragmc.entitystudio.core.notify.Notify instance() {
+        public Notify instance() {
             return notify;
         }
 
-        public com.lowdragmc.entitystudio.core.notify.NotifyType<?> type() {
+        public NotifyType<?> type() {
             return notify.type();
         }
         /** What the bar says — see {@link NotifyEvent#label()}. */
@@ -457,13 +443,13 @@ public final class ClipDocument extends KeyedDocument
      * <p>They do change what {@link #toAsset()} produces, which is how a drag shows up in the
      * preview immediately — so {@link #poseEpoch} is part of that cache key instead.
      */
-    private final java.util.Map<String, BonePose> posed = new java.util.LinkedHashMap<>();
+    private final Map<String, BonePose> posed = new LinkedHashMap<>();
 
     private int poseEpoch;
     private int cachedPoseEpoch = -1;
 
     /** Live view, keyed by joint name. Mutate through {@link #posedBone}/{@link #clearPosed}. */
-    public java.util.Map<String, BonePose> posedBones() {
+    public Map<String, BonePose> posedBones() {
         return posed;
     }
 
@@ -513,12 +499,10 @@ public final class ClipDocument extends KeyedDocument
         }
         NotifyEvent[] events = notifyLanes.toEvents(duration);
         List<ClipCurve> built = buildCurves(); // a curve with no keys is left out, as a channel is
-        com.lowdragmc.entitystudio.core.clip.SyncMarker[] syncMarkers =
-                new com.lowdragmc.entitystudio.core.clip.SyncMarker[markers.size()];
+        SyncMarker[] syncMarkers = new SyncMarker[markers.size()];
         for (int i = 0; i < syncMarkers.length; i++) {
             Marker marker = markers.get(i);
-            syncMarkers[i] =
-                    new com.lowdragmc.entitystudio.core.clip.SyncMarker(Math.min(marker.time, duration), marker.name);
+            syncMarkers[i] = new SyncMarker(Math.min(marker.time, duration), marker.name);
         }
         return new Clip(
                         name,
@@ -1001,8 +985,8 @@ public final class ClipDocument extends KeyedDocument
     }
 
     @Override
-    public com.lowdragmc.entitystudio.core.notify.NotifySource notifySource() {
-        return com.lowdragmc.entitystudio.core.notify.NotifySource.CLIP;
+    public NotifySource notifySource() {
+        return NotifySource.CLIP;
     }
 
     /** The marker half of {@link #replaceNotifies}, and what a marker lane's undo restores. */

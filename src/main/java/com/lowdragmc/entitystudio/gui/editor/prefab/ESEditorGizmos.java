@@ -1,8 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.CcdIkNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.FabrikNode;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
 
 /**
  * Which component types have something to show the author in the viewport — drawn in the scene
@@ -35,97 +40,65 @@ public final class ESEditorGizmos {
         // and what a camera sees, over the viewport while it is selected
         ComponentOverlays.register(ESComponents.of(CameraComponent.TYPE), CameraOverlay.KIND, new CameraOverlay());
         // The one component that IS a shape and draws nothing on its own.
-        ComponentGizmos.register(
-                ESComponents.of(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.TYPE),
-                ColliderGizmo.KIND,
-                new ColliderGizmo());
+        ComponentGizmos.register(ESComponents.of(ColliderComponent.TYPE), ColliderGizmo.KIND, new ColliderGizmo());
         // ⚠️ The gizmo is the whole of authoring an Anim Dynamics chain: a cone angle and a damping mean
         // nothing typed into a box, and the only way anyone tunes them is watching the tail move.
         // Registered against the BLUEPRINT, because an Anim Dynamics chain is a node in its graph — the same
         // way Unreal's picture belongs to UAnimGraphNode_AnimDynamics and is drawn over Persona's rig.
         ComponentGizmos.register(
-                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
-                AnimDynamicsGizmo.KIND,
-                new AnimDynamicsGizmo());
+                ESComponents.of(AnimationBlueprintComponent.TYPE), AnimDynamicsGizmo.KIND, new AnimDynamicsGizmo());
         // and a Rigid Body node's bodies, where its simulation has them (doc 56 §18)
         ComponentGizmos.register(
-                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
-                RigidBodyGizmo.KIND,
-                new RigidBodyGizmo());
+                ESComponents.of(AnimationBlueprintComponent.TYPE), RigidBodyGizmo.KIND, new RigidBodyGizmo());
         // ⚠️ A World UI does draw itself, and still has nothing to look at for what its settings
         // mean: its size is interface pixels over Pixels Per Block, its place an alignment, and a
         // mostly transparent canvas shows only the part the interface filled in.
-        ComponentGizmos.register(
-                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.TYPE),
-                WorldUIGizmo.KIND,
-                new WorldUIGizmo());
-        ComponentGizmos.register(
-                ESComponents.of(com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent.TYPE),
-                BodyShapeGizmo.KIND,
-                new BodyShapeGizmo());
+        ComponentGizmos.register(ESComponents.of(WorldUIComponent.TYPE), WorldUIGizmo.KIND, new WorldUIGizmo());
+        ComponentGizmos.register(ESComponents.of(BodyShapeComponent.TYPE), BodyShapeGizmo.KIND, new BodyShapeGizmo());
         RendererBoundsGizmo bounds = new RendererBoundsGizmo();
         for (String renderer : new String[] {
             "mesh_renderer",
             "skinned_mesh_renderer",
-            com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent.TYPE,
-            com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent.TYPE,
-            com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent.TYPE,
-            com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.TYPE,
-            com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent.TYPE
+            BlockRendererComponent.TYPE,
+            ItemRendererComponent.TYPE,
+            InventoryRendererComponent.TYPE,
+            WorldUIComponent.TYPE,
+            PhotonFxPlayerComponent.TYPE
         }) {
             ComponentGizmos.register(ESComponents.of(renderer), RendererBoundsGizmo.KIND, bounds);
         }
         // the bones the blueprint's Observe Bone nodes are watching — the same registration, for
         // the same reason: a skeletal control is a node in the graph, drawn over the previewed rig
         ComponentGizmos.register(
-                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
-                ObserveBoneGizmo.KIND,
-                new ObserveBoneGizmo());
+                ESComponents.of(AnimationBlueprintComponent.TYPE), ObserveBoneGizmo.KIND, new ObserveBoneGizmo());
         // and what the IK nodes solved — the limb triangle, the legs and their goals
         ComponentGizmos.register(
-                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
-                TwoBoneIKGizmo.KIND,
-                new TwoBoneIKGizmo());
-        ComponentGizmos.register(
-                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
-                LegIKGizmo.KIND,
-                new LegIKGizmo());
+                ESComponents.of(AnimationBlueprintComponent.TYPE), TwoBoneIKGizmo.KIND, new TwoBoneIKGizmo());
+        ComponentGizmos.register(ESComponents.of(AnimationBlueprintComponent.TYPE), LegIKGizmo.KIND, new LegIKGizmo());
         // the two point-reaching chain solvers share one drawing, in two colours
         ComponentGizmos.register(
-                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
+                ESComponents.of(AnimationBlueprintComponent.TYPE),
                 "es.gizmo.fabrik",
                 new ChainSolverGizmo<>(
-                        "es.gizmo.fabrik",
-                        com.lowdragmc.entitystudio.core.animgraph.nodes.FabrikNode.class,
-                        (node, instance) -> node.bound(instance),
-                        0xFF8CFF5A));
+                        "es.gizmo.fabrik", FabrikNode.class, (node, instance) -> node.bound(instance), 0xFF8CFF5A));
         ComponentGizmos.register(
-                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
+                ESComponents.of(AnimationBlueprintComponent.TYPE),
                 "es.gizmo.ccdik",
                 new ChainSolverGizmo<>(
-                        "es.gizmo.ccdik",
-                        com.lowdragmc.entitystudio.core.animgraph.nodes.CcdIkNode.class,
-                        (node, instance) -> node.bound(instance),
-                        0xFF5AC8FF));
+                        "es.gizmo.ccdik", CcdIkNode.class, (node, instance) -> node.bound(instance), 0xFF5AC8FF));
         // ⚠️ Not optional, this one: a Spline IK's curve IS the thing being authored, and a handle
         // dragged with no curve drawn is a number typed blind.
         ComponentGizmos.register(
-                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
-                SplineIkGizmo.KIND,
-                new SplineIkGizmo());
+                ESComponents.of(AnimationBlueprintComponent.TYPE), SplineIkGizmo.KIND, new SplineIkGizmo());
         // and where Foot Placement put each foot, on which plant plane, planted or not
         ComponentGizmos.register(
-                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
-                FootPlacementGizmo.KIND,
-                new FootPlacementGizmo());
+                ESComponents.of(AnimationBlueprintComponent.TYPE), FootPlacementGizmo.KIND, new FootPlacementGizmo());
         // and what a Look At is looking at
         ComponentGizmos.register(
-                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
-                LookAtGizmo.KIND,
-                new LookAtGizmo());
+                ESComponents.of(AnimationBlueprintComponent.TYPE), LookAtGizmo.KIND, new LookAtGizmo());
         // and the three directions an Orientation Warp is arguing about
         ComponentGizmos.register(
-                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
+                ESComponents.of(AnimationBlueprintComponent.TYPE),
                 OrientationWarpingGizmo.KIND,
                 new OrientationWarpingGizmo());
     }

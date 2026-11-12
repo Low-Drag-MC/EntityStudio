@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
+import org.joml.Vector3fc;
 
 /**
  * The thing a {@link MovementComponent} actually moves — Unreal's {@code UpdatedComponent}.
@@ -98,7 +99,7 @@ public interface IMovementTarget extends MoveExecutor {
      * a blocked destination is lifted along that, and the body tried there as it stands. The default
      * is the world's way up, for a target that has nothing turned to try.
      */
-    default boolean teleportResolved(double x, double y, double z, org.joml.Vector3fc up) {
+    default boolean teleportResolved(double x, double y, double z, Vector3fc up) {
         return teleportResolved(x, y, z);
     }
 }

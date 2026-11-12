@@ -15,11 +15,13 @@ import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.RandomIntNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
+import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -221,14 +223,13 @@ public final class ScriptGraphWiringGameTest {
         }
 
         // a save records the declaration behind the name...
-        var provider = com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry();
+        var provider = Platform.getFrozenRegistry();
         model.serializeNBT(provider);
         if (optionOf(set, SetVarNode.UID_OPTION).isEmpty()) {
             helper.fail("saving did not record which declaration Set Var writes");
         }
         // ...so renaming the variable carries the write with it
-        ((com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase) speed)
-                .setName("velocity");
+        ((VariableDeclarationModelBase) speed).setName("velocity");
         // ⚠️ Something ON the pin before the save. The claim is that a typed pin keeps what was on
         // it; with the pin coming back UNKNOWN the constant is dropped and the wire parked on a
         // placeholder, and an assertion on the pin's type alone cannot see either.

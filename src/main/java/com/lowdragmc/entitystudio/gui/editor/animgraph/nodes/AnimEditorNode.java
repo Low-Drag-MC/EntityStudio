@@ -1,11 +1,27 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimDebugSource;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.BlueprintOwned;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.script.PinnableValue;
+import com.lowdragmc.kilagraph.graph.util.NodeDescriptions;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
+import java.util.*;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Base class of every EntityStudio animation-graph editor node. Editor nodes are pure
@@ -47,8 +63,8 @@ public abstract class AnimEditorNode extends Node {
      * could be switched on for everything before the text existed for everything.
      */
     @Override
-    public com.lowdragmc.lowdraglib2.gui.ui.UIElement createDescriptionUI() {
-        return com.lowdragmc.kilagraph.graph.util.NodeDescriptions.build(this);
+    public UIElement createDescriptionUI() {
+        return NodeDescriptions.build(this);
     }
 
     /**
@@ -59,12 +75,12 @@ public abstract class AnimEditorNode extends Node {
      * of something they had not done. A declaration that lives on the node cannot fall out of step
      * with the node.
      */
-    public java.util.List<String> exportedOptions() {
-        return java.util.List.of();
+    public List<String> exportedOptions() {
+        return List.of();
     }
 
     /** The settings tables this node's options come from — each registers itself on construction. */
-    final java.util.List<SettingsRows> tables = new java.util.ArrayList<>();
+    final List<SettingsRows> tables = new ArrayList<>();
 
     /**
      * Whether this option is one of a settings table's that can never be a pin — a field without
@@ -92,14 +108,13 @@ public abstract class AnimEditorNode extends Node {
      * variables do, and a node in a graph opened outside a blueprint has no table at all. Callers
      * must degrade rather than assume.
      */
-    @org.jetbrains.annotations.Nullable
-    public com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint blueprint() {
+    @Nullable
+    public AnimationBlueprint blueprint() {
         var model = getNodeModel();
         var graphModel = model == null ? null : model.getGraphModel();
         while (graphModel != null) {
-            if (graphModel instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl custom
-                    && custom.getGraph()
-                            instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.BlueprintOwned owned) {
+            if (graphModel instanceof CustomGraphModelImpl custom
+                    && custom.getGraph() instanceof BlueprintOwned owned) {
                 var blueprint = owned.blueprint();
                 if (blueprint != null) {
                     return blueprint;
@@ -114,16 +129,14 @@ public abstract class AnimEditorNode extends Node {
      * The declared type of the variable this node's {@code var} option names, or {@code null} when
      * the name resolves to nothing.
      */
-    @org.jetbrains.annotations.Nullable
-    protected com.lowdragmc.entitystudio.core.animgraph.ir.VarType variableType() {
+    @Nullable
+    protected VarType variableType() {
         var blueprint = blueprint();
         if (blueprint == null) {
             return null;
         }
         var variable = blueprint.variable(readStringOption("var", ""));
-        return variable == null
-                ? null
-                : com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint.typeOf(variable);
+        return variable == null ? null : AnimationBlueprint.typeOf(variable);
     }
 
     @Override
@@ -149,7 +162,7 @@ public abstract class AnimEditorNode extends Node {
      */
     protected void refreshTitle() {
         var model = getNodeModel();
-        if (model instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel node) {
+        if (model instanceof AbstractNodeModel node) {
             node.setTitle(getDisplayName());
         }
     }
@@ -160,8 +173,8 @@ public abstract class AnimEditorNode extends Node {
      * has. Null is the ordinary case for a node built by a test or a fixture and degrades to a plain
      * text box, never to an error.
      */
-    @org.jetbrains.annotations.Nullable
-    protected com.lowdragmc.entitystudio.core.skeleton.Skeleton previewSkeleton() {
+    @Nullable
+    protected Skeleton previewSkeleton() {
         var driver = previewDriver();
         return driver == null ? null : driver.poseSkeleton();
     }
@@ -171,12 +184,10 @@ public abstract class AnimEditorNode extends Node {
      * what a node's readout of "where is this bone right now" reads. Same route and same nulls as
      * {@link #previewSkeleton()}.
      */
-    @org.jetbrains.annotations.Nullable
-    protected com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance previewInstance() {
+    @Nullable
+    protected AnimGraphInstance previewInstance() {
         var blueprint = blueprint();
-        var debugged = blueprint == null
-                ? null
-                : com.lowdragmc.entitystudio.gui.editor.animgraph.AnimDebugSource.forBlueprint(blueprint);
+        var debugged = blueprint == null ? null : AnimDebugSource.forBlueprint(blueprint);
         if (debugged != null) {
             // which instance, not just which component: a debugger can be on a linked layer's
             return debugged.debugInstance();
@@ -189,23 +200,22 @@ public abstract class AnimEditorNode extends Node {
      * The component this node's blueprint is being debugged on: a debugger window's body when the
      * document is the debugger's, else the preview viewport's, when this node's blueprint is open in one.
      */
-    @org.jetbrains.annotations.Nullable
-    private com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent previewDriver() {
+    @Nullable
+    private AnimationBlueprintComponent previewDriver() {
         var blueprint = blueprint();
         if (blueprint == null) {
             return null;
         }
-        var debugged = com.lowdragmc.entitystudio.gui.editor.animgraph.AnimDebugSource.forBlueprint(blueprint);
+        var debugged = AnimDebugSource.forBlueprint(blueprint);
         if (debugged != null) {
             return debugged.debugComponent();
         }
         // ⚠️ Every open editor, not the one on screen: the question is which editor has THIS blueprint
         // open. Asking only the current one turned the other editor's bone fields into plain text
         // boxes — the documented no-preview fallback, so it said nothing about being wrong.
-        for (var editor : com.lowdragmc.entitystudio.gui.editor.ESEditor.open()) {
+        for (var editor : ESEditor.open()) {
             for (var view : editor.rootWindow.getAllViews()) {
-                if (view instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView abp
-                        && abp.blueprint() == blueprint) {
+                if (view instanceof ABPEditorView abp && abp.blueprint() == blueprint) {
                     return abp.previewDriver();
                 }
             }
@@ -220,8 +230,8 @@ public abstract class AnimEditorNode extends Node {
     public record BoneRef(String optionId, String label, String bone) {}
 
     /** Every bone this node names, blanks included (the check skips them). Empty for a node naming none. */
-    public java.util.List<BoneRef> boneReferences() {
-        return java.util.List.of();
+    public List<BoneRef> boneReferences() {
+        return List.of();
     }
 
     /** Current option value with type coercion, falling back when missing (editor-value read). */
@@ -237,7 +247,7 @@ public abstract class AnimEditorNode extends Node {
      * identical three-line body, and a tenth would have made it ten.
      */
     public String boneOption(String optionId) {
-        return rawOption(optionId) instanceof com.lowdragmc.entitystudio.core.skeleton.BoneName bone ? bone.name() : "";
+        return rawOption(optionId) instanceof BoneName bone ? bone.name() : "";
     }
 
     public String readStringOption(String optionId, String fallback) {
@@ -288,7 +298,7 @@ public abstract class AnimEditorNode extends Node {
      * MODEL, which is where the option's backing constant lives.
      */
     public static void writeOption(NodeModel model, String optionId, Object value) {
-        writeOptions(model, java.util.Collections.singletonMap(optionId, value));
+        writeOptions(model, Collections.singletonMap(optionId, value));
     }
 
     /**
@@ -299,7 +309,7 @@ public abstract class AnimEditorNode extends Node {
      * between the two writes would rebuild the ports from a filter list that had already grown and
      * a mask list that had not — a pin count neither option describes.
      */
-    public static void writeOptions(NodeModel model, java.util.Map<String, Object> values) {
+    public static void writeOptions(NodeModel model, Map<String, Object> values) {
         setOptions(model, values);
         model.defineNode();
     }
@@ -311,8 +321,8 @@ public abstract class AnimEditorNode extends Node {
      * what rebuilds the node element, and rebuilding it while the author is typing in one of its
      * fields takes the keyboard away after the first character.
      */
-    public static void setOptions(NodeModel model, java.util.Map<String, Object> values) {
-        java.util.Map<String, NodeOption> byId = new java.util.HashMap<>();
+    public static void setOptions(NodeModel model, Map<String, Object> values) {
+        Map<String, NodeOption> byId = new HashMap<>();
         for (NodeOption option : model.getNodeOptions()) {
             byId.put(option.id, option);
         }

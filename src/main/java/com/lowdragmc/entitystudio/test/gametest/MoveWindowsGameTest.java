@@ -5,20 +5,22 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.ability.AbilityDef;
-import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
-import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
-import com.lowdragmc.entitystudio.core.ability.PredictionKey;
+import com.lowdragmc.entitystudio.core.ability.*;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
-import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
-import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyKind;
+import com.lowdragmc.entitystudio.core.notify.NotifySource;
+import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
@@ -27,18 +29,16 @@ import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.input.MappingContexts;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
-import com.lowdragmc.entitystudio.runtime.notify.InputLockWindowNotify;
-import com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify;
-import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
-import com.lowdragmc.entitystudio.runtime.notify.TurnWindowNotify;
+import com.lowdragmc.entitystudio.runtime.notify.*;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
@@ -48,6 +48,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3f;
 
 /**
  * <b>Move windows, end to end</b> (doc 57): the spans of a move's montage that say what the body may do — walk, jump,
@@ -159,34 +160,26 @@ public final class MoveWindowsGameTest {
                     0.1f,
                     0.8f,
                     0,
-                    new TurnWindowNotify(TurnMode.CONTROL_ROTATION, 60f)
-                            .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER)),
+                    new TurnWindowNotify(TurnMode.CONTROL_ROTATION, 60f).setSteeredBy(SteeredBy.PLAYER)),
             NotifyEvent.state(
                     2,
                     0.1f,
                     0.8f,
                     1,
                     new InputLockWindowNotify(List.of(CharacterIntentBlock.MOVE), false)
-                            .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER)),
+                            .setSteeredBy(SteeredBy.PLAYER)),
             NotifyEvent.state(
                     3,
                     0.1f,
                     0.8f,
                     2,
                     new InputLockWindowNotify(List.of(CharacterIntentBlock.JUMP), false)
-                            .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.NOT_PLAYER)));
+                            .setSteeredBy(SteeredBy.NOT_PLAYER)));
 
     private static final String CONTEXT_SWING = "estest:mw_context";
     private static final String INPUT_CONTEXT = "estest:mw_window_context";
-    private static final Montage CONTEXT_MONTAGE = montage(
-            "context",
-            2f,
-            NotifyEvent.state(
-                    1,
-                    0.1f,
-                    0.8f,
-                    0,
-                    new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify(INPUT_CONTEXT)));
+    private static final Montage CONTEXT_MONTAGE =
+            montage("context", 2f, NotifyEvent.state(1, 0.1f, 0.8f, 0, new InputContextWindowNotify(INPUT_CONTEXT)));
 
     private static final String COMMITTED_SWING = "estest:mw_committed_swing";
     private static final GameplayTag SWING_COMMITTED = GameplayTag.of("estest.mw.committed");
@@ -458,16 +451,14 @@ public final class MoveWindowsGameTest {
         assertTrue(helper, "set up: it faced its push and holds it — " + heading, Math.abs(heading) > 45f);
 
         body.steer().lookYaw = heading + 120f;
-        body.mover()
-                .pushTurnOverride(
-                        com.lowdragmc.entitystudio.core.movement.turn.TurnOverride.of(TurnMode.CONTROL_ROTATION, -1f));
+        body.mover().pushTurnOverride(TurnOverride.of(TurnMode.CONTROL_ROTATION, -1f));
         ticks(body, 3);
         float turned = body.mover().yaw();
         assertEq(
                 helper,
                 "the override turned it to the look",
                 0f,
-                com.lowdragmc.entitystudio.core.movement.MovementUtils.wrapDegrees(turned - heading - 120f),
+                MovementUtils.wrapDegrees(turned - heading - 120f),
                 1f);
 
         body.mover().popTurnOverride(body.mover().turnOverride());
@@ -493,10 +484,9 @@ public final class MoveWindowsGameTest {
         body.steer().silent = true;
         body.mover().settings().characterMovement().turningRate = -1f;
         body.mover().state().yaw = 0f;
-        var locked = com.lowdragmc.entitystudio.core.movement.turn.TurnOverride.of(TurnMode.LOCKED, 0f);
+        var locked = TurnOverride.of(TurnMode.LOCKED, 0f);
         body.mover().pushTurnOverride(locked);
-        org.joml.Vector3f east =
-                com.lowdragmc.entitystudio.core.movement.Orientation.forward(90f, 0f, new org.joml.Vector3f());
+        Vector3f east = Orientation.forward(90f, 0f, new Vector3f());
         for (int i = 0; i < 3; i++) {
             body.mover().setOrientationIntent(east);
             ticks(body, 1);
@@ -509,8 +499,7 @@ public final class MoveWindowsGameTest {
                 helper,
                 "⭐ and turned once the override went",
                 90f,
-                com.lowdragmc.entitystudio.core.movement.MovementUtils.wrapDegrees(
-                        body.mover().yaw()),
+                MovementUtils.wrapDegrees(body.mover().yaw()),
                 0.5f);
         helper.succeed();
     }
@@ -526,9 +515,7 @@ public final class MoveWindowsGameTest {
         Body body = body(helper);
         body.mover().state().yaw = 0f;
         body.mover().inputLocks().lock(CharacterIntentBlock.MOVE, true);
-        body.mover()
-                .pushTurnOverride(
-                        com.lowdragmc.entitystudio.core.movement.turn.TurnOverride.of(TurnMode.MOVEMENT, -1f));
+        body.mover().pushTurnOverride(TurnOverride.of(TurnMode.MOVEMENT, -1f));
         body.steer().strafe = 1f; // hard left of where it faces
         Vec3 from = body.entity().position();
         ticks(body, 3);
@@ -536,8 +523,7 @@ public final class MoveWindowsGameTest {
                 helper,
                 "⭐ turned to face its push",
                 90f,
-                Math.abs(com.lowdragmc.entitystudio.core.movement.MovementUtils.wrapDegrees(
-                        body.mover().yaw())),
+                Math.abs(MovementUtils.wrapDegrees(body.mover().yaw())),
                 1f);
         assertEq(helper, "⭐ and did not walk", 0.0, Math.hypot(body.x() - from.x, body.z() - from.z), 0.02);
         helper.succeed();
@@ -581,10 +567,7 @@ public final class MoveWindowsGameTest {
         body.montages().play(CONTEXT_MONTAGE, CONTEXT_SWING, 1f, 0f, true);
         MontageInstance play = body.montages().activeInstance(CONTEXT_MONTAGE);
         until(helper, body, "inside its window", () -> play.position() > 0.3f, 10);
-        assertTrue(
-                helper,
-                "⭐ no context asked for",
-                !com.lowdragmc.entitystudio.runtime.input.MappingContexts.isAdded(INPUT_CONTEXT));
+        assertTrue(helper, "⭐ no context asked for", !MappingContexts.isAdded(INPUT_CONTEXT));
         helper.succeed();
     }
 
@@ -610,8 +593,7 @@ public final class MoveWindowsGameTest {
             "swing",
             1f,
             Montage.defaultSections(),
-            new com.lowdragmc.entitystudio.core.montage.MontageBlend(
-                    0.3f, com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""),
+            new MontageBlend(0.3f, AlphaBlendOption.LINEAR, ""),
             true,
             NotifyEvent.state(1, 0f, 1f, 0, new InterruptWindowNotify(List.of("estest.mw.nothing"))));
 
@@ -1140,7 +1122,7 @@ public final class MoveWindowsGameTest {
         int dodge = server.grantAbility(waitingDodge(), 1);
         int buff = server.grantAbility(buff(), 1);
         int leap = server.grantAbility(waitingLeap(), 1);
-        List<Integer> began = new java.util.ArrayList<>();
+        List<Integer> began = new ArrayList<>();
         server.onAbilityActivated(run -> began.add(run.spec().handle()));
         advance(server, 0.5f);
         server.serverWaitToActivateAbility(dodge, new PredictionKey(72, 0, false), null);
@@ -1176,7 +1158,7 @@ public final class MoveWindowsGameTest {
         AbilityCopies.Answering server = bare(new AbilityCopies.Answering());
         AbilityActivation attack = clientsSwingOn(server, 81);
         int dodge = server.grantAbility(waitingDodge(), 1);
-        List<Integer> began = new java.util.ArrayList<>();
+        List<Integer> began = new ArrayList<>();
         server.onAbilityActivated(run -> began.add(run.spec().handle()));
         advance(server, 0.8f);
         server.serverWaitToActivateAbility(dodge, new PredictionKey(82, 0, false), null);
@@ -1314,7 +1296,7 @@ public final class MoveWindowsGameTest {
                 helper,
                 "set up: the server still holds it",
                 link.server.hasBufferedStart() && !running(link.server, dodge));
-        List<Integer> began = new java.util.ArrayList<>();
+        List<Integer> began = new ArrayList<>();
         link.server.onAbilityActivated(run -> began.add(run.spec().handle()));
         int dodgeKey = link.client.activation(dodge).activationKey().current();
         assertTrue(helper, "pressed right after: the leap starts here at once", link.client.tryActivateAbility(leap));
@@ -1354,14 +1336,13 @@ public final class MoveWindowsGameTest {
                                 "",
                                 null,
                                 null,
-                                new com.lowdragmc.entitystudio.core.ability.AbilityNetSettings(
-                                        com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED,
-                                        com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy.CLIENT_OR_SERVER,
+                                new AbilityNetSettings(
+                                        NetExecutionPolicy.SERVER_INITIATED,
+                                        NetSecurityPolicy.CLIENT_OR_SERVER,
                                         true,
                                         false,
                                         false,
-                                        com.lowdragmc.entitystudio.core.ability.InstancingPolicy
-                                                .INSTANCED_PER_EXECUTION))
+                                        InstancingPolicy.INSTANCED_PER_EXECUTION))
                         .withBufferSeconds(buffer),
                 () -> run -> {});
     }
@@ -1468,16 +1449,13 @@ public final class MoveWindowsGameTest {
         system.playMontage(attack, COMMITTED_SWING, 1f, "", 0f);
         MontageInstance play = body.montages().activeInstance(COMMITTED_SWING_MONTAGE);
         boolean[] heard = new boolean[2]; // heard the committed part end; the dodge was running when it did
-        system.addTagListener(
-                SWING_COMMITTED,
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
-                (tag, now, was) -> {
-                    if (now == 0) {
-                        heard[0] = true;
-                        AbilityActivation dodging = system.activation(dodge);
-                        heard[1] = dodging != null && dodging.isActive();
-                    }
-                });
+        system.addTagListener(SWING_COMMITTED, GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (tag, now, was) -> {
+            if (now == 0) {
+                heard[0] = true;
+                AbilityActivation dodging = system.activation(dodge);
+                heard[1] = dodging != null && dodging.isActive();
+            }
+        });
         until(helper, body, "near the end of the committed part", () -> play.position() > 0.85f, 30);
         if (asAClientsRequest) {
             system.serverWaitToActivateAbility(dodge, new PredictionKey(61, 0, false), null);
@@ -1551,13 +1529,9 @@ public final class MoveWindowsGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theWindowsAreOfferedWhereTheyWork(GameTestHelper helper) {
-        var onMontage = com.lowdragmc.entitystudio.core.notify.NotifyTypes.placeable(
-                com.lowdragmc.entitystudio.core.notify.NotifySource.MONTAGE,
-                com.lowdragmc.entitystudio.core.notify.NotifyKind.STATE);
-        var onClip = com.lowdragmc.entitystudio.core.notify.NotifyTypes.placeable(
-                com.lowdragmc.entitystudio.core.notify.NotifySource.CLIP,
-                com.lowdragmc.entitystudio.core.notify.NotifyKind.STATE);
-        var contextWindow = com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify.TYPE;
+        var onMontage = NotifyTypes.placeable(NotifySource.MONTAGE, NotifyKind.STATE);
+        var onClip = NotifyTypes.placeable(NotifySource.CLIP, NotifyKind.STATE);
+        var contextWindow = InputContextWindowNotify.TYPE;
         assertTrue(
                 helper,
                 "a montage offers all five",
@@ -1573,17 +1547,12 @@ public final class MoveWindowsGameTest {
                 onClip.containsAll(List.of(
                         InputLockWindowNotify.TYPE, TurnWindowNotify.TYPE, ComboWindowNotify.TYPE, contextWindow)));
         assertTrue(helper, "⭐ but not the interruptible window", !onClip.contains(InterruptWindowNotify.TYPE));
-        var cancelPoint = com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify.TYPE;
+        var cancelPoint = ComboCancelPointNotify.TYPE;
         assertTrue(
                 helper,
                 "⭐ a combo move's cancel point: a marker on a montage, and on no clip",
-                com.lowdragmc.entitystudio.core.notify.NotifyTypes.placeable(
-                                        com.lowdragmc.entitystudio.core.notify.NotifySource.MONTAGE,
-                                        com.lowdragmc.entitystudio.core.notify.NotifyKind.INSTANT)
-                                .contains(cancelPoint)
-                        && !com.lowdragmc.entitystudio.core.notify.NotifyTypes.placeable(
-                                        com.lowdragmc.entitystudio.core.notify.NotifySource.CLIP,
-                                        com.lowdragmc.entitystudio.core.notify.NotifyKind.INSTANT)
+                NotifyTypes.placeable(NotifySource.MONTAGE, NotifyKind.INSTANT).contains(cancelPoint)
+                        && !NotifyTypes.placeable(NotifySource.CLIP, NotifyKind.INSTANT)
                                 .contains(cancelPoint));
         helper.succeed();
     }
@@ -1638,14 +1607,13 @@ public final class MoveWindowsGameTest {
                 List.of(CharacterIntentBlock.JUMP, CharacterIntentBlock.CROUCH),
                 lockBack.fields());
         assertTrue(helper, "and its walk-out", lockBack.endsOnMove());
-        InputLockWindowNotify players =
-                new InputLockWindowNotify().setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER);
+        InputLockWindowNotify players = new InputLockWindowNotify().setSteeredBy(SteeredBy.PLAYER);
         InputLockWindowNotify playersBack = new InputLockWindowNotify();
         playersBack.load(players.save());
         assertTrue(
                 helper,
                 "⭐ and whom it holds — the queen's are a player's only, and the boss must not get them",
-                playersBack.steeredBy() == com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER);
+                playersBack.steeredBy() == SteeredBy.PLAYER);
         assertEq(
                 helper,
                 "a fresh one locks the walk, the jump and the crouch",
@@ -1658,7 +1626,7 @@ public final class MoveWindowsGameTest {
 
         TurnWindowNotify turn = new TurnWindowNotify(TurnMode.WARP_TARGET, 45f)
                 .setWarpTarget("Track")
-                .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER);
+                .setSteeredBy(SteeredBy.PLAYER);
         TurnWindowNotify turnBack = new TurnWindowNotify();
         turnBack.load(turn.save());
         assertTrue(
@@ -1667,7 +1635,7 @@ public final class MoveWindowsGameTest {
                 turnBack.mode() == TurnMode.WARP_TARGET
                         && turnBack.rate() == 45f
                         && "Track".equals(turnBack.warpTarget())
-                        && turnBack.steeredBy() == com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER);
+                        && turnBack.steeredBy() == SteeredBy.PLAYER);
 
         InterruptWindowNotify window = new InterruptWindowNotify(List.of("estest.mw.dodge", "estest.mw.skill"));
         InterruptWindowNotify windowBack = new InterruptWindowNotify();
@@ -1680,9 +1648,8 @@ public final class MoveWindowsGameTest {
         comboBack.load(combo.save());
         assertTrue(helper, "the combo's tag and count", comboBack.tag() == combo.tag() && comboBack.count() == 2);
 
-        var context = new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify(INPUT_CONTEXT)
-                .setIgnoreHeldKeys(false);
-        var contextBack = new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify();
+        var context = new InputContextWindowNotify(INPUT_CONTEXT).setIgnoreHeldKeys(false);
+        var contextBack = new InputContextWindowNotify();
         contextBack.load(context.save());
         assertTrue(
                 helper,

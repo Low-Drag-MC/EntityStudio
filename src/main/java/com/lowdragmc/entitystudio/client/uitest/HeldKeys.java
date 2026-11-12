@@ -2,6 +2,9 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.KeyboardInput;
@@ -66,7 +69,7 @@ public final class HeldKeys {
      * 2D one.
      */
     public static void hold(LocalPlayer player, float forward, float strafe, boolean sneak) {
-        java.util.List<KeySpec> keys = new java.util.ArrayList<>(3);
+        List<KeySpec> keys = new ArrayList<>(3);
         if (forward > 0f) {
             keys.add(FORWARD);
         } else if (forward < 0f) {
@@ -153,7 +156,7 @@ public final class HeldKeys {
      * been built, so the two ends would disagree about whether the body is flying and the correction
      * would fight it. A key is the one path that arrives at both.
      */
-    public static void doubleTapJump(com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder s, String label) {
+    public static void doubleTapJump(ScenarioBuilder s, String label) {
         s.step(label + " :tap", ctx -> ClientKeys.hold(JUMP, 1f))
                 .settleMs(80)
                 .step(label + " :let go", ctx -> ClientKeys.clearOverrides())
@@ -168,7 +171,7 @@ public final class HeldKeys {
      * <b>Space tapped, then pressed and held</b> — how a Minecraft player takes flight and climbs in
      * one go. Left held: the caller lets go ({@link ClientKeys#clearOverrides}).
      */
-    public static void tapThenHoldJump(com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder s, String label) {
+    public static void tapThenHoldJump(ScenarioBuilder s, String label) {
         s.step(label + " :tap", ctx -> ClientKeys.hold(JUMP, 1f))
                 .settleMs(70)
                 .step(label + " :let go", ctx -> ClientKeys.clearOverrides())
@@ -185,7 +188,7 @@ public final class HeldKeys {
      * <b>W tapped, then pressed and held</b> — vanilla's other way into a sprint. Left held: the
      * caller lets go ({@link #release}).
      */
-    public static void doubleTapForward(com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder s, String label) {
+    public static void doubleTapForward(ScenarioBuilder s, String label) {
         s.step(label + " :tap", ctx -> forward(ctx.mc().player))
                 .settleMs(70)
                 .step(label + " :let go", ctx -> release(ctx.mc().player))

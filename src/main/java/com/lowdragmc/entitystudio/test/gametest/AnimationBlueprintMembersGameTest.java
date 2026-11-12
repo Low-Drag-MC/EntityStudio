@@ -22,7 +22,10 @@ import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -352,11 +355,9 @@ public final class AnimationBlueprintMembersGameTest {
     private static void guarded(AnimationBlueprint blueprint) {
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel mover = owningMovement(event);
-        NodeModel found = addNode(
-                event, com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode.class, new Vector2f(-800, -200));
+        NodeModel found = addNode(event, NotNullNode.class, new Vector2f(-800, -200));
         wire(event, mover, MemberNodes.RESULT, found, "in");
-        NodeModel guard =
-                addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(-600, -200));
+        NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-600, -200));
         wire(event, found, "out", guard, "cond");
         wire(event, blueprint.eventGraph().entryNode(), "next", guard, "in");
         NodeModel speed = read(event, mover, MovementComponent.class, "getGroundSpeed", -600, 0);
@@ -374,7 +375,7 @@ public final class AnimationBlueprintMembersGameTest {
         String ref = ScriptMembers.ref(AnimationBlueprintRun.class, "getOwningMovement");
         for (var node : event.getNodeModels()) {
             if (node instanceof NodeModel model
-                    && node instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel custom
+                    && node instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof MemberNodes.CallFunction call
                     && ref.equals(call.memberRef())) {
                 return model;

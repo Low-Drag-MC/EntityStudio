@@ -1,45 +1,20 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
-import com.lowdragmc.entitystudio.core.movement.BaseRef;
-import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
-import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.ModeTable;
-import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveInputLocks;
-import com.lowdragmc.entitystudio.core.movement.MoveInputType;
-import com.lowdragmc.entitystudio.core.movement.MoveIntent;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
-import com.lowdragmc.entitystudio.core.movement.MovePredictor;
-import com.lowdragmc.entitystudio.core.movement.MoveSolver;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
-import com.lowdragmc.entitystudio.core.movement.MoveTrajectory;
-import com.lowdragmc.entitystudio.core.movement.MoveTransition;
-import com.lowdragmc.entitystudio.core.movement.MovementBase;
-import com.lowdragmc.entitystudio.core.movement.MovementForNavigation;
-import com.lowdragmc.entitystudio.core.movement.MovementMode;
-import com.lowdragmc.entitystudio.core.movement.MovementSettings;
-import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
-import com.lowdragmc.entitystudio.core.movement.MovementUtils;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
-import com.lowdragmc.entitystudio.core.movement.Orientation;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
-import com.lowdragmc.entitystudio.core.movement.Stance;
-import com.lowdragmc.entitystudio.core.movement.StateTags;
-import com.lowdragmc.entitystudio.core.movement.instant.ChangeModeEffect;
-import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
-import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
-import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
-import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
-import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageAssets;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.movement.*;
+import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
+import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets;
+import com.lowdragmc.entitystudio.core.movement.instant.*;
+import com.lowdragmc.entitystudio.core.movement.layered.*;
+import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnOverrideIntentBlock;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -53,22 +28,31 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock;
+import com.lowdragmc.entitystudio.core.warp.WarpTarget;
+import com.lowdragmc.entitystudio.core.warp.WarpTargetSet;
+import com.lowdragmc.entitystudio.mixin.LivingEntityInvoker;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapes;
+import com.lowdragmc.entitystudio.runtime.body.TaggedShape;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import com.lowdragmc.entitystudio.runtime.warp.WarpEvents;
+import com.lowdragmc.entitystudio.runtime.warp.WorldEntityLocator;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
@@ -77,17 +61,31 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.FlyingAnimal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaterniond;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -456,7 +454,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         ESObject root = owner();
         int epoch = root == null ? -1 : root.structureEpoch();
         if (epoch != drivingEpoch) {
-            MovementComponent driving = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(entity);
+            MovementComponent driving = ESEntityRuntime.drivingMover(entity);
             isDriving = driving == null || driving == this;
             drivingEpoch = epoch;
         }
@@ -579,8 +577,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private record CachedMoveSchema(int generation, ESStateSchema<MoveState> schema) {}
 
     /** One per mover class. Concurrent because trees are pumped on two threads in single player. */
-    private static final java.util.Map<Class<?>, CachedMoveSchema> MOVE_SCHEMAS =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Class<?>, CachedMoveSchema> MOVE_SCHEMAS = new ConcurrentHashMap<>();
 
     /**
      * <b>What every mover tells a watching client, and what a rollback correction carries.</b>
@@ -966,7 +963,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             }
             unregister(table, id, old);
         }
-        java.util.List<MoveTransition> alreadyRunning = table.allTransitions();
+        List<MoveTransition> alreadyRunning = table.allTransitions();
         table.put(mode);
         liveInputBlocksRead = null;
         for (MovementSettingsType<?> type : mode.sharedSettingsClasses()) {
@@ -1035,7 +1032,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * <p>Local to this copy of the mover and forgotten on every correction. A proxy, which does not
      * simulate, has an empty one.
      */
-    public final com.lowdragmc.entitystudio.core.movement.MoverBlackboard simBlackboard() {
+    public final MoverBlackboard simBlackboard() {
         return env.blackboard;
     }
 
@@ -1046,7 +1043,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * ({@code MoverComponent.h:244-246}). Made by {@link #createMovementMixer} the first time it is
      * asked for, as Unreal makes a default one at {@code BeginPlay} when none was set.
      */
-    public final com.lowdragmc.entitystudio.core.movement.MovementMixer movementMixer() {
+    public final MovementMixer movementMixer() {
         if (movementMixer == null) {
             movementMixer = createMovementMixer();
         }
@@ -1062,7 +1059,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * the correction that follows is the only symptom. A subclass that always wants its own mixer
      * overrides {@link #createMovementMixer} instead, which both ends run.
      */
-    public void setMovementMixer(com.lowdragmc.entitystudio.core.movement.MovementMixer mixer) {
+    public void setMovementMixer(MovementMixer mixer) {
         this.movementMixer = Objects.requireNonNull(mixer, "mixer");
     }
 
@@ -1070,12 +1067,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * The mixer this kind of mover starts with — Unreal's default, {@code UMovementMixer}. The Java
      * extension point: a subclass returns its own.
      */
-    protected com.lowdragmc.entitystudio.core.movement.MovementMixer createMovementMixer() {
-        return new com.lowdragmc.entitystudio.core.movement.MovementMixer();
+    protected MovementMixer createMovementMixer() {
+        return new MovementMixer();
     }
 
     @Nullable
-    private transient com.lowdragmc.entitystudio.core.movement.MovementMixer movementMixer;
+    private transient MovementMixer movementMixer;
 
     /**
      * <b>Gives something the last say over each slice's proposal</b> — Unreal's
@@ -1086,8 +1083,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * com.lowdragmc.entitystudio.core.movement.ProcessGeneratedMovement} for what that asks of it —
      * and on every copy that simulates, like the mixer above.
      */
-    public void bindProcessGeneratedMovement(
-            com.lowdragmc.entitystudio.core.movement.ProcessGeneratedMovement process) {
+    public void bindProcessGeneratedMovement(ProcessGeneratedMovement process) {
         this.processGeneratedMovement = Objects.requireNonNull(process, "process");
     }
 
@@ -1097,7 +1093,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     @Nullable
-    private transient com.lowdragmc.entitystudio.core.movement.ProcessGeneratedMovement processGeneratedMovement;
+    private transient ProcessGeneratedMovement processGeneratedMovement;
 
     /** The starting mode as it will be once {@code leaving} is gone. */
     private String startingModeWithout(ModeTable table, String leaving) {
@@ -1110,7 +1106,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                 return id;
             }
         }
-        return com.lowdragmc.entitystudio.core.movement.MovementModes.NONE;
+        return MovementModes.NONE;
     }
 
     /**
@@ -1120,9 +1116,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * put on another mode still runs there, and is not told it has left.
      */
     private void unregister(ModeTable table, String modeId, MovementMode mode) {
-        java.util.List<MoveTransition> itsRules = java.util.List.copyOf(table.transitionsOf(modeId));
+        List<MoveTransition> itsRules = List.copyOf(table.transitionsOf(modeId));
         table.remove(modeId);
-        java.util.List<MoveTransition> stillRunning = table.allTransitions();
+        List<MoveTransition> stillRunning = table.allTransitions();
         for (MoveTransition rule : itsRules) {
             if (!stillRunning.contains(rule)) {
                 rule.onUnregistered();
@@ -1225,7 +1221,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return dest.set(liveBaseVelocity); // a kind that cannot tell: the last tick's carry over its length
     }
 
-    private final org.joml.Vector3d baseVelocityRead = new org.joml.Vector3d();
+    private final Vector3d baseVelocityRead = new Vector3d();
 
     /**
      * Which way, and how hard, the body was last asked to move — Unreal's {@code GetLastInputVector}: world space, and
@@ -1277,10 +1273,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      */
     @ScriptCallable(pure = true, threadSafe = true)
     public boolean isMovementMode(
-            @ScriptPin(
-                            kind = "movement_mode",
-                            defaultValue = com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING)
-                    String mode) {
+            @ScriptPin(kind = "movement_mode", defaultValue = MovementModes.WALKING) String mode) {
         String now = modeId();
         return now != null && now.equals(mode);
     }
@@ -1350,10 +1343,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             keywords = {"turn rate", "turning", "spin", "rotation speed"})
     public Vector3f getAngularVelocityDegrees() {
         if (interpolating) {
-            return new Vector3f(drawnAngularVelocityFrom)
-                    .lerp(
-                            state.angularVelocityDegrees,
-                            com.lowdragmc.entitystudio.runtime.prefab.FrameTime.partialTicks());
+            return new Vector3f(drawnAngularVelocityFrom).lerp(state.angularVelocityDegrees, FrameTime.partialTicks());
         }
         return new Vector3f(state.angularVelocityDegrees);
     }
@@ -1405,7 +1395,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      */
     @Override
     public Vector3f requestedMove(Vector3f dest) {
-        com.lowdragmc.entitystudio.core.movement.MovementUtils.clampIntent(pending.intent, dest);
+        MovementUtils.clampIntent(pending.intent, dest);
         return dest;
     }
 
@@ -1436,7 +1426,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * @return false when the group was full and the move was refused — see
      *         {@code LayeredMoveGroup.MAX_MOVES}
      */
-    public boolean queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
+    public boolean queueLayeredMove(LayeredMove move) {
         boolean added = state.layered.add(move);
         if (added) {
             markStateDirty();
@@ -1445,7 +1435,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /** Ends every layered move of a kind. */
-    public boolean cancelLayeredMoves(com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType<?> type) {
+    public boolean cancelLayeredMoves(LayeredMoveType<?> type) {
         boolean removed = state.layered.cancel(type);
         if (removed) {
             markStateDirty();
@@ -1457,7 +1447,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * Ends one layered move, if that exact move is still running — see
      * {@link com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup#cancel(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove)}.
      */
-    public boolean cancelLayeredMove(@Nullable com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
+    public boolean cancelLayeredMove(@Nullable LayeredMove move) {
         boolean removed = state.layered.cancel(move);
         if (removed) {
             markStateDirty();
@@ -1656,7 +1646,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * <b>Schedules a layered move</b> the same way — Unreal's {@code ScheduleLayeredMove}
      * ({@code MoverComponent.h:314-334}). On this copy only; see {@link #scheduleInstantEffect}.
      */
-    public boolean scheduleLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
+    public boolean scheduleLayeredMove(LayeredMove move) {
         return move != null && schedule(null, move, false);
     }
 
@@ -1691,14 +1681,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * {@code Schedule Layered Move (Authority)} ({@code ChaosMoverBlueprintLibrary.h:73-86}). See
      * {@link #scheduleInstantEffectAsAuthority}.
      */
-    public boolean scheduleLayeredMoveAsAuthority(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
+    public boolean scheduleLayeredMoveAsAuthority(LayeredMove move) {
         return move != null && schedule(null, move, true);
     }
 
-    private boolean schedule(
-            @Nullable InstantMoveEffect effect,
-            @Nullable com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move,
-            boolean asAuthority) {
+    private boolean schedule(@Nullable InstantMoveEffect effect, @Nullable LayeredMove move, boolean asAuthority) {
         if (role == MovementRole.SIMULATED || (asAuthority && role != MovementRole.AUTHORITY)) {
             return false;
         }
@@ -1717,10 +1704,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         int frame = lastSimFrame + delay;
         boolean added =
                 effect != null ? scheduled.schedule(origin, frame, effect) : scheduled.schedule(origin, frame, move);
-        if (added
-                && asAuthority
-                && prediction != null
-                && hostEntity() instanceof net.minecraft.server.level.ServerPlayer driver) {
+        if (added && asAuthority && prediction != null && hostEntity() instanceof ServerPlayer driver) {
             MoveNetwork.sendScheduled(driver, origin, frame, effect, move);
         }
         return added;
@@ -1737,7 +1721,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * every mover, and Unreal tunes it per actor all the same (its {@code NetworkPhysicsSettingsComponent}).
      */
     @Configurable(name = "es.movement.event_scheduling_min_delay", tips = "es.movement.event_scheduling_min_delay.tips")
-    @com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber(range = {0, 5})
+    @ConfigNumber(range = {0, 5})
     protected float eventSchedulingMinDelay = 0.3f;
 
     public float eventSchedulingMinDelay() {
@@ -1757,8 +1741,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /** What is scheduled for a later frame. */
-    private final com.lowdragmc.entitystudio.core.movement.ScheduledMovementQueue scheduled =
-            new com.lowdragmc.entitystudio.core.movement.ScheduledMovementQueue();
+    private final ScheduledMovementQueue scheduled = new ScheduledMovementQueue();
     /** Origins for what this copy schedules for itself — negative, so they never meet an authority's. */
     private long nextLocalOrigin = -1L;
     /** Origins for what this copy schedules as the authority and sends — positive. */
@@ -1773,7 +1756,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /** Reused lists for what comes due on a frame. */
     private final List<InstantMoveEffect> dueEffects = new ArrayList<>(2);
 
-    private final List<com.lowdragmc.entitystudio.core.movement.layered.LayeredMove> dueMoves = new ArrayList<>(2);
+    private final List<LayeredMove> dueMoves = new ArrayList<>(2);
 
     /**
      * Puts in what comes due on the tick. Before the instant effects, which is Unreal's order: a
@@ -1796,8 +1779,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /** Scheduled by a server for this client's own frames, and not yet put in the queue. */
-    private final java.util.concurrent.ConcurrentLinkedQueue<ReceivedSchedule> receivedScheduled =
-            new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<ReceivedSchedule> receivedScheduled = new ConcurrentLinkedQueue<>();
 
     private record ReceivedSchedule(long origin, int frame, Object item) {}
 
@@ -1807,8 +1789,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * {@link #receiveCorrection}.
      */
     public void receiveScheduled(long origin, int frame, Object item) {
-        if (item instanceof InstantMoveEffect
-                || item instanceof com.lowdragmc.entitystudio.core.movement.layered.LayeredMove) {
+        if (item instanceof InstantMoveEffect || item instanceof LayeredMove) {
             receivedScheduled.add(new ReceivedSchedule(origin, frame, item));
         }
     }
@@ -1825,10 +1806,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         while ((received = receivedScheduled.poll()) != null) {
             boolean added = received.item() instanceof InstantMoveEffect effect
                     ? scheduled.schedule(received.origin(), received.frame(), effect)
-                    : scheduled.schedule(
-                            received.origin(),
-                            received.frame(),
-                            (com.lowdragmc.entitystudio.core.movement.layered.LayeredMove) received.item());
+                    : scheduled.schedule(received.origin(), received.frame(), (LayeredMove) received.item());
             if (added && lastSimFrame != NO_FRAME_YET && received.frame() <= lastSimFrame) {
                 earliestLate = Math.min(earliestLate, received.frame());
             }
@@ -1881,7 +1859,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * effect as the authority instead is what spares it one.
      */
     public boolean setGravityOverride(boolean overrideGravity, Vector3fc gravityAcceleration) {
-        var effect = com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect.cleared();
+        var effect = SetGravityEffect.cleared();
         effect.override = overrideGravity;
         effect.gravity.set(gravityAcceleration);
         return queueInstantEffect(effect);
@@ -1926,7 +1904,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     /** {@link #setUpDirectionOverrideFrom}, for Java: no run to answer. */
     public boolean setUpDirectionOverride(boolean overrideUpDirection, Vector3fc upDirection) {
-        var effect = com.lowdragmc.entitystudio.core.movement.instant.SetUpDirectionEffect.cleared();
+        var effect = SetUpDirectionEffect.cleared();
         effect.override = overrideUpDirection;
         effect.up.set(upDirection);
         return queueInstantEffect(effect);
@@ -1969,12 +1947,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * {@code GetWorldToGravityTransform}, worked out from the up every time (Unreal's cache of it
      * goes stale; see {@code MovementUtils.worldToGravity}).
      */
-    public org.joml.Quaternionf worldToGravity(org.joml.Quaternionf dest) {
-        return com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(upDirection(new Vector3f()), dest);
+    public Quaternionf worldToGravity(Quaternionf dest) {
+        return MovementUtils.worldToGravity(upDirection(new Vector3f()), dest);
     }
 
     /** The inverse — Unreal's {@code GetGravityToWorldTransform}. */
-    public org.joml.Quaternionf gravityToWorld(org.joml.Quaternionf dest) {
+    public Quaternionf gravityToWorld(Quaternionf dest) {
         return worldToGravity(dest).conjugate();
     }
 
@@ -2189,8 +2167,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * reason {@link #findMovementModifier} gives.
      */
     @Nullable
-    public <T extends com.lowdragmc.entitystudio.core.movement.layered.LayeredMove> T findActiveLayeredMoveByType(
-            Class<T> kind) {
+    public <T extends LayeredMove> T findActiveLayeredMoveByType(Class<T> kind) {
         T found = state.layered.findActive(kind);
         return found == null ? null : kind.cast(found.copy());
     }
@@ -2472,7 +2449,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         renderPitchO = pitch;
         state.velocity.set(0f, 0f, 0f);
         // on nothing, as a teleport leaves it: what it stood on would carry it on the next tick
-        env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_FLOOR_RESULT);
+        env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
         state.setMovementBase(null);
         env.baseCarry.zero();
         env.baseVelocity.zero();
@@ -2501,8 +2478,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                     }
                     // the floor it was standing on is somewhere else now — Unreal's teleport
                     // effects forget it (BasicInstantMovementEffects.cpp:71, 174)
-                    env.blackboard.invalidate(
-                            com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_FLOOR_RESULT);
+                    env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
                     teleported = true;
                     teleports++;
                     return true;
@@ -2939,9 +2915,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     @Override
     public Quaternionf renderLocalOrientation(float partialTicks, Quaternionf dest) {
         return Orientation.toQuaternion(
-                net.minecraft.util.Mth.rotLerp(partialTicks, renderYawO, state.yaw),
-                net.minecraft.util.Mth.rotLerp(partialTicks, renderPitchO, state.pitch),
-                net.minecraft.util.Mth.rotLerp(partialTicks, renderRollO, state.roll),
+                Mth.rotLerp(partialTicks, renderYawO, state.yaw),
+                Mth.rotLerp(partialTicks, renderPitchO, state.pitch),
+                Mth.rotLerp(partialTicks, renderRollO, state.roll),
                 dest);
     }
 
@@ -2980,7 +2956,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * {@code rotationTime}).
      */
     @Configurable(name = "es.movement.up_blend_time", tips = "es.movement.up_blend_time.tips")
-    @com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber(range = {0, 5})
+    @ConfigNumber(range = {0, 5})
     protected float upBlendTime = 0.5f;
 
     public float upBlendTime() {
@@ -3009,11 +2985,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         Vector3f up = state.up(new Vector3f());
         boolean turned = !drawnFrame.isPlaced() || !up.equals(drawnFrame.up());
         if (turned) {
-            float twist = com.lowdragmc.entitystudio.core.movement.MovementUtils.twistDegrees(
-                    drawnFrame.up(), up, renderYawO);
+            float twist = MovementUtils.twistDegrees(drawnFrame.up(), up, renderYawO);
             float blendTicks = entity.level().isClientSide ? upBlendTime * 20f : 1f;
             if (drawnFrame.follow(up, drawClock, twist, blendTicks) && twist != 0f) {
-                renderYawO = net.minecraft.util.Mth.wrapDegrees(renderYawO + twist);
+                renderYawO = Mth.wrapDegrees(renderYawO + twist);
                 if (ownsTarget && entity instanceof LivingEntity living) {
                     living.yBodyRotO += twist;
                 }
@@ -3070,7 +3045,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     @Override
     public float renderYaw(float partialTicks) {
-        return net.minecraft.util.Mth.rotLerp(partialTicks, renderYawO, state.yaw);
+        return Mth.rotLerp(partialTicks, renderYawO, state.yaw);
     }
 
     @Override
@@ -3222,10 +3197,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                 baseRotation.x, baseRotation.y, baseRotation.z, baseRotation.w, upDirection(baseUp));
     }
 
-    private final org.joml.Vector3d basePosition = new org.joml.Vector3d();
-    private final org.joml.Vector3d baseVelocity = new org.joml.Vector3d();
-    private final org.joml.Quaterniond baseRotation = new org.joml.Quaterniond();
-    private final org.joml.Quaterniond baseWasRotation = new org.joml.Quaterniond();
+    private final Vector3d basePosition = new Vector3d();
+    private final Vector3d baseVelocity = new Vector3d();
+    private final Quaterniond baseRotation = new Quaterniond();
+    private final Quaterniond baseWasRotation = new Quaterniond();
     private final Vector3f baseUp = new Vector3f();
 
     /**
@@ -3371,10 +3346,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private void holdTurnOverride() {
         TurnOverride turn = turnOverride();
         if (turn == null || !turn.overrides()) {
-            pendingIntent.remove(com.lowdragmc.entitystudio.core.movement.turn.TurnOverrideIntentBlock.TYPE);
+            pendingIntent.remove(TurnOverrideIntentBlock.TYPE);
             return;
         }
-        turn.writeHow(pendingIntent.block(com.lowdragmc.entitystudio.core.movement.turn.TurnOverrideIntentBlock.TYPE));
+        turn.writeHow(pendingIntent.block(TurnOverrideIntentBlock.TYPE));
     }
 
     /**
@@ -3387,7 +3362,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (host == null) {
             return null;
         }
-        var snapshot = intentBuilder.peek(com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.TYPE);
+        var snapshot = intentBuilder.peek(MotionWarpingIntentBlock.TYPE);
         var target = (snapshot != null ? snapshot.targets : env.warpTargets).find(name);
         if (target == null || !target.isResolved()) {
             return null;
@@ -3629,8 +3604,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         notifySimulationRollback(newPendingFrame);
     }
 
-    private final List<com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier> startedBeforeRollback =
-            new ArrayList<>(2);
+    private final List<MovementModifier> startedBeforeRollback = new ArrayList<>(2);
 
     /**
      * The simulation was corrected — tell everything that was watching.
@@ -3654,7 +3628,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         rolledBackSinceDispatch = true;
         // what the pieces left each other describes a timeline that has just been thrown away —
         // Unreal invalidates its board here too (KinematicActorSimulation.cpp:144)
-        env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.MoverBlackboard.InvalidationReason.ROLLBACK);
+        env.blackboard.invalidate(MoverBlackboard.InvalidationReason.ROLLBACK);
         // ...and winds the rollback board back to the frame about to be run again — Unreal's
         // order (KinematicActorSimulation.cpp:144-149)
         env.rollbackBlackboard.beginRollback(newPendingFrame);
@@ -3674,7 +3648,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * frame it answers with the values of the last frame that finished; see
      * {@link com.lowdragmc.entitystudio.core.movement.RollbackBlackboard}.
      */
-    public final com.lowdragmc.entitystudio.core.movement.RollbackBlackboard rollbackBlackboard() {
+    public final RollbackBlackboard rollbackBlackboard() {
         return env.rollbackBlackboard;
     }
 
@@ -3831,8 +3805,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
     }
 
-    private final java.util.concurrent.ConcurrentLinkedQueue<MoveCorrection> receivedFrameStates =
-            new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<MoveCorrection> receivedFrameStates = new ConcurrentLinkedQueue<>();
     /** Reused: a frame state decoded on its way into the frame it is the start of. */
     private final MoveSnapshot frameStateSnapshot = new MoveSnapshot();
 
@@ -3960,8 +3933,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             // Taking the state anyway is still right — it is newer than anything here — but every
             // input since is lost, which is what a connection that stalled for two seconds costs.
             rollBackTo(correctionSnapshot, entity, correction.seq() + 1);
-            com.lowdragmc.entitystudio.EntityStudio.LOGGER.debug(
-                    "correction for move {} arrived after its history expired", correction.seq());
+            EntityStudio.LOGGER.debug("correction for move {} arrived after its history expired", correction.seq());
         }
         // ⚠️ On the base where this client has it now, before the offset is measured: with nothing to replay (the
         // correction names the newest move, as on a LAN it mostly does) the restore left the body where the SERVER saw
@@ -4341,11 +4313,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
         Vector3f came = new Vector3f((float) (entity.getX() - entity.xo), (float) (entity.getY() - entity.yo), (float)
                 (entity.getZ() - entity.zo));
-        com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(upDirection(new Vector3f()), came);
-        float stride = entity instanceof net.minecraft.world.entity.animal.FlyingAnimal
-                ? came.length()
-                : (float) Math.sqrt(came.x * came.x + came.z * came.z);
-        ((com.lowdragmc.entitystudio.mixin.LivingEntityInvoker) living).entitystudio$updateWalkAnimation(stride);
+        MovementUtils.worldToLocal(upDirection(new Vector3f()), came);
+        float stride =
+                entity instanceof FlyingAnimal ? came.length() : (float) Math.sqrt(came.x * came.x + came.z * came.z);
+        ((LivingEntityInvoker) living).entitystudio$updateWalkAnimation(stride);
     }
 
     /**
@@ -4579,10 +4550,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             return;
         }
         // per tick out there, per second in here
-        var push = com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
-                new Vector3f(dx * 20f, dy * 20f, dz * 20f),
-                0f,
-                com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY);
+        var push =
+                LinearVelocityMove.push(new Vector3f(dx * 20f, dy * 20f, dz * 20f), 0f, MoveMixMode.ADDITIVE_VELOCITY);
         int frame = scheduleForTheDriver(push);
         MoveDebug.push(
                 this,
@@ -4625,10 +4594,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * @return the frame, or {@link #NO_FRAME_YET} when there is nobody to agree with — no client driving it, no frame
      *         run yet, or a full queue — and the shove is this copy's alone, next tick
      */
-    private int scheduleForTheDriver(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove push) {
-        if (!isDrivenByAClient()
-                || lastSimFrame == NO_FRAME_YET
-                || !(hostEntity() instanceof net.minecraft.server.level.ServerPlayer driver)) {
+    private int scheduleForTheDriver(LayeredMove push) {
+        if (!isDrivenByAClient() || lastSimFrame == NO_FRAME_YET || !(hostEntity() instanceof ServerPlayer driver)) {
             return NO_FRAME_YET;
         }
         // a silence is known by the frame the body stands on through it
@@ -4670,7 +4637,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * shove was felt. Unreal's own count starts from a buffer its time dilation holds at two. Counted from the frame run,
      * the bound fell on frames the client was past and every blow then landed late (doc 54 §14).
      */
-    private int soonestFrameItsDriverHasNotRun(net.minecraft.server.level.ServerPlayer driver) {
+    private int soonestFrameItsDriverHasNotRun(ServerPlayer driver) {
         int heard = prediction.newestHeard();
         int from = heard == ServerPrediction.NONE_HEARD ? lastSimFrame : Math.max(lastSimFrame, heard);
         int roundTrip = (int) Math.ceil(Math.max(0, driver.connection.latency()) / 50.0);
@@ -4708,10 +4675,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (push.lengthSqr() < PUSH_EPSILON * PUSH_EPSILON) {
             return;
         }
-        queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
+        queueLayeredMove(LinearVelocityMove.push(
                 new Vector3f((float) push.x * 20f, (float) push.y * 20f, (float) push.z * 20f),
                 0f,
-                com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY));
+                MoveMixMode.ADDITIVE_VELOCITY));
     }
 
     /**
@@ -4879,11 +4846,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (!entity.level().isClientSide || ownsTarget || entity.getType().trackDeltas()) {
             return;
         }
-        com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
+        EntityStudio.LOGGER.warn(
                 "[es] a mover is watching a {} — vanilla "
                         + "does not broadcast that type's velocity, so this copy will read zero and "
                         + "anything blending on speed will see it standing still",
-                net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
+                BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
     }
 
     /**
@@ -4933,8 +4900,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * {@link #TELEPORT_BLOCKS} from where it was is drawn there rather than slid there.
      */
     void presentReplicated(Entity entity) {
-        com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline timeline =
-                com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.timelineOf(entity.level());
+        ProxyTimeline timeline = ESLevelRuntime.timelineOf(entity.level());
         MoveState told = timeline == null ? null : replicated.at(timeline.frame());
         if (told == null) {
             return; // nothing said yet: where the spawn put it
@@ -5108,7 +5074,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (lerpSteps <= 0) {
             return;
         }
-        entity.setYRot(entity.getYRot() + net.minecraft.util.Mth.wrapDegrees(lerpYRot - entity.getYRot()) / lerpSteps);
+        entity.setYRot(entity.getYRot() + Mth.wrapDegrees(lerpYRot - entity.getYRot()) / lerpSteps);
         entity.setXRot(entity.getXRot() + (lerpXRot - entity.getXRot()) / lerpSteps);
         lerpSteps--;
     }
@@ -5170,11 +5136,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * pointing where it pointed it would draw the body sliding across the deck as the deck turns (Unreal turns its
      * smoothing state with the base, {@code BasedMovementUtils.cpp}).
      */
-    private void rotateVisualOffset(org.joml.Quaterniond turn) {
+    private void rotateVisualOffset(Quaterniond turn) {
         if (offsetX == 0 && offsetY == 0 && offsetZ == 0 && prevOffsetX == 0 && prevOffsetY == 0 && prevOffsetZ == 0) {
             return;
         }
-        org.joml.Vector3d turned = turn.transform(offsetX, offsetY, offsetZ, basePosition);
+        Vector3d turned = turn.transform(offsetX, offsetY, offsetZ, basePosition);
         offsetX = turned.x;
         offsetY = turned.y;
         offsetZ = turned.z;
@@ -5190,9 +5156,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             return Vec3.ZERO;
         }
         return new Vec3(
-                net.minecraft.util.Mth.lerp(partialTicks, prevOffsetX, offsetX),
-                net.minecraft.util.Mth.lerp(partialTicks, prevOffsetY, offsetY),
-                net.minecraft.util.Mth.lerp(partialTicks, prevOffsetZ, offsetZ));
+                Mth.lerp(partialTicks, prevOffsetX, offsetX),
+                Mth.lerp(partialTicks, prevOffsetY, offsetY),
+                Mth.lerp(partialTicks, prevOffsetZ, offsetZ));
     }
 
     // ---- the pieces a backend composes ----
@@ -5222,33 +5188,33 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     /** What the warp asks of user code, as events a script hears; made when first asked for. */
     @Nullable
-    private transient com.lowdragmc.entitystudio.runtime.warp.WarpEvents warpEvents;
+    private transient WarpEvents warpEvents;
 
     /** This mover's warp events — see {@link com.lowdragmc.entitystudio.runtime.warp.WarpEvents}. */
-    public com.lowdragmc.entitystudio.runtime.warp.WarpEvents warpEvents() {
+    public WarpEvents warpEvents() {
         if (warpEvents == null) {
-            warpEvents = new com.lowdragmc.entitystudio.runtime.warp.WarpEvents();
+            warpEvents = new WarpEvents();
         }
         return warpEvents;
     }
 
     @Nullable
-    private transient com.lowdragmc.entitystudio.runtime.warp.WorldEntityLocator warpLocator;
+    private transient WorldEntityLocator warpLocator;
 
     @Nullable
-    private transient net.minecraft.world.level.Level warpLocatorOf;
+    private transient Level warpLocatorOf;
     /** True for the length of a replay, so a script does not hear a warp begin twice. */
     transient boolean replaying;
 
     /** The two components {@link #sampleWarping} reads off the entity; see {@link #refreshWarpSources}. */
     @Nullable
-    private transient com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent warpComponent;
+    private transient MotionWarpingComponent warpComponent;
 
     @Nullable
-    private transient com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent warpBlueprint;
+    private transient AnimationBlueprintComponent warpBlueprint;
 
     @Nullable
-    private transient com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime warpSourcesOf;
+    private transient ESEntityRuntime warpSourcesOf;
 
     private transient int warpSourcesEpoch = Integer.MIN_VALUE;
 
@@ -5288,7 +5254,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * Both need the authoring mistake to exist in the first place, which is what this warns about
      * the moment it is visible at all.
      */
-    private void refreshWarpSources(@Nullable com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime runtime) {
+    private void refreshWarpSources(@Nullable ESEntityRuntime runtime) {
         int epoch = runtime == null ? Integer.MIN_VALUE : runtime.shapeEpoch();
         boolean shapeChanged = runtime != warpSourcesOf || epoch != warpSourcesEpoch;
         warpSourcesOf = runtime;
@@ -5297,14 +5263,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         // should not re-walk for the blueprint it already has, every tick, because of the one it
         // has not got
         if (shapeChanged || !stillRunning(warpBlueprint)) {
-            warpBlueprint = runtime == null
-                    ? null
-                    : runtime.find(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
+            warpBlueprint = runtime == null ? null : runtime.find(AnimationBlueprintComponent.class);
         }
         if (shapeChanged || !stillRunning(warpComponent)) {
-            warpComponent = runtime == null
-                    ? null
-                    : runtime.find(com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class);
+            warpComponent = runtime == null ? null : runtime.find(MotionWarpingComponent.class);
             if (shapeChanged && warpComponent != null) {
                 warnIfSeveralWarpComponents(runtime);
             }
@@ -5312,13 +5274,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /** A remembered component is worth keeping only while it is the one {@code find} would return. */
-    private static boolean stillRunning(@Nullable com.lowdragmc.entitystudio.runtime.prefab.ESComponent component) {
+    private static boolean stillRunning(@Nullable ESComponent component) {
         return component != null && component.isActive();
     }
 
-    private static void warnIfSeveralWarpComponents(com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime runtime) {
-        var all = runtime.findAll(
-                com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class, new java.util.ArrayList<>());
+    private static void warnIfSeveralWarpComponents(ESEntityRuntime runtime) {
+        var all = runtime.findAll(MotionWarpingComponent.class, new ArrayList<>());
         if (all.size() < 2) {
             return;
         }
@@ -5329,7 +5290,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             where.append(where.isEmpty() ? "" : ", ")
                     .append(candidate.owner() == null ? "?" : candidate.owner().name());
         }
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+        WarnOnce.warn(
                 warpComponentsKey(where.toString()),
                 "a body carries {} motion warping components ({}); its movement uses the one on the "
                         + "controlling mount and the others are never read",
@@ -5343,7 +5304,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /** The warp targets the last sample handed the solver — for a test to see the sampling happened. */
-    public com.lowdragmc.entitystudio.core.warp.WarpTargetSet stateEnvWarpTargetsForTest() {
+    public WarpTargetSet stateEnvWarpTargetsForTest() {
         return env.warpTargets;
     }
 
@@ -5353,7 +5314,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * this, as a fresh find can name another (one switched back on after the memo moved past it).
      */
     @Nullable
-    public com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent warpSource() {
+    public MotionWarpingComponent warpSource() {
         return warpComponent;
     }
 
@@ -5364,7 +5325,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * the world so that the solver reads nothing live.
      */
     private void sampleWarping(Entity entity) {
-        var runtime = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity);
+        var runtime = ESEntityRuntime.of(entity);
         refreshWarpSources(runtime);
         var warping = warpComponent;
         var events = warpEvents();
@@ -5384,9 +5345,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
     }
 
-    private com.lowdragmc.entitystudio.runtime.warp.WorldEntityLocator warpLocator(Entity entity) {
+    private WorldEntityLocator warpLocator(Entity entity) {
         if (warpLocator == null || warpLocatorOf != entity.level()) {
-            warpLocator = new com.lowdragmc.entitystudio.runtime.warp.WorldEntityLocator(entity.level());
+            warpLocator = new WorldEntityLocator(entity.level());
             warpLocatorOf = entity.level();
         }
         return warpLocator;
@@ -5405,27 +5366,26 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (entity == null) {
             return;
         }
-        refreshWarpSources(com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity));
+        refreshWarpSources(ESEntityRuntime.of(entity));
         var warping = warpComponent;
         if (warping == null) {
             return;
         }
-        var block = intentBuilder.block(com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.TYPE);
+        var block = intentBuilder.block(MotionWarpingIntentBlock.TYPE);
         warpOwner.set(entity.getX(), entity.getY(), entity.getZ());
         var events = warpEvents();
         events.muted = false; // the live tick, whatever a correction replayed just before it
         warping.resolveInto(block.targets, warpOwner, state.yaw, warpLocator(entity), events, true);
         // the frame the bodies those targets follow were drawn at — what the server measures them against
-        var timeline = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.timelineOf(entity.level());
-        block.viewFrame =
-                timeline == null || timeline.frame() == com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline.NONE
-                        ? com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.NO_FRAME
-                        : timeline.frame();
+        var timeline = ESLevelRuntime.timelineOf(entity.level());
+        block.viewFrame = timeline == null || timeline.frame() == ProxyTimeline.NONE
+                ? MotionWarpingIntentBlock.NO_FRAME
+                : timeline.frame();
         warpSnapshotTaken = true;
     }
 
     /** Where the body stands for {@link #snapshotWarpTargets}; reused. */
-    private final org.joml.Vector3d warpOwner = new org.joml.Vector3d();
+    private final Vector3d warpOwner = new Vector3d();
 
     /** Set by {@link #snapshotWarpTargets}, spent by the sample that follows it — see {@link #sampleWarping}. */
     private transient boolean warpSnapshotTaken;
@@ -5443,7 +5403,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * warp its body toward any point it liked.
      */
     private void takeWarpTargets(MoveInput input) {
-        var asked = input.peekIntentBlock(com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.TYPE);
+        var asked = input.peekIntentBlock(MotionWarpingIntentBlock.TYPE);
         if (asked == null) {
             return; // nobody steering resolved any: the sample's own stand
         }
@@ -5458,13 +5418,13 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         long now = host.level().getGameTime();
         // how far behind the client drew the bodies it followed: the frame it drew them at, to the tick being run,
         // and one more for where in that frame it drew them — its timeline's own furthest when it had none
-        int behind = asked.viewFrame == com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.NO_FRAME
-                ? com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline.MAX_FRAMES + 1
+        int behind = asked.viewFrame == MotionWarpingIntentBlock.NO_FRAME
+                ? ProxyTimeline.MAX_FRAMES + 1
                 : (int) Math.max(1, Math.min(TRAVEL_TICKS, now - asked.viewFrame + 1));
-        com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.hold(
+        MotionWarpingIntentBlock.hold(
                 asked.targets,
                 env.warpTargets,
-                new com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.Judge() {
+                new MotionWarpingIntentBlock.Judge() {
                     @Override
                     public double margin(int entityId) {
                         Entity followed = entityId <= 0 ? null : host.level().getEntity(entityId);
@@ -5484,7 +5444,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                     }
 
                     @Override
-                    public boolean letsGo(com.lowdragmc.entitystudio.core.warp.WarpTarget target) {
+                    public boolean letsGo(WarpTarget target) {
                         var warping = warpComponent;
                         return warping != null
                                 && warping.switchOffConditions()
@@ -5499,7 +5459,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                 },
                 heldTargets);
         if (MoveDebug.logCorrections && !heldTargets.equals(asked.targets)) {
-            com.lowdragmc.entitystudio.EntityStudio.LOGGER.info(
+            EntityStudio.LOGGER.info(
                     "[es][server] warp targets at frame {} held to ours: " + "theirs {} ours {} took {}",
                     input.tick,
                     asked.targets,
@@ -5510,8 +5470,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /** Reused by {@link #takeWarpTargets}. */
-    private final com.lowdragmc.entitystudio.core.warp.WarpTargetSet heldTargets =
-            new com.lowdragmc.entitystudio.core.warp.WarpTargetSet();
+    private final WarpTargetSet heldTargets = new WarpTargetSet();
 
     /**
      * <b>How far {@code entity} went in its last {@code ticks} game ticks</b>, blocks — the furthest a copy
@@ -5522,7 +5481,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * watcher still draws it as the dash took it, and its speed now says nothing of that.
      */
     public static double travelOver(Entity entity, int ticks) {
-        MovementComponent mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(entity);
+        MovementComponent mover = ESEntityRuntime.drivingMover(entity);
         return mover != null
                 ? mover.travelOverLastTicks(entity.level().getGameTime(), ticks)
                 : entity.getDeltaMovement().length() * ticks;
@@ -5586,7 +5545,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     static final double WARP_TOLERANCE_BLOCKS = 1.0;
 
     /** {@link MoveEnv#entities}: the host's level, asked by id. */
-    private final com.lowdragmc.entitystudio.core.movement.EntityLocator entityLocator = (id, dest) -> {
+    private final EntityLocator entityLocator = (id, dest) -> {
         Entity host = hostEntity();
         Entity found = host == null ? null : host.level().getEntity(id);
         if (found == null) {
@@ -5623,7 +5582,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * blueprint across a re-adoption whenever the two happened to agree.
      */
     @Nullable
-    private com.lowdragmc.entitystudio.core.montage.MontagePlayer montagePlayer() {
+    private MontagePlayer montagePlayer() {
         var tree = owner() == null ? null : owner().tree();
         ESObject root = tree == null ? null : tree.root();
         if (root == null) {
@@ -5631,8 +5590,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
         int epoch = root.structureEpoch();
         if (root != blueprintOf || epoch != blueprintEpoch) {
-            blueprint = root.getComponentInChildren(
-                    com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
+            blueprint = root.getComponentInChildren(AnimationBlueprintComponent.class);
             blueprintOf = root;
             blueprintEpoch = epoch;
         }
@@ -5641,7 +5599,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     @Nullable
-    private transient com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent blueprint;
+    private transient AnimationBlueprintComponent blueprint;
 
     @Nullable
     private transient ESObject blueprintOf;
@@ -5651,13 +5609,13 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // the tree's library, in the shape a montage root-motion move reads; rebuilt only when the
     // tree's library changes, which is never in practice and once on a test's re-adoption
     @Nullable
-    private transient com.lowdragmc.entitystudio.core.montage.MontageAssets montageAssets;
+    private transient MontageAssets montageAssets;
 
     @Nullable
     private transient ESAssets montageAssetsOf;
 
     @Nullable
-    private com.lowdragmc.entitystudio.core.montage.MontageAssets montageAssets() {
+    private MontageAssets montageAssets() {
         var tree = owner() == null ? null : owner().tree();
         ESAssets library = tree == null ? null : tree.assets();
         if (library == null) {
@@ -5665,14 +5623,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
         if (library != montageAssetsOf) {
             montageAssetsOf = library;
-            montageAssets = new com.lowdragmc.entitystudio.core.montage.MontageAssets() {
+            montageAssets = new MontageAssets() {
                 @Override
-                public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
+                public Montage montage(String ref) {
                     return library.get(ESAssetKinds.MONTAGE, ref);
                 }
 
                 @Override
-                public com.lowdragmc.entitystudio.core.clip.Clip clip(String name) {
+                public Clip clip(String name) {
                     return library.get(ESAssetKinds.CLIP, name);
                 }
             };
@@ -5688,7 +5646,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * allocate for every mover in the world to answer the same way.
      */
     @Nullable
-    private com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets moveGraphAssets() {
+    private MoveGraphAssets moveGraphAssets() {
         var tree = owner() == null ? null : owner().tree();
         ESAssets library = tree == null ? null : tree.assets();
         if (library == null) {
@@ -5706,7 +5664,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * move from ({@link #moveGraphAssets}); null when its library has none, or it has no library.
      */
     @Nullable
-    public com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph compiledMoveGraph(@Nullable String ref) {
+    public CompiledMoveGraph compiledMoveGraph(@Nullable String ref) {
         var assets = moveGraphAssets();
         return assets == null || ref == null ? null : assets.graph(ref);
     }
@@ -5715,7 +5673,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private ESAssets moveGraphAssetsOf;
 
     @Nullable
-    private com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets moveGraphAssets;
+    private MoveGraphAssets moveGraphAssets;
 
     /**
      * Whether anything is layered over this body's movement right now.
@@ -6103,8 +6061,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
 
         @Override
-        public net.minecraft.network.chat.Component describe() {
-            return net.minecraft.network.chat.Component.translatable("es.event.locator.driving_mover");
+        public Component describe() {
+            return Component.translatable("es.event.locator.driving_mover");
         }
     };
 
@@ -6205,7 +6163,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private final transient MulticastDelegate<MovementImpact> impactDelegate = new MulticastDelegate<>();
 
     /** Hears this mover's impacts — {@link #ON_MOVEMENT_IMPACT}, from Java. */
-    public Subscription onMovementImpact(java.util.function.Consumer<MovementImpact> listener) {
+    public Subscription onMovementImpact(Consumer<MovementImpact> listener) {
         return impactDelegate.add(listener);
     }
 
@@ -6253,7 +6211,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private final transient MulticastDelegate<BasedMovementApplied> basedMovementDelegate = new MulticastDelegate<>();
 
     /** Hears what this body's base does to it — {@link #ON_BASED_MOVEMENT_APPLIED}, from Java. */
-    public Subscription onBasedMovementApplied(java.util.function.Consumer<BasedMovementApplied> listener) {
+    public Subscription onBasedMovementApplied(Consumer<BasedMovementApplied> listener) {
         return basedMovementDelegate.add(listener);
     }
 
@@ -6461,12 +6419,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             return;
         }
         MoveSolver.enterModeAfterWrite(
-                state,
-                table,
-                activeMode == null ? com.lowdragmc.entitystudio.core.movement.MovementModes.NONE : activeMode,
-                false,
-                env,
-                tick);
+                state, table, activeMode == null ? MovementModes.NONE : activeMode, false, env, tick);
         activeMode = state.modeId;
     }
 
@@ -6634,7 +6587,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * from it, and in the world there is none. Read off the state, so the two ends let go on the same frame.
      */
     private boolean stillOffItsDeck() {
-        if (!com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING.equals(state.modeId)) {
+        if (!MovementModes.FALLING.equals(state.modeId)) {
             return false;
         }
         return state.distanceFromWhereItLeftSquared() <= OFF_THE_DECK * OFF_THE_DECK;
@@ -6886,7 +6839,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private double leftAtZ;
 
     @Nullable
-    private net.minecraft.world.level.Level leftAtLevel;
+    private Level leftAtLevel;
 
     private void leftAt(Entity entity) {
         leftAtX = entity.getX();
@@ -6903,8 +6856,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     private final Vector3f carryAfterTickScratch = new Vector3f();
-    private final com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult carryAfterTickSweep =
-            new com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult();
+    private final MoveExecutor.SweepResult carryAfterTickSweep = new MoveExecutor.SweepResult();
 
     /**
      * <b>Where this body is heading, if nothing changes</b> — Unreal's
@@ -7119,8 +7071,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     @Nullable
     private transient BodyShapes.Settled settled;
 
-    private final java.util.function.Predicate<com.lowdragmc.entitystudio.core.tags.GameplayTag> heldBySimulation =
-            tag -> env.tags.heldBySimulation(state, tag, false);
+    private final Predicate<GameplayTag> heldBySimulation = tag -> env.tags.heldBySimulation(state, tag, false);
 
     @Override
     public Stance stance() {
@@ -7148,7 +7099,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private void settleStance(Entity entity) {
         BodyShapeComponent shape = bodyShape();
         Stance wanted = requestedStance();
-        com.lowdragmc.entitystudio.runtime.body.TaggedShape row = null;
+        TaggedShape row = null;
         if (shape != null && shape.isActive()) {
             // simulation tags only, never one added from outside: both sides must reach the box from the same state
             modes();
@@ -7185,7 +7136,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * sending the sneak packet, its own bookkeeping — carries on.
      */
     private void publishVanillaFlags(Entity entity) {
-        if (!(entity instanceof net.minecraft.world.entity.LivingEntity living)) {
+        if (!(entity instanceof LivingEntity living)) {
             return;
         }
         Stance stance = stance();
@@ -7195,7 +7146,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (this instanceof CharacterMovementView legs) {
             living.setSprinting(legs.isSprinting());
         }
-        if (entity instanceof net.minecraft.world.entity.player.Player player) {
+        if (entity instanceof Player player) {
             // ⚠️ Written every tick from our state, which is what switches vanilla's own toggle off
             // in practice: LocalPlayer.aiStep's double tap and its clear-on-landing both write this
             // field, and both are simply overwritten here on the tick that follows. The mixin stops
@@ -7279,7 +7230,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private static void addGroup(ConfiguratorGroup father, String title, Object annotated, boolean folded) {
         ConfiguratorGroup group = new ConfiguratorGroup(title, folded);
         ConfiguratorParser.createConfigurators(group, annotated);
-        if (annotated instanceof com.lowdragmc.entitystudio.core.movement.modes.WalkingMode walking) {
+        if (annotated instanceof WalkingMode walking) {
             TurnGeneratorRows.add(group, walking);
         }
         if (!group.getConfigurators().isEmpty()) {

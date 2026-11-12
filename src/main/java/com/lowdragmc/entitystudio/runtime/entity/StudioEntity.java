@@ -2,7 +2,9 @@ package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
+import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
 import com.lowdragmc.entitystudio.runtime.movement.*;
+import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -14,6 +16,7 @@ import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
@@ -116,8 +119,8 @@ public class StudioEntity extends Entity implements StudioBodied {
      * crate, a post held at its foot) sits a hair into the block under it, and drawn by that block's light it is black.
      */
     @Override
-    public net.minecraft.world.phys.Vec3 getLightProbePosition(float partialTicks) {
-        net.minecraft.world.phys.Vec3 eyes = super.getLightProbePosition(partialTicks);
+    public Vec3 getLightProbePosition(float partialTicks) {
+        Vec3 eyes = super.getLightProbePosition(partialTicks);
         return hasBox() ? eyes : eyes.add(0, 0.25, 0);
     }
 
@@ -284,7 +287,7 @@ public class StudioEntity extends Entity implements StudioBodied {
      */
     @Override
     public boolean isPickable() {
-        return hasBox() || com.lowdragmc.entitystudio.runtime.collision.VanillaHits.aimsAtVolumes(this);
+        return hasBox() || VanillaHits.aimsAtVolumes(this);
     }
 
     /**
@@ -341,7 +344,7 @@ public class StudioEntity extends Entity implements StudioBodied {
      *
      * @return false when this entity has no animation blueprint component, so a command can say so
      */
-    public boolean setAnimVar(java.util.function.Consumer<AnimContext> edit) {
+    public boolean setAnimVar(Consumer<AnimContext> edit) {
         return body.setAnimVar(edit);
     }
 }

@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -173,8 +175,7 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         setCanDropPredicate(object -> assetClass.isInstance(object)
                 || (object instanceof GraphResourceProviderContainer.DraggingGraph dragging
                         && dragging.graphResource() == assetResource)
-                || (object instanceof com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset dragged
-                        && assetClass.isInstance(dragged.value())));
+                || (object instanceof DraggedAsset dragged && assetClass.isInstance(dragged.value())));
         // the reference itself is what is copied; pasting one is ValueConfigurator's, for the String it is
         setCopiable(ref -> ref == null ? "" : ref);
         addMenuContributor((clicked, menu) -> {
@@ -297,7 +298,7 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
      */
     /** What the row says for {@code ref}: the asset's name, or a dash for none. */
     protected Component shown(String ref) {
-        String display = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(ref);
+        String display = AssetLookup.displayName(ref);
         return Component.literal(display.isEmpty() ? "—" : display);
     }
 
@@ -395,7 +396,7 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
             }
             return;
         }
-        if (object instanceof com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset dragged) {
+        if (object instanceof DraggedAsset dragged) {
             if (assetClass.isInstance(dragged.value())) {
                 updateValueActively(dragged.path().getPathWithType());
             }

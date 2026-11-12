@@ -10,7 +10,10 @@ import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.junit.jupiter.api.Test;
 
@@ -369,18 +372,18 @@ class MoveIntentTest {
 
         @Override
         public void setOrientationIntent(Vector3fc direction) {
-            orientation = new org.joml.Vector3f(direction);
+            orientation = new Vector3f(direction);
         }
 
-        private org.joml.Vector3f orientation;
-        private org.joml.Vector3f velocity;
+        private Vector3f orientation;
+        private Vector3f velocity;
         private String suggested;
         /** Where each base this stand-in knows of faces; anything else cannot be found. */
-        private final java.util.Map<BaseRef, Float> bases = new java.util.HashMap<>();
+        private final Map<BaseRef, Float> bases = new HashMap<>();
 
         @Override
         public void setVelocityInput(Vector3fc velocity) {
-            this.velocity = new org.joml.Vector3f(velocity);
+            this.velocity = new Vector3f(velocity);
         }
 
         @Override

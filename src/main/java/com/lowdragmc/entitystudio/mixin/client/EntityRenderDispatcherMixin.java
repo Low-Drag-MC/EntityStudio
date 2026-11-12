@@ -5,6 +5,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
+import com.lowdragmc.entitystudio.client.render.TurnedShadow;
 import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
@@ -12,6 +14,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -200,7 +203,7 @@ public class EntityRenderDispatcherMixin {
             Entity entity,
             float weight,
             float partialTicks,
-            net.minecraft.world.level.LevelReader level,
+            LevelReader level,
             float size,
             Operation<Void> original,
             @Share("frame") LocalRef<Quaternionf> turned) {
@@ -208,8 +211,7 @@ public class EntityRenderDispatcherMixin {
         if (frame == null) {
             original.call(stack, buffers, entity, weight, partialTicks, level, size);
         } else {
-            com.lowdragmc.entitystudio.client.render.TurnedShadow.render(
-                    stack, buffers, entity, weight, partialTicks, level, size, frame);
+            TurnedShadow.render(stack, buffers, entity, weight, partialTicks, level, size, frame);
         }
     }
 
@@ -226,7 +228,7 @@ public class EntityRenderDispatcherMixin {
             MultiBufferSource bufferSource,
             int packedLight,
             CallbackInfo callback) {
-        com.lowdragmc.entitystudio.client.prefab.RenderBounds.forget();
+        RenderBounds.forget();
     }
 
     /** The frame {@code entity} is drawn in, or null for the world's — the ordinary case. */

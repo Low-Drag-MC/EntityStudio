@@ -11,11 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
@@ -70,10 +66,7 @@ class GraphLayeredMoveTest {
     private MoveMixMode generate(LayeredMoveGroup group, float dt) {
         input.dt = dt;
         out.reset();
-        return group.generate(
-                        state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out)
-                ? out.mixMode
-                : null;
+        return group.generate(state, input, env, settings, new MovementMixer(), out) ? out.mixMode : null;
     }
 
     private CompiledMoveGraph compile(String ref, ExprProgram generate, int stateCount, int parameterCount) {

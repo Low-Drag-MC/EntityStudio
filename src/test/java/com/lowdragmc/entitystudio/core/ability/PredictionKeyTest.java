@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -124,10 +125,8 @@ class PredictionKeyTest {
                 heard,
                 "the broadcast, the rejection and the acknowledgement each reached the one after the one that threw");
         assertTrue(
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "prediction-callback-threw-" + RejectionBreaks.class.getName())
-                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "prediction-callback-threw-" + CatchUpBreaks.class.getName()),
+                WarnOnce.saidAny("prediction-callback-threw-" + RejectionBreaks.class.getName())
+                        && WarnOnce.saidAny("prediction-callback-threw-" + CatchUpBreaks.class.getName()),
                 "and each throw was said");
     }
 

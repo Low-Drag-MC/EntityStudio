@@ -33,9 +33,14 @@ import com.lowdragmc.minebox3d.physics.Shape;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
 import com.lowdragmc.minebox3d.physics.ThreadMode;
 import com.lowdragmc.minebox3d.physics.WorldDef;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.Util;
@@ -230,8 +235,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
     private static final double IDLE_SECONDS = 5;
     private static final AtomicInteger LIVE = new AtomicInteger();
     /** The simulations holding a world, for the sweep; weakly, as a dropped graph is let go by MineBox3D's cleaner too */
-    private static final java.util.Set<RigidBodySimulation> HOLDING =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private static final Set<RigidBodySimulation> HOLDING = Collections.newSetFromMap(new WeakHashMap<>());
 
     /** How many worlds Rigid Body nodes hold now. */
     public static int liveWorlds() {
@@ -409,7 +413,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
         transferAngular = new Vector3f[count];
         transferPending = false;
         int[] bodyOfJoint = new int[skeleton.jointCount()];
-        java.util.Arrays.fill(bodyOfJoint, -1);
+        Arrays.fill(bodyOfJoint, -1);
         for (int i = 0; i < count; i++) {
             bodyOfJoint[b.boneOf(i)] = i;
         }
@@ -689,7 +693,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
                 box.maxZ,
                 new QueryFilter(-1L, ~(CollisionCategories.TERRAIN | CollisionCategories.ENTITY)),
                 overlaps);
-        java.util.Set<Body> seen = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<Body> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         Vector3d at = new Vector3d();
         Quaternionf turn = new Quaternionf();
         Entity host = feed.host instanceof Entity entity ? entity : null;
@@ -842,7 +846,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
         plan.externalForce.set(s.externalForce);
         // what came in since the last step, but no older than a couple of ticks: Unreal's last a tick, and a node not
         // stepped for a while (off screen, a state not entered) would otherwise take a blast long past
-        List<RadialForce> radial = new java.util.ArrayList<>();
+        List<RadialForce> radial = new ArrayList<>();
         for (RadialForce force : feed.radialForces) {
             if (feed.time - force.time() <= STALE_RADIAL) {
                 radial.add(force);

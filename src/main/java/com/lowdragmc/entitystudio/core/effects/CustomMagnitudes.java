@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -48,8 +51,8 @@ public final class CustomMagnitudes {
     }
 
     /** Every registered id, for the picker an author chooses one from. */
-    public static java.util.List<String> all() {
-        java.util.List<String> ids = new java.util.ArrayList<>(REGISTERED.keySet());
+    public static List<String> all() {
+        List<String> ids = new ArrayList<>(REGISTERED.keySet());
         ids.sort(String::compareTo);
         return ids;
     }
@@ -66,7 +69,7 @@ public final class CustomMagnitudes {
             @Nullable SetByCallerMagnitudes caller) {
         Calculation calculation = id == null ? null : REGISTERED.get(id.toLowerCase(Locale.ROOT));
         if (calculation == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "custom-magnitude-" + id, "[es] no magnitude calculation called '%s' is registered; using 0", id);
             return 0f;
         }

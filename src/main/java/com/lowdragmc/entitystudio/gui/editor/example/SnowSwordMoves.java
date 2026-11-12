@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -849,8 +850,7 @@ public final class SnowSwordMoves {
      */
     public static List<GameplayTagTable.Entry> tagTable() {
         List<GameplayTagTable.Entry> rows = new ArrayList<>();
-        java.util.function.BiConsumer<String, String> row =
-                (name, comment) -> rows.add(new GameplayTagTable.Entry(name, comment));
+        BiConsumer<String, String> row = (name, comment) -> rows.add(new GameplayTagTable.Entry(name, comment));
 
         row.accept(LIGHT, "The left button, tapped");
         row.accept(CHARGE, "The left button, held past the hold threshold: the light charge");

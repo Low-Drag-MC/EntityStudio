@@ -1,11 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.transitions;
 
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MoveTransition;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -50,7 +45,7 @@ public class EnterFlightTransition extends MoveTransition {
         if (!env.mayFly) {
             return null;
         }
-        var legs = state.peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+        var legs = state.peek(CharacterMoveBlock.TYPE);
         return legs != null && legs.flying ? MovementModes.FLYING : null;
     }
 }

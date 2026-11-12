@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.effects;
 
-import com.lowdragmc.entitystudio.core.effects.ConditionalEffect;
-import com.lowdragmc.entitystudio.core.effects.EffectComponent;
-import com.lowdragmc.entitystudio.core.effects.EffectComponents;
-import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
+import com.lowdragmc.entitystudio.core.effects.*;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfigurator;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
@@ -20,7 +19,9 @@ import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
@@ -181,7 +182,7 @@ public class EffectComponentRow {
     }
 
     /** The queries worth saving — one that asks nothing is a row added and never filled in. */
-    private List<com.lowdragmc.entitystudio.core.effects.EffectQuery> builtQueries() {
+    private List<EffectQuery> builtQueries() {
         return queries.stream()
                 .map(EffectQueryRow::toQuery)
                 .filter(query -> !query.isEmpty())
@@ -533,8 +534,8 @@ public class EffectComponentRow {
             String tipKey,
             Supplier<EffectComponentRow> get,
             Consumer<EffectComponentRow> set,
-            java.util.function.Function<EffectComponentRow, GameplayTagContainer> read) {
-        row.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator.of(
+            Function<EffectComponentRow, GameplayTagContainer> read) {
+        row.addConfigurators(GameplayTagContainerConfigurator.of(
                         key, () -> read.apply(get.get()), edited -> set.accept(get.get()), true)
                 .setTips(tipKey));
     }
@@ -546,9 +547,9 @@ public class EffectComponentRow {
             String tipKey,
             Supplier<EffectComponentRow> get,
             Consumer<EffectComponentRow> set,
-            java.util.function.Function<EffectComponentRow, String> read,
-            java.util.function.BiConsumer<EffectComponentRow, String> write) {
-        row.addConfigurators(new com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfigurator(
+            Function<EffectComponentRow, String> read,
+            BiConsumer<EffectComponentRow, String> write) {
+        row.addConfigurators(new GameplayTagQueryConfigurator(
                         key,
                         () -> read.apply(get.get()),
                         value -> {
@@ -565,8 +566,8 @@ public class EffectComponentRow {
             String tipKey,
             Supplier<EffectComponentRow> get,
             Consumer<EffectComponentRow> set,
-            java.util.function.Function<EffectComponentRow, String> read,
-            java.util.function.BiConsumer<EffectComponentRow, String> write) {
+            Function<EffectComponentRow, String> read,
+            BiConsumer<EffectComponentRow, String> write) {
         row.addConfigurators(new StringConfigurator(
                         key,
                         () -> read.apply(get.get()),

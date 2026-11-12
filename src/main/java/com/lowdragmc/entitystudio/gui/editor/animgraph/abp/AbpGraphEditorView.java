@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 
@@ -19,7 +20,7 @@ import net.minecraft.network.chat.Component;
 public class AbpGraphEditorView extends GraphEditorView {
 
     private final AnimationBlueprint blueprint;
-    private final java.util.function.Supplier<Component> name;
+    private final Supplier<Component> name;
 
     public AbpGraphEditorView(AnimationBlueprint blueprint) {
         this(blueprint, "es.abp.main_graph");
@@ -30,7 +31,7 @@ public class AbpGraphEditorView extends GraphEditorView {
     }
 
     /** A layer tab is named after the layer, which is authored text rather than a lang key. */
-    public AbpGraphEditorView(AnimationBlueprint blueprint, java.util.function.Supplier<Component> name) {
+    public AbpGraphEditorView(AnimationBlueprint blueprint, Supplier<Component> name) {
         this(blueprint, name, ESAnimGraphView::new);
     }
 
@@ -39,9 +40,7 @@ public class AbpGraphEditorView extends GraphEditorView {
      * views look (the debugger's Details folded away) is made here rather than on the first one.
      */
     public AbpGraphEditorView(
-            AnimationBlueprint blueprint,
-            java.util.function.Supplier<Component> name,
-            java.util.function.Supplier<? extends ESAnimGraphView> views) {
+            AnimationBlueprint blueprint, Supplier<Component> name, Supplier<? extends ESAnimGraphView> views) {
         super(views);
         this.blueprint = blueprint;
         this.name = name;

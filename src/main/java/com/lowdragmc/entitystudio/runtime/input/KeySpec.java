@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
+import java.util.Locale;
+
 /**
  * Which physical thing feeds a mapping — Unreal's {@code FKey}, adapted to a game that already has a
  * controls screen.
@@ -54,6 +56,6 @@ public record KeySpec(KeyKind kind, String id) {
 
     @Override
     public String toString() {
-        return kind.name().toLowerCase(java.util.Locale.ROOT) + ":" + id;
+        return kind.name().toLowerCase(Locale.ROOT) + ":" + id;
     }
 }

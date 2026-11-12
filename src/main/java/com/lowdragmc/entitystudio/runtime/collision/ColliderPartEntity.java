@@ -2,10 +2,12 @@ package com.lowdragmc.entitystudio.runtime.collision;
 
 import com.lowdragmc.entitystudio.mixin.ServerLevelPartsAccessor;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
@@ -99,7 +101,7 @@ public class ColliderPartEntity extends PartEntity<Entity> {
     }
 
     @Override
-    public EntityDimensions getDimensions(net.minecraft.world.entity.Pose pose) {
+    public EntityDimensions getDimensions(Pose pose) {
         return size;
     }
 
@@ -124,7 +126,7 @@ public class ColliderPartEntity extends PartEntity<Entity> {
     }
 
     @Override
-    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder builder) {}
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {}
 
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {}

@@ -36,6 +36,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.math.ITransform;
 import com.lowdragmc.lowdraglib2.math.Ray;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -328,7 +329,7 @@ public class PhysicsPreviewPanel extends UIElement {
         Object current = gizmo.getTargetTransform();
         boolean ours = current == handle || current == constraintHandle;
         if (target != null && current != target) {
-            sceneEditor.setTransformGizmoTarget((com.lowdragmc.lowdraglib2.math.ITransform) target);
+            sceneEditor.setTransformGizmoTarget((ITransform) target);
             sceneEditor.setTransformGizmoMode(modeFor(target));
         } else if (target == null && ours) {
             sceneEditor.setTransformGizmoTarget(null);

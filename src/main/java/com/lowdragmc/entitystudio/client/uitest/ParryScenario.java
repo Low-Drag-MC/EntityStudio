@@ -25,6 +25,8 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import net.minecraft.client.CameraType;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -123,16 +125,13 @@ public class ParryScenario implements UIScenario {
             var mover = ESEntityRuntime.drivingMover(sc.player());
             float off = mover == null
                     ? 180f
-                    : net.minecraft.util.Mth.wrapDegrees(
-                            mover.state().yaw - sc.player().getYRot());
+                    : Mth.wrapDegrees(mover.state().yaw - sc.player().getYRot());
             sc.log("body " + off + " degrees off the view");
             return Math.abs(off) < 1f;
         });
         // ⚠️ Behind the shoulder: her controls are third-person only, so a click in first person is vanilla's punch
         // and the swing never starts
-        s.step(
-                "look from behind the shoulder",
-                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        s.step("look from behind the shoulder", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         // ⚠️⚠️ Normal difficulty for the length of this scenario: the test world is peaceful, and on
         // peaceful Minecraft zeroes every difficulty-scaled blow a mob lands on a player
         // (Player.hurt) — the guard's counter would hit her and take nothing, which reads

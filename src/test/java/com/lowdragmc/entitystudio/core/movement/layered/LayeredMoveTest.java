@@ -6,16 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTags;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -37,10 +35,7 @@ class LayeredMoveTest {
     private MoveMixMode generate(LayeredMoveGroup group, float dt) {
         input.dt = dt;
         out.reset();
-        return group.generate(
-                        state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out)
-                ? out.mixMode
-                : null;
+        return group.generate(state, input, env, settings, new MovementMixer(), out) ? out.mixMode : null;
     }
 
     /**
@@ -66,7 +61,7 @@ class LayeredMoveTest {
     @Test
     void aDurationMoveRunsForThatLong() {
         LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(LinearVelocityMove.push(new org.joml.Vector3f(0, 0, 4f), 0.2f, MoveMixMode.ADDITIVE_VELOCITY));
+        group.add(LinearVelocityMove.push(new Vector3f(0, 0, 4f), 0.2f, MoveMixMode.ADDITIVE_VELOCITY));
 
         for (int tick = 0; tick < 4; tick++) {
             assertEquals(
@@ -80,8 +75,7 @@ class LayeredMoveTest {
 
     @Test
     void fadeOutScalesWithWhatIsLeft() {
-        LinearVelocityMove move =
-                LinearVelocityMove.push(new org.joml.Vector3f(0, 0, 10f), 1f, MoveMixMode.ADDITIVE_VELOCITY);
+        LinearVelocityMove move = LinearVelocityMove.push(new Vector3f(0, 0, 10f), 1f, MoveMixMode.ADDITIVE_VELOCITY);
         move.fadeOut = true;
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(move);
@@ -104,10 +98,8 @@ class LayeredMoveTest {
     void anOverrideBeatsAnAddInEitherOrder() {
         for (boolean overrideFirst : new boolean[] {true, false}) {
             LayeredMoveGroup group = new LayeredMoveGroup();
-            LayeredMove add =
-                    LinearVelocityMove.push(new org.joml.Vector3f(0, 0, 3f), 1f, MoveMixMode.ADDITIVE_VELOCITY);
-            LayeredMove override =
-                    LinearVelocityMove.push(new org.joml.Vector3f(0, 0, 9f), 1f, MoveMixMode.OVERRIDE_VELOCITY);
+            LayeredMove add = LinearVelocityMove.push(new Vector3f(0, 0, 3f), 1f, MoveMixMode.ADDITIVE_VELOCITY);
+            LayeredMove override = LinearVelocityMove.push(new Vector3f(0, 0, 9f), 1f, MoveMixMode.OVERRIDE_VELOCITY);
             group.add(overrideFirst ? override : add);
             group.add(overrideFirst ? add : override);
 
@@ -120,8 +112,8 @@ class LayeredMoveTest {
     @Test
     void twoAddsAddUp() {
         LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(LinearVelocityMove.push(new org.joml.Vector3f(0, 0, 3f), 1f, MoveMixMode.ADDITIVE_VELOCITY));
-        group.add(LinearVelocityMove.push(new org.joml.Vector3f(0, 0, 4f), 1f, MoveMixMode.ADDITIVE_VELOCITY));
+        group.add(LinearVelocityMove.push(new Vector3f(0, 0, 3f), 1f, MoveMixMode.ADDITIVE_VELOCITY));
+        group.add(LinearVelocityMove.push(new Vector3f(0, 0, 4f), 1f, MoveMixMode.ADDITIVE_VELOCITY));
 
         assertEquals(MoveMixMode.ADDITIVE_VELOCITY, generate(group, 0.05f));
         assertEquals(7f, out.velocity.z, 1e-6f);
@@ -142,8 +134,7 @@ class LayeredMoveTest {
     @Test
     void copyingAStateDeepCopiesItsMoves() {
         MoveState original = new MoveState();
-        original.layered.add(
-                LinearVelocityMove.push(new org.joml.Vector3f(0, 0, 5f), 1f, MoveMixMode.ADDITIVE_VELOCITY));
+        original.layered.add(LinearVelocityMove.push(new Vector3f(0, 0, 5f), 1f, MoveMixMode.ADDITIVE_VELOCITY));
 
         MoveState snapshot = new MoveState();
         snapshot.copyFrom(original);
@@ -173,8 +164,7 @@ class LayeredMoveTest {
     @Test
     void theGroupRoundTripsThroughTheWire() {
         LayeredMoveGroup group = new LayeredMoveGroup();
-        LinearVelocityMove move =
-                LinearVelocityMove.push(new org.joml.Vector3f(1f, 2f, 3f), 0.4f, MoveMixMode.OVERRIDE_ALL);
+        LinearVelocityMove move = LinearVelocityMove.push(new Vector3f(1f, 2f, 3f), 0.4f, MoveMixMode.OVERRIDE_ALL);
         move.fadeOut = true;
         move.elapsed = 0.15f;
         move.tagged(GameplayTag.of("test.dash"));
@@ -215,8 +205,7 @@ class LayeredMoveTest {
         ESStateBytes bytes = new ESStateBytes(64).forDisk();
         group.write(bytes);
         assertTrue(
-                new String(bytes.toByteArray(), java.nio.charset.StandardCharsets.UTF_8)
-                        .contains(LinearVelocityMove.TYPE.id()),
+                new String(bytes.toByteArray(), StandardCharsets.UTF_8).contains(LinearVelocityMove.TYPE.id()),
                 "the kind is written by its id");
         LayeredMoveGroup decoded = new LayeredMoveGroup();
         decoded.read(ESStateBytes.reading(bytes.toByteArray()));
@@ -265,12 +254,10 @@ class LayeredMoveTest {
     @Test
     void theGroupIsBoundedAndRefusesRatherThanEvicts() {
         LayeredMoveGroup group = new LayeredMoveGroup();
-        LayeredMove first =
-                LinearVelocityMove.push(new org.joml.Vector3f(0, 0, 1f), 10f, MoveMixMode.ADDITIVE_VELOCITY);
+        LayeredMove first = LinearVelocityMove.push(new Vector3f(0, 0, 1f), 10f, MoveMixMode.ADDITIVE_VELOCITY);
         assertTrue(group.add(first));
         for (int i = 1; i < LayeredMoveGroup.MAX_MOVES; i++) {
-            assertTrue(group.add(
-                    LinearVelocityMove.push(new org.joml.Vector3f(0, 0, 1f), 10f, MoveMixMode.ADDITIVE_VELOCITY)));
+            assertTrue(group.add(LinearVelocityMove.push(new Vector3f(0, 0, 1f), 10f, MoveMixMode.ADDITIVE_VELOCITY)));
         }
         assertFalse(group.add(LinearVelocityMove.impulse(0f, 0f, 99f)), "one too many is refused");
         assertSame(first, group.moves().getFirst(), "and the one already running is untouched");

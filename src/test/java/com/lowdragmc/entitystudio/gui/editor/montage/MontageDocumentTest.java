@@ -8,12 +8,15 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
@@ -174,7 +177,7 @@ class MontageDocumentTest {
         MontageDocument.Slot slot = doc.slots().get(0);
         MontageDocument.Segment segment = doc.addSegment(slot, "a", 2f, 0f);
         MontageDocument.Section late = doc.addSection("Late", 1.5f);
-        var notify = doc.addNotify(1.8f, 0, new com.lowdragmc.entitystudio.core.notify.TestNotifies.NamedState("hit"));
+        var notify = doc.addNotify(1.8f, 0, new TestNotifies.NamedState("hit"));
         doc.setNotifyDuration(notify, 0.2f);
 
         doc.setSegmentRange(segment, 0f, 1f); // the montage is now 1 s long
@@ -275,7 +278,7 @@ class MontageDocumentTest {
         doc.setAutoBlendOut(false);
         doc.addSegment(doc.slots().get(0), "swing", 1f, 0f);
         doc.addSection("B", 0.5f);
-        doc.addNotify(0.2f, 1, new com.lowdragmc.entitystudio.core.notify.TestNotifies.Named("hit"));
+        doc.addNotify(0.2f, 1, new TestNotifies.Named("hit"));
         Montage once = doc.toAsset();
         assertSame(once, doc.toAsset());
         assertEquals("Attack", once.name());
@@ -321,7 +324,7 @@ class MontageDocumentTest {
                 false,
                 "Combo",
                 2,
-                new NotifyEvent[] {com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.2f, "hit")}));
+                new NotifyEvent[] {TestNotifies.point(0.2f, "hit")}));
         doc.setPreviewSubject(PreviewSubject.prefab("entitystudio:hfman"));
         doc.setPreviewSkeletonRef("rig");
         doc.addNotifyTrack();
@@ -386,7 +389,7 @@ class MontageDocumentTest {
                 false,
                 "Combo",
                 3,
-                new NotifyEvent[] {com.lowdragmc.entitystudio.core.notify.TestNotifies.state(0.1f, 0.3f, "w")});
+                new NotifyEvent[] {TestNotifies.state(0.1f, 0.3f, "w")});
         MontageDocument doc = MontageDocument.fromAsset(montage);
         Montage back = doc.toAsset();
         assertEquals(montage.length(), back.length(), EPS);
@@ -422,8 +425,8 @@ class MontageDocumentTest {
         MontageDocument doc = MontageDocument.empty("m");
         assertEquals(0, doc.notifies().size());
         doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
-        doc.addNotify(0.2f, 0, new com.lowdragmc.entitystudio.core.notify.TestNotifies.Named("hit"));
-        doc.addNotify(1.2f, 0, new com.lowdragmc.entitystudio.core.notify.TestNotifies.Named("recover"));
+        doc.addNotify(0.2f, 0, new TestNotifies.Named("hit"));
+        doc.addNotify(1.2f, 0, new TestNotifies.Named("recover"));
         // ⚠️ Where and what, not only how many: a document that ignored the time and the instance
         // and inserted two defaults would answer 2 as happily
         assertEquals(2, doc.notifies().size());
@@ -442,7 +445,7 @@ class MontageDocumentTest {
     void tellingTheDocumentANotifyWasEditedIsAnEdit() {
         MontageDocument doc = MontageDocument.empty("m");
         doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
-        doc.addNotify(0.2f, 0, new com.lowdragmc.entitystudio.core.notify.TestNotifies.Named("hit"));
+        doc.addNotify(0.2f, 0, new TestNotifies.Named("hit"));
         int version = doc.version();
 
         doc.notifyEdited();
@@ -463,7 +466,7 @@ class MontageDocumentTest {
         doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
         assertEquals(0, doc.toAsset().curveCount());
 
-        var curve = doc.addCurve("Hit", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
+        var curve = doc.addCurve("Hit", Interpolation.LINEAR);
         doc.insertKey(curve, 0.5f, new float[] {1f});
         doc.insertKey(curve, 1.5f, new float[] {3f});
 
@@ -479,7 +482,7 @@ class MontageDocumentTest {
     void anEmptyCurveIsNotWrittenIntoTheAsset() {
         MontageDocument doc = MontageDocument.empty("m");
         doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
-        doc.addCurve("Empty", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
+        doc.addCurve("Empty", Interpolation.LINEAR);
 
         assertEquals(1, doc.curves().size(), "the row stays: an author has just added it");
         assertEquals(0, doc.toAsset().curveCount());
@@ -489,7 +492,7 @@ class MontageDocumentTest {
     @Test
     void aCurveEditBumpsTheVersion() {
         MontageDocument doc = MontageDocument.empty("m");
-        var curve = doc.addCurve("Hit", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
+        var curve = doc.addCurve("Hit", Interpolation.LINEAR);
         int version = doc.version();
 
         doc.insertKey(curve, 0.5f, new float[] {1f});
@@ -502,7 +505,7 @@ class MontageDocumentTest {
     void curvesSurviveSaveAndRestore() {
         MontageDocument doc = MontageDocument.empty("m");
         doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
-        var curve = doc.addCurve("Hit", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
+        var curve = doc.addCurve("Hit", Interpolation.LINEAR);
         doc.insertKey(curve, 0.5f, new float[] {2f});
         CompoundTag saved = doc.toFileTag();
 
@@ -515,7 +518,7 @@ class MontageDocumentTest {
         // undo has: going back to a state with fewer of them. Restoring into an empty document would
         // pass without the clear, and the first thing anyone undoes is the curve they just added.
         MontageDocument live = MontageDocument.empty("m");
-        var stale = live.addCurve("Stale", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
+        var stale = live.addCurve("Stale", Interpolation.LINEAR);
         live.insertKey(stale, 0.25f, new float[] {9f});
         live.restore(saved);
         assertEquals(1, live.curves().size());
@@ -533,7 +536,7 @@ class MontageDocumentTest {
     void aCurveKeyedPastTheLastSegmentDoesNotStretchTheMontage() {
         MontageDocument doc = MontageDocument.empty("m");
         doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
-        var curve = doc.addCurve("Hit", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
+        var curve = doc.addCurve("Hit", Interpolation.LINEAR);
         doc.insertKey(curve, 5f, new float[] {1f});
 
         assertEquals(2f, doc.duration(), EPS);
@@ -544,7 +547,7 @@ class MontageDocumentTest {
     @Test
     void aBlendsDrawnCurveReachesTheAsset() {
         MontageDocument doc = MontageDocument.empty("Curved");
-        var drawn = new com.lowdragmc.entitystudio.core.curve.RichCurve();
+        var drawn = new RichCurve();
         drawn.addKey(0f, 0f);
         drawn.addKey(0.25f, 0.8f);
         drawn.addKey(1f, 1f);

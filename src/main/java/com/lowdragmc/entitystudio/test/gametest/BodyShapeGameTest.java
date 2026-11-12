@@ -4,10 +4,12 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
-import com.lowdragmc.entitystudio.core.movement.Stance;
+import com.lowdragmc.entitystudio.core.movement.*;
+import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapes;
 import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -20,6 +22,7 @@ import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EntityAttachment;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.Blocks;
@@ -154,9 +157,9 @@ public final class BodyShapeGameTest {
         assertEq(
                 helper,
                 "mover stands again (at " + pig.position() + ", standing fits="
-                        + com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(pig, standingBox(dragon()))
+                        + BodyShapes.fits(pig, standingBox(dragon()))
                         + ", crouch fits="
-                        + com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(pig, crouchBox(dragon()))
+                        + BodyShapes.fits(pig, crouchBox(dragon()))
                         + ", legs crouching=" + mover.isCrouching() + ")",
                 Stance.STANDING,
                 mover.stance());
@@ -188,7 +191,7 @@ public final class BodyShapeGameTest {
         assertEq(helper, "its eyes too", 0.7f, pig.getEyeHeight(), 1e-4f);
         assertEq(helper, "drawn standing: the tag is none of vanilla's poses", Stance.STANDING, mover.stance());
 
-        mover.queueNextMode(com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING);
+        mover.queueNextMode(MovementModes.WALKING);
         ESGameTestHelpers.tick(pig);
         assertEq(helper, "out of it: the standing box", 2.4f, pig.getBbHeight(), 1e-4f);
         helper.succeed();
@@ -220,9 +223,7 @@ public final class BodyShapeGameTest {
         LivingEntity pig = ESGameTestHelpers.pig(helper, SPAWN);
         MoverPrefabs.giveBody(pig, () -> body(dragon().when(DUCKING, 1.2f, 1.1f, 0.9f)));
         CharacterMovementComponent mover = moverOf(pig);
-        int handle =
-                mover.queueModifier(com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier.of(1f, -1f)
-                        .tagged(DUCKING));
+        int handle = mover.queueModifier(ScaledSpeedModifier.of(1f, -1f).tagged(DUCKING));
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
         assertEq(helper, "the modifier running: its row's box", 1.1f, pig.getBbHeight(), 1e-4f);
@@ -273,42 +274,37 @@ public final class BodyShapeGameTest {
     private static final GameplayTag HOVERING = GameplayTag.of("estest.body_hovering");
 
     /** A mode of a mod's own, tagged with a tag of its own: the body floats as it is told */
-    private static final com.lowdragmc.entitystudio.core.movement.MovementMode HOVER_MODE =
-            new com.lowdragmc.entitystudio.core.movement.MovementMode() {
-                @Override
-                public String id() {
-                    return HOVER;
-                }
+    private static final MovementMode HOVER_MODE = new MovementMode() {
+        @Override
+        public String id() {
+            return HOVER;
+        }
 
-                @Override
-                public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer gameplayTags() {
-                    return com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.of(HOVERING);
-                }
+        @Override
+        public GameplayTagContainer gameplayTags() {
+            return GameplayTagContainer.of(HOVERING);
+        }
 
-                @Override
-                public void generateMove(
-                        com.lowdragmc.entitystudio.core.movement.MoveState state,
-                        com.lowdragmc.entitystudio.core.movement.MoveInput input,
-                        com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                        com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                        com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
-                    out.velocity.zero();
-                    out.delta.zero();
-                }
+        @Override
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
+            out.velocity.zero();
+            out.delta.zero();
+        }
 
-                @Override
-                public void simulate(
-                        com.lowdragmc.entitystudio.core.movement.MoveState state,
-                        com.lowdragmc.entitystudio.core.movement.MoveInput input,
-                        com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                        com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                        com.lowdragmc.entitystudio.core.movement.ProposedMove proposed,
-                        com.lowdragmc.entitystudio.core.movement.MoveExecutor executor,
-                        com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult sweep) {
-                    sweep.reset();
-                    state.velocity.zero();
-                }
-            };
+        @Override
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult sweep) {
+            sweep.reset();
+            state.velocity.zero();
+        }
+    };
 
     /**
      * What hangs off the host's own box stretches with the shape's box, through every stance change: a pig's riders sit
@@ -334,7 +330,7 @@ public final class BodyShapeGameTest {
     }
 
     private static float riders(LivingEntity entity) {
-        return (float) entity.getAttachments().get(net.minecraft.world.entity.EntityAttachment.PASSENGER, 0, 0).y;
+        return (float) entity.getAttachments().get(EntityAttachment.PASSENGER, 0, 0).y;
     }
 
     /**
@@ -356,16 +352,13 @@ public final class BodyShapeGameTest {
         assertTrue(
                 helper,
                 "open air, standing fits: " + whyNoFit(open, standingBox(shape)),
-                com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(open, standingBox(shape)));
+                BodyShapes.fits(open, standingBox(shape)));
         assertTrue(
                 helper,
                 "under the ceiling, standing does not (pig at " + covered.position() + ", ceiling "
                         + helper.getBlockState(new BlockPos(7, 4, 4)) + ")",
-                !com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(covered, standingBox(shape)));
-        assertTrue(
-                helper,
-                "but the crouch does",
-                com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(covered, crouchBox(shape)));
+                !BodyShapes.fits(covered, standingBox(shape)));
+        assertTrue(helper, "but the crouch does", BodyShapes.fits(covered, crouchBox(shape)));
         helper.succeed();
     }
 
@@ -394,7 +387,7 @@ public final class BodyShapeGameTest {
                 "under the ceiling the body arrives crouched (pig at " + pig.position()
                         + ", height " + pig.getBbHeight() + ", shape on tree=" + (mover.bodyShape() != null)
                         + ", standing fits="
-                        + com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(pig, standingBox(dragon())) + ")",
+                        + BodyShapes.fits(pig, standingBox(dragon())) + ")",
                 Stance.CROUCHING,
                 mover.stance());
         assertEq(helper, "and wears the crouch box", 1.5f, pig.getBbHeight(), 1e-4f);
@@ -520,7 +513,7 @@ public final class BodyShapeGameTest {
     }
 
     /** Everything {@code noCollision} could have objected to, for one box, spelled out. */
-    private static String whyNoFit(LivingEntity entity, net.minecraft.world.entity.EntityDimensions dims) {
+    private static String whyNoFit(LivingEntity entity, EntityDimensions dims) {
         var box = dims.makeBoundingBox(entity.position()).deflate(1.0E-7);
         var level = entity.level();
         StringBuilder out = new StringBuilder("pig at ")

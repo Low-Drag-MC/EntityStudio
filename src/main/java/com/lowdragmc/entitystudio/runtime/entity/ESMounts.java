@@ -2,9 +2,7 @@ package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.mojang.serialization.Codec;
 import io.netty.buffer.ByteBuf;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.util.*;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import org.jetbrains.annotations.Nullable;
@@ -39,7 +37,7 @@ public record ESMounts(List<ESMount> mounts) {
     }
 
     private static List<ESMount> dedupe(List<ESMount> mounts) {
-        java.util.Map<String, ESMount> byId = new java.util.LinkedHashMap<>(mounts.size());
+        Map<String, ESMount> byId = new LinkedHashMap<>(mounts.size());
         for (ESMount mount : mounts) {
             if (mount != null) {
                 byId.put(mount.id(), mount);

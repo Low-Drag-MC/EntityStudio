@@ -17,6 +17,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.minebox3d.physics.Body;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.levelgen.Heightmap;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
@@ -65,8 +66,7 @@ public class PhysicsPropsScenario implements UIScenario {
                     double x = player.getX() + 260, z = player.getZ() - 190;
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level()
-                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 10f);
                     player.setDeltaMovement(0, 0, 0);
                 })
@@ -172,8 +172,7 @@ public class PhysicsPropsScenario implements UIScenario {
                 double x = player.getX() + 40, z = player.getZ();
                 int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                 sc.level().getChunk(bx >> 4, bz >> 4);
-                int y = sc.level()
-                        .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                 player.connection.teleport(x, y, z, 0f, 10f);
                 player.setDeltaMovement(0, 0, 0);
                 spawn(sc, sc.get(POST));

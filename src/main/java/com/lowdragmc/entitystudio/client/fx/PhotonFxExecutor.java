@@ -1,10 +1,14 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXEffectExecutor;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
+import net.minecraft.client.Minecraft;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -59,7 +63,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     private RandomSource random;
 
     @Nullable
-    private com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings drawDistances;
+    private BoundsSettings drawDistances;
     /** Only a root these distances hid is ours to show again; anyone else's visibility is left alone. */
     private boolean hiddenByDistance;
 
@@ -91,7 +95,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     }
 
     /** Out of these draw distances the whole effect is hidden and keeps simulating; read every frame. Null for none. */
-    public void setDrawDistances(@Nullable com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings settings) {
+    public void setDrawDistances(@Nullable BoundsSettings settings) {
         this.drawDistances = settings;
     }
 
@@ -185,8 +189,8 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
      * where it plays. World only: an editor preview's camera is not visible from here (doc 62 §9).
      */
     private boolean withinDrawDistances(IFXObject root) {
-        com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings settings = drawDistances;
-        net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
+        BoundsSettings settings = drawDistances;
+        Minecraft minecraft = Minecraft.getInstance();
         if (settings == null || !settings.cullsByDistance() || getLevel() != minecraft.level) {
             return true;
         }
@@ -197,11 +201,9 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         } else {
             boundsCenter.set(root.transform().position());
         }
-        net.minecraft.world.phys.Vec3 eye =
-                minecraft.gameRenderer.getMainCamera().getPosition();
+        Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
         double distance = Math.sqrt(eye.distanceToSqr(boundsCenter.x, boundsCenter.y, boundsCenter.z));
-        return settings.drawnAt(
-                Math.max(0, distance - radius), distance + radius, net.minecraft.world.entity.Entity.getViewScale());
+        return settings.drawnAt(Math.max(0, distance - radius), distance + radius, Entity.getViewScale());
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.render.ESRenderCaches;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
@@ -14,14 +15,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.function.Function;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
@@ -142,7 +136,7 @@ public final class ModelImport {
         if (listFolder) {
             written.stream()
                     .map(Written::kind)
-                    .filter(java.util.Objects::nonNull)
+                    .filter(Objects::nonNull)
                     .distinct()
                     .forEach(kind -> ResourceFolders.at(kind.resource(), folder));
         }
@@ -154,7 +148,7 @@ public final class ModelImport {
         AssetLookup.invalidate();
         if (written.stream().anyMatch(Written::replaced)) {
             // a mesh or a texture that was drawn from these files is cached on the GPU by identity
-            com.lowdragmc.entitystudio.client.render.ESRenderCaches.releaseAll();
+            ESRenderCaches.releaseAll();
         }
         return written;
     }

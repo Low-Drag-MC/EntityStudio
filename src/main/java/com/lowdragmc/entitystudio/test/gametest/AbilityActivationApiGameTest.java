@@ -22,10 +22,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.core.tags.*;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
@@ -40,6 +37,7 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -731,7 +729,7 @@ public final class AbilityActivationApiGameTest {
                 helper,
                 "⭐ the cancellable cancelled, the other ended",
                 List.of("off_steady ended", "off_loose cancelled"),
-                ENDS.stream().sorted(java.util.Comparator.reverseOrder()).toList());
+                ENDS.stream().sorted(Comparator.reverseOrder()).toList());
         assertTrue(
                 helper,
                 "nothing runs",
@@ -1788,7 +1786,7 @@ public final class AbilityActivationApiGameTest {
         system.onAbilityEnded(run -> TOLD.add("ended"));
         system.addTagListener(
                 tag("test.api.breaks_on"),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
+                GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
                 (changed, count, previous) -> {
                     if (count > 0) {
                         throw new StackOverflowError("broken as its owned tag went on");

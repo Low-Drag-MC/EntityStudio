@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -144,13 +146,11 @@ public interface AbilityBody {
     default void onCommitExecute(AbilityActivation run) {}
 
     /** A spec it made is to be filled in — see {@link GameplayAbility#editSpecValues}. */
-    default void editSpecValues(AbilityActivation run, com.lowdragmc.entitystudio.core.effects.EffectSpec spec) {}
+    default void editSpecValues(AbilityActivation run, EffectSpec spec) {}
 
     /** What a spec it made carries from it — see {@link GameplayAbility#applyAbilityTagsToGameplayEffectSpec}. */
     default void applyAbilityTagsToGameplayEffectSpec(
-            AbilityActivation run,
-            com.lowdragmc.entitystudio.core.effects.EffectSpec spec,
-            @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
+            AbilityActivation run, EffectSpec spec, @Nullable AbilitySpec grant) {
         run.applyAbilityTagsToSpec(spec, grant);
     }
 

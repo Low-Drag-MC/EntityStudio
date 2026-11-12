@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.animgraph.control;
 
+import com.lowdragmc.entitystudio.core.ik.IkMath;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -144,6 +145,6 @@ public final class InputScaleBiasClamp {
 
     /** @see com.lowdragmc.entitystudio.core.ik.IkMath#interpTo */
     static float interpTo(float current, float target, float deltaSeconds, float speed) {
-        return com.lowdragmc.entitystudio.core.ik.IkMath.interpTo(current, target, deltaSeconds, speed);
+        return IkMath.interpTo(current, target, deltaSeconds, speed);
     }
 }

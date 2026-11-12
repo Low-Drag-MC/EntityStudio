@@ -1,6 +1,10 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
+import com.lowdragmc.entitystudio.client.render.RenderPath;
+import com.lowdragmc.entitystudio.client.render.RenderPaths;
+import com.lowdragmc.entitystudio.client.render.WarpTargetOutlines;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
@@ -12,39 +16,50 @@ import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
+import com.lowdragmc.entitystudio.core.warp.WarpMath;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordInputExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.*;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
+import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.MoveDebug;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
-import com.lowdragmc.lowdraglib2.uitest.TestContext;
-import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.*;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -231,16 +246,12 @@ public class SwordCharacterScenario implements UIScenario {
                 // already, so ticking one would pay bandwidth per tick for a number the receiver
                 // was about to calculate anyway.
                 .check("only Armed replicates, because only the server knows it", ctx -> {
-                    var asset = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.findByRef(
-                            com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource.INSTANCE,
-                            built(ctx).blueprintRef());
+                    var asset = AssetLookup.findByRef(
+                            AnimationBlueprintResource.INSTANCE, built(ctx).blueprintRef());
                     var names = asset == null
                             ? null
-                            : com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.replicatedNames(
-                                    asset.get(
-                                                            com.lowdragmc.entitystudio.gui.editor.resource
-                                                                    .AnimationBlueprintResource.EXPOSED_TAG)
-                                                    instanceof net.minecraft.nbt.ListTag list
+                            : ExposedVariables.replicatedNames(
+                                    asset.get(AnimationBlueprintResource.EXPOSED_TAG) instanceof ListTag list
                                             ? list
                                             : null);
                     ctx.log("replicated = " + names);
@@ -294,7 +305,7 @@ public class SwordCharacterScenario implements UIScenario {
             // teleported into the void, the subject spawned falling beside them, and the walk that
             // "went nowhere" was a body dropping through bedrock.
             sc.level().getChunk(bx >> 4, bz >> 4);
-            int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+            int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
             player.connection.teleport(x, y, z, 0f, 0f);
             player.setDeltaMovement(0, 0, 0);
         });
@@ -350,11 +361,7 @@ public class SwordCharacterScenario implements UIScenario {
                                 return skinAndBlade(drawn, me.getSkin().texture())
                                         && me.getSkin().texture().equals(onBody);
                             });
-            g.check(
-                    "and nothing fell back to the CPU",
-                    ctx -> com.lowdragmc.entitystudio.client.render.RenderPaths.total(
-                                    com.lowdragmc.entitystudio.client.render.RenderPath.CPU)
-                            == 0);
+            g.check("and nothing fell back to the CPU", ctx -> RenderPaths.total(RenderPath.CPU) == 0);
             // the body has one material slot and the weapon two — the file's, not a numbering across
             // the file that gave the weapon a third, empty one
             g.check("the body renderer has one material slot and the weapon two", ctx -> {
@@ -363,10 +370,8 @@ public class SwordCharacterScenario implements UIScenario {
                 if (root == null) {
                     return false;
                 }
-                var renderers = root.getComponentsInChildren(
-                        com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class,
-                        new java.util.ArrayList<>());
-                var slots = new java.util.TreeMap<String, Integer>();
+                var renderers = root.getComponentsInChildren(SkinnedMeshRendererComponent.class, new ArrayList<>());
+                var slots = new TreeMap<String, Integer>();
                 for (var renderer : renderers) {
                     slots.put(renderer.owner() == null ? "?" : renderer.owner().name(), renderer.materials().length);
                 }
@@ -383,7 +388,7 @@ public class SwordCharacterScenario implements UIScenario {
             if (found.owner() == null) {
                 throw new IllegalStateException("the mover is not on a tree");
             }
-            found.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+            found.owner().addComponent(new WalkForwardComponent());
         });
         s.group("the sheathed walk, sped up to the body's speed", g -> {
             g.step(
@@ -434,9 +439,7 @@ public class SwordCharacterScenario implements UIScenario {
                                         .withPermission(4)
                                         .withSuppressedOutput(),
                                 "es mount @s " + MOUNT + " " + built(sc).prefabRef() + " replace"));
-        s.step(
-                "look at the character",
-                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        s.step("look at the character", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
 
         s.group("worn: the same prefab walks the player, wearing the player's own skin", g -> {
             g.timeoutMs(20_000)
@@ -651,7 +654,7 @@ public class SwordCharacterScenario implements UIScenario {
             g.timeoutMs(10_000).waitUntil("the chain is over, blend-out included", ctx -> idle(playerBlueprint(ctx)));
             g.check("two stages lunged the body forward by their root motion", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                var from = (net.minecraft.world.phys.Vec3) ctx.get(LIGHT_FROM);
+                var from = (Vec3) ctx.get(LIGHT_FROM);
                 double moved = player == null || from == null
                         ? 0
                         : player.position().subtract(from).horizontalDistance();
@@ -679,7 +682,7 @@ public class SwordCharacterScenario implements UIScenario {
                 Vec3 ahead = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw)).normalize();
                 Vec3 right = new Vec3(-ahead.z, 0, ahead.x);
                 Vec3 at = player.position().add(ahead.scale(WARP_PIG_AHEAD)).add(right.scale(WARP_PIG_ASIDE));
-                var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                var pig = EntityType.PIG.create(sc.level());
                 if (pig == null) {
                     throw new IllegalStateException("no pig");
                 }
@@ -738,13 +741,10 @@ public class SwordCharacterScenario implements UIScenario {
                     ctx -> ctx.get(WARP_MARKED, null) != null);
             g.check("and marks nothing now the stage is over, though the body still holds the target", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                var warping = player == null ? null : com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.of(player);
+                var warping = player == null ? null : MotionWarpings.of(player);
                 var held = warping == null ? null : warping.findWarpTarget(SwordCharacterExample.WARP_TARGET);
-                var runtime =
-                        player == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(player);
-                var shown = runtime == null
-                        ? java.util.List.of()
-                        : com.lowdragmc.entitystudio.client.render.WarpTargetOutlines.shownTargets(runtime);
+                var runtime = player == null ? null : ESEntityRuntime.of(player);
+                var shown = runtime == null ? List.of() : WarpTargetOutlines.shownTargets(runtime);
                 ctx.log("held " + held + "; marked " + shown);
                 return held != null && shown.isEmpty();
             });
@@ -753,7 +753,7 @@ public class SwordCharacterScenario implements UIScenario {
             // read waiting to be blamed on "the sweep drifts". The target outlives the swing (only
             // the next swing drops it), so afterwards is a perfectly good moment to ask.
             g.server("read what the server aimed at", sc -> {
-                var warping = com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.of(sc.player());
+                var warping = MotionWarpings.of(sc.player());
                 var target = warping == null ? null : warping.findWarpTarget(SwordCharacterExample.WARP_TARGET);
                 sc.log("server target " + target);
                 sc.put(WARP_SERVER_SAW, target != null && target.entityId() == sc.<Integer>get(WARP_PIG));
@@ -799,7 +799,7 @@ public class SwordCharacterScenario implements UIScenario {
                 }
             });
             g.timeoutMs(10_000).waitUntil("and the target is gone with it, on this client", ctx -> {
-                var warping = com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.of(ctx.mc().player);
+                var warping = MotionWarpings.of(ctx.mc().player);
                 // ⚠️ The target itself stays until the next swing drops it — a component does not
                 // watch entities die; what goes is the entity it followed
                 return warpPig(ctx) == null && warping != null;
@@ -816,12 +816,11 @@ public class SwordCharacterScenario implements UIScenario {
         s.group("the blade takes health off an ordinary mob, and the server blames the attacker", g -> {
             g.server("stand still and put a pig within the blade's reach", sc -> {
                 ServerPlayer player = sc.player();
-                player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                player.setDeltaMovement(Vec3.ZERO);
                 double yaw = Math.toRadians(player.getYRot());
-                net.minecraft.world.phys.Vec3 ahead =
-                        new net.minecraft.world.phys.Vec3(-Math.sin(yaw), 0, Math.cos(yaw)).normalize();
-                net.minecraft.world.phys.Vec3 at = player.position().add(ahead.scale(TARGET_AHEAD));
-                var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                Vec3 ahead = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw)).normalize();
+                Vec3 at = player.position().add(ahead.scale(TARGET_AHEAD));
+                var pig = EntityType.PIG.create(sc.level());
                 if (pig == null) {
                     throw new IllegalStateException("no pig");
                 }
@@ -867,7 +866,7 @@ public class SwordCharacterScenario implements UIScenario {
                                 ? ""
                                 : source.getLocalizedDeathMessage(pig).getString());
                 sc.put(TARGET_PUSHED, pig.getDeltaMovement().horizontalDistance());
-                sc.put(TARGET_LENT, com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers.isLent(pig));
+                sc.put(TARGET_LENT, TemporaryMovers.isLent(pig));
             });
             g.check("it lost exactly what the notify's Set By Caller said", ctx -> {
                 float lost = ctx.get(TARGET_LOST);
@@ -1032,12 +1031,11 @@ public class SwordCharacterScenario implements UIScenario {
             // in the example that carries a non-zero launch height.
             g.server("put a pig where the finisher will reach it", sc -> {
                 ServerPlayer player = sc.player();
-                player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                player.setDeltaMovement(Vec3.ZERO);
                 double yaw = Math.toRadians(player.getYRot());
-                net.minecraft.world.phys.Vec3 ahead =
-                        new net.minecraft.world.phys.Vec3(-Math.sin(yaw), 0, Math.cos(yaw)).normalize();
-                net.minecraft.world.phys.Vec3 at = player.position().add(ahead.scale(TARGET_AHEAD));
-                var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                Vec3 ahead = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw)).normalize();
+                Vec3 at = player.position().add(ahead.scale(TARGET_AHEAD));
+                var pig = EntityType.PIG.create(sc.level());
                 if (pig == null) {
                     throw new IllegalStateException("no pig");
                 }
@@ -1132,9 +1130,7 @@ public class SwordCharacterScenario implements UIScenario {
             });
             g.server("read what is carrying it", sc -> {
                 var entity = sc.level().getEntity(sc.<Integer>get(LAUNCH_PIG));
-                sc.put(
-                        LAUNCH_PIG_LENT,
-                        entity != null && com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers.isLent(entity));
+                sc.put(LAUNCH_PIG_LENT, entity != null && TemporaryMovers.isLent(entity));
             });
             // ⚠️ The mechanism, not just the height: a knock-up is a layered move on the VICTIM, so
             // "it went up" without this would also be true of vanilla's own knockback pointing up a
@@ -1174,9 +1170,9 @@ public class SwordCharacterScenario implements UIScenario {
                     ctx.put(DODGE_SERVED, false);
                     ctx.put(DODGE_SECTION, "");
                     ctx.put(DODGE_KEY, 0);
-                    ctx.put(DODGE_PATH, new java.util.ArrayList<net.minecraft.world.phys.Vec3>());
-                    ctx.put(DODGE_SERVER_PATH, new java.util.ArrayList<net.minecraft.world.phys.Vec3>());
-                    ctx.put(DODGE_TRACE, new java.util.ArrayList<String>());
+                    ctx.put(DODGE_PATH, new ArrayList<Vec3>());
+                    ctx.put(DODGE_SERVER_PATH, new ArrayList<Vec3>());
+                    ctx.put(DODGE_TRACE, new ArrayList<String>());
                     ctx.put(DODGE_ENDED_AT, 0L);
                     HeldKeys.raw(SwordInputExample.DODGE_KEY);
                     return false;
@@ -1236,9 +1232,9 @@ public class SwordCharacterScenario implements UIScenario {
                     ctx.put(DODGE_SERVED, false);
                     ctx.put(DODGE_SECTION, "");
                     ctx.put(DODGE_KEY, 0);
-                    ctx.put(DODGE_PATH, new java.util.ArrayList<net.minecraft.world.phys.Vec3>());
-                    ctx.put(DODGE_SERVER_PATH, new java.util.ArrayList<net.minecraft.world.phys.Vec3>());
-                    ctx.put(DODGE_TRACE, new java.util.ArrayList<String>());
+                    ctx.put(DODGE_PATH, new ArrayList<Vec3>());
+                    ctx.put(DODGE_SERVER_PATH, new ArrayList<Vec3>());
+                    ctx.put(DODGE_TRACE, new ArrayList<String>());
                     ctx.put(DODGE_ENDED_AT, 0L);
                     HeldKeys.forwardAnd(player, SwordInputExample.DODGE_KEY);
                     return false;
@@ -1278,7 +1274,7 @@ public class SwordCharacterScenario implements UIScenario {
             // step for step — dodge, cut it short in its own cancel window, walk out of it — and
             // until now it only ever asked whether the MONTAGE was cut, never where the BODY ended
             // up. A player watching it said the body "往回闪现一小段" and every check here was green.
-            g.step("start counting corrections", ctx -> com.lowdragmc.entitystudio.runtime.movement.MoveDebug.reset());
+            g.step("start counting corrections", ctx -> MoveDebug.reset());
             g.settleMs(400).step("tap V, standing still", ctx -> HeldKeys.raw(SwordInputExample.DODGE_KEY));
             g.settleMs(150).step("and let go of V", ctx -> release(ctx));
             g.timeoutMs(8_000)
@@ -1343,7 +1339,7 @@ public class SwordCharacterScenario implements UIScenario {
              * {@code AnimationBlueprintComponent.carry}.
              */
             g.check("the server pulled the body during the dodge", ctx -> {
-                int corrections = com.lowdragmc.entitystudio.runtime.movement.MoveDebug.serverCorrections();
+                int corrections = MoveDebug.serverCorrections();
                 ctx.log("over the dodge and the walk out of it the server corrected this body " + corrections
                         + " time(s)");
                 return corrections == 0;
@@ -1543,9 +1539,7 @@ public class SwordCharacterScenario implements UIScenario {
                 sc.put(PLACED_BLOCK, target.immutable());
                 sc.player().level().setBlockAndUpdate(target, Blocks.STONE.defaultBlockState());
             });
-            g.step(
-                    "back behind the shoulder",
-                    ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+            g.step("back behind the shoulder", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
             g.timeoutMs(10_000).waitUntil("the crosshair is on the stone", ctx -> {
                 BlockPos pos = targeted(ctx);
                 if (pos == null) {
@@ -1563,9 +1557,7 @@ public class SwordCharacterScenario implements UIScenario {
                 ctx.log("client " + clientBlock(ctx) + ", server " + serverBlock(ctx));
                 return !clientBlock(ctx).isAir() && !serverBlock(ctx).isAir();
             });
-            g.step(
-                    "go inside the head",
-                    ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+            g.step("go inside the head", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
             g.settleMs(300).step("click again, at the same block", ctx -> vanillaAttack(ctx));
             g.timeoutMs(10_000)
                     .waitUntil("and now vanilla breaks it, because nothing suppresses it", ctx -> serverBlock(ctx)
@@ -1574,9 +1566,7 @@ public class SwordCharacterScenario implements UIScenario {
                     .isAir());
         });
 
-        s.teardown(
-                "back to first person",
-                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+        s.teardown("back to first person", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
         s.teardown("give the keyboard back", ctx -> release(ctx));
         s.teardownServer("take the character off and clean up", sc -> {
             var source =
@@ -1602,13 +1592,13 @@ public class SwordCharacterScenario implements UIScenario {
     private static boolean watchDodge(TestContext ctx, LocalPlayer player) {
         var blueprint = playerBlueprint(ctx);
         MontageInstance dodge = active(blueprint, NAME + SwordCharacterExample.DODGE);
-        List<net.minecraft.world.phys.Vec3> path = ctx.get(DODGE_PATH);
+        List<Vec3> path = ctx.get(DODGE_PATH);
         path.add(player.position());
         // and the server's copy of the same body, to tell a correction from a clip
         var server = ctx.mc().getSingleplayerServer();
         var serverPlayer = server == null ? null : server.getPlayerList().getPlayer(player.getUUID());
         if (serverPlayer != null) {
-            List<net.minecraft.world.phys.Vec3> serverPath = ctx.get(DODGE_SERVER_PATH);
+            List<Vec3> serverPath = ctx.get(DODGE_SERVER_PATH);
             serverPath.add(serverPlayer.position());
         }
         // one line per poll, both copies: where each body is, where each montage is, whether each
@@ -1673,12 +1663,12 @@ public class SwordCharacterScenario implements UIScenario {
      * recovery is many small ones.
      */
     private static double largestBackstep(TestContext ctx) {
-        List<net.minecraft.world.phys.Vec3> path = ctx.get(DODGE_PATH);
+        List<Vec3> path = ctx.get(DODGE_PATH);
         if (path.size() < 3) {
             return 0;
         }
         var net = path.get(path.size() - 1).subtract(path.get(0));
-        var along = new net.minecraft.world.phys.Vec3(net.x, 0, net.z);
+        var along = new Vec3(net.x, 0, net.z);
         if (along.lengthSqr() < 1e-6) {
             return 0;
         }
@@ -1697,7 +1687,7 @@ public class SwordCharacterScenario implements UIScenario {
         for (var p : path) {
             farthest = Math.max(farthest, p.subtract(path.get(0)).horizontalDistance());
         }
-        List<net.minecraft.world.phys.Vec3> serverPath = ctx.get(DODGE_SERVER_PATH);
+        List<Vec3> serverPath = ctx.get(DODGE_SERVER_PATH);
         double serverNet = serverPath.size() < 2
                 ? Double.NaN
                 : serverPath
@@ -1730,12 +1720,12 @@ public class SwordCharacterScenario implements UIScenario {
         return ctx.get(BUILT);
     }
 
-    private static SwordCharacterExample.Installed built(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
+    private static SwordCharacterExample.Installed built(ServerContext sc) {
         return sc.get(BUILT);
     }
 
     @Nullable
-    private static com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance instance(TestContext ctx) {
+    private static AnimGraphInstance instance(TestContext ctx) {
         AnimationBlueprintComponent blueprint = EsUiTest.studioBlueprint(ctx);
         return blueprint == null ? null : blueprint.instance();
     }
@@ -1823,9 +1813,7 @@ public class SwordCharacterScenario implements UIScenario {
      */
     private static boolean cancelable(TestContext ctx) {
         AnimationBlueprintComponent blueprint = playerBlueprint(ctx);
-        var system = blueprint == null
-                ? null
-                : com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(blueprint.owner());
+        var system = blueprint == null ? null : AbilitySystems.of(blueprint.owner());
         return system != null && system.hasTag(SwordCharacterExample.CANCEL_WINDOW);
     }
 
@@ -1899,21 +1887,18 @@ public class SwordCharacterScenario implements UIScenario {
      * the notify fires from inside the montage's own advance, so it is the window's own section.
      */
     private static void listenForTagWindows(AnimationBlueprintComponent blueprint, List<String> into) {
-        var system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(blueprint.owner());
+        var system = AbilitySystems.of(blueprint.owner());
         if (system == null) {
             return;
         }
-        system.addTagListener(
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
-                (tag, now, was) -> {
-                    if (now > was) {
-                        MontageInstance playing =
-                                blueprint.montages().instances().isEmpty()
-                                        ? null
-                                        : blueprint.montages().instances().get(0);
-                        into.add(tag.name() + "@" + (playing == null ? "?" : playing.currentSection()));
-                    }
-                });
+        system.addTagListener(GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE, (tag, now, was) -> {
+            if (now > was) {
+                MontageInstance playing = blueprint.montages().instances().isEmpty()
+                        ? null
+                        : blueprint.montages().instances().get(0);
+                into.add(tag.name() + "@" + (playing == null ? "?" : playing.currentSection()));
+            }
+        });
     }
 
     /** The active instance of the named montage on a blueprint, or null. */
@@ -1989,16 +1974,11 @@ public class SwordCharacterScenario implements UIScenario {
      */
     private static float bufferOf(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
-        var instance = player == null
-                ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
-                        player, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+        var instance = player == null ? null : ESEntityRuntime.instance(player, ESMount.BODY);
         if (instance == null) {
             return -1f;
         }
-        for (var script : instance.root()
-                .getComponentsInChildren(
-                        com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class, new java.util.ArrayList<>())) {
+        for (var script : instance.root().getComponentsInChildren(ScriptComponent.class, new ArrayList<>())) {
             var runner = script.runner();
             if (runner != null
                     && runner.hasVariable(SwordInputExample.ATTACK_BUFFER_VAR)
@@ -2057,7 +2037,7 @@ public class SwordCharacterScenario implements UIScenario {
         }
         // the script's own doing, on this client, before the server has heard of the press:
         // the target is the pig, followed, offset back toward the body
-        var clientWarping = com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.of(player);
+        var clientWarping = MotionWarpings.of(player);
         var clientTarget =
                 clientWarping == null ? null : clientWarping.findWarpTarget(SwordCharacterExample.WARP_TARGET);
         if (clientTarget != null && clientTarget.entityId() == pig.getId() && clientTarget.isFollowing()) {
@@ -2065,19 +2045,17 @@ public class SwordCharacterScenario implements UIScenario {
         }
         double distance = player.position().subtract(pig.position()).horizontalDistance();
         ctx.put(WARP_NEAREST, Math.min(ctx.<Double>get(WARP_NEAREST), distance));
-        float toPig = com.lowdragmc.entitystudio.core.warp.WarpMath.facingYaw(
-                player.getX(), player.getZ(), pig.getX(), pig.getZ());
-        float off = Math.abs(com.lowdragmc.entitystudio.core.warp.WarpMath.deltaAngleDeg(mover.state().yaw, toPig));
+        float toPig = WarpMath.facingYaw(player.getX(), player.getZ(), pig.getX(), pig.getZ());
+        float off = Math.abs(WarpMath.deltaAngleDeg(mover.state().yaw, toPig));
         ctx.put(WARP_BEST_OFF, Math.min(ctx.<Float>get(WARP_BEST_OFF), off));
         MontageInstance light = active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
         if (light != null) {
             ctx.put(WARP_PLAYED, true);
         }
-        var runtime = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(player);
+        var runtime = ESEntityRuntime.of(player);
         if (runtime != null
                 && clientTarget != null
-                && com.lowdragmc.entitystudio.client.render.WarpTargetOutlines.shownTargets(runtime)
-                        .contains(clientTarget)) {
+                && WarpTargetOutlines.shownTargets(runtime).contains(clientTarget)) {
             ctx.put(WARP_MARKED, true);
         }
         String warp = "no move";

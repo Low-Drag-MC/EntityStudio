@@ -5,6 +5,7 @@ import com.lowdragmc.lowdraglib2.LDLib2;
 import java.io.File;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -67,9 +68,7 @@ public final class EditorPrefs {
     /** A setting made of several values, as it was saved; empty when there is none. */
     public static CompoundTag compound(String key) {
         CompoundTag tag = tag();
-        return tag.contains(key, net.minecraft.nbt.Tag.TAG_COMPOUND)
-                ? tag.getCompound(key).copy()
-                : new CompoundTag();
+        return tag.contains(key, Tag.TAG_COMPOUND) ? tag.getCompound(key).copy() : new CompoundTag();
     }
 
     public static void setCompound(String key, CompoundTag value) {

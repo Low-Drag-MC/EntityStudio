@@ -376,7 +376,7 @@ public final class EffectComponents {
             if (onCompleteAlways.isEmpty()) {
                 return byHow;
             }
-            List<String> all = new java.util.ArrayList<>(byHow);
+            List<String> all = new ArrayList<>(byHow);
             all.addAll(onCompleteAlways);
             return all;
         }

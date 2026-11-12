@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
@@ -224,7 +225,7 @@ public final class ModelImportDialog {
      * ({@code ResourceFolders}).
      */
     public static File defaultFolder() {
-        var library = com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders.library(ClipResource.INSTANCE);
+        var library = ResourceFolders.library(ClipResource.INSTANCE);
         return library != null ? library.resourceLocation : LDLib2.getAssetsDir();
     }
 
@@ -405,9 +406,7 @@ public final class ModelImportDialog {
                         folder,
                         node -> !node.isFile(),
                         picked -> {
-                            if (picked != null
-                                    && picked.isDirectory()
-                                    && !com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles.isInsideCache(picked)) {
+                            if (picked != null && picked.isDirectory() && !ClipFiles.isInsideCache(picked)) {
                                 folder = picked;
                                 rebuild = true;
                             }

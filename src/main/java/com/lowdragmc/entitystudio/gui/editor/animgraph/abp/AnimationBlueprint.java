@@ -4,9 +4,13 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
+import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
@@ -14,9 +18,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.ModifierFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.util.*;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -240,7 +242,7 @@ public class AnimationBlueprint {
         String from = layer.name();
         String to = newName.trim();
         layer.setName(to);
-        forEachGraphModel(model -> remapOption(model, "layer", java.util.Map.of(from, to)));
+        forEachGraphModel(model -> remapOption(model, "layer", Map.of(from, to)));
         refreshVariableTypedNodes();
         return true;
     }
@@ -277,7 +279,7 @@ public class AnimationBlueprint {
         if (before.equals(cleaned)) {
             return false;
         }
-        java.util.Map<String, String> renames = new java.util.HashMap<>();
+        Map<String, String> renames = new HashMap<>();
         for (int i = 0; i < Math.min(before.size(), cleaned.size()); i++) {
             if (!before.get(i).equals(cleaned.get(i))) {
                 renames.put(before.get(i), cleaned.get(i));
@@ -402,7 +404,7 @@ public class AnimationBlueprint {
      * single-player editor would look.
      */
     public boolean isReplicated(VariableDeclarationModelBase variable) {
-        return com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel.isReplicated(variable);
+        return EsVariableDeclarationModel.isReplicated(variable);
     }
 
     /**
@@ -410,18 +412,15 @@ public class AnimationBlueprint {
      * have offered the tick
      */
     public boolean setReplicated(VariableDeclarationModelBase variable, boolean replicated) {
-        if (replicated
-                && !com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.canReplicate(
-                        variable.getDataTypeHandle())) {
+        if (replicated && !EsVarTypes.canReplicate(variable.getDataTypeHandle())) {
             return false;
         }
-        return com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel.setReplicated(
-                variable, replicated);
+        return EsVariableDeclarationModel.setReplicated(variable, replicated);
     }
 
     /** Which lane and width a declaration occupies — see {@code EsVarTypes} for the whole rule. */
     public static VarType typeOf(VariableDeclarationModelBase variable) {
-        return com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.of(variable.getDataTypeHandle());
+        return EsVarTypes.of(variable.getDataTypeHandle());
     }
 
     /**
@@ -434,7 +433,7 @@ public class AnimationBlueprint {
      * @return false when nothing can resolve a handle for the type
      */
     public boolean setVariableType(VariableDeclarationModelBase variable, VarType type) {
-        TypeHandle handle = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.handleOf(type);
+        TypeHandle handle = EsVarTypes.handleOf(type);
         if (handle == null) {
             return false;
         }
@@ -486,7 +485,7 @@ public class AnimationBlueprint {
      */
     @Nullable
     public VariableDeclarationModelBase addVariable(VarType type) {
-        TypeHandle handle = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.handleOf(type);
+        TypeHandle handle = EsVarTypes.handleOf(type);
         if (handle == null) {
             // Said out loud rather than returned quietly: every caller here goes straight on to
             // renameVariable, which takes null without complaint, so the variable would simply not
@@ -535,7 +534,7 @@ public class AnimationBlueprint {
         // this is it). It stopped being optional when pins became data-driven: a dangling reference
         // used to be a diagnostic, but now it also drops the pin back to Float and parks every wire
         // hanging off it on a red placeholder.
-        forEachGraphModel(model -> remapOption(model, "var", java.util.Map.of(from, to)));
+        forEachGraphModel(model -> remapOption(model, "var", Map.of(from, to)));
         refreshVariableTypedNodes();
         return true;
     }
@@ -549,12 +548,9 @@ public class AnimationBlueprint {
      * exists, which drops their pins back to Float and parks every wire hanging off them. The
      * option is model state either way, so ask the model.
      */
-    private static void remapOption(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
-            String optionId,
-            java.util.Map<String, String> renames) {
+    private static void remapOption(GraphModel model, String optionId, Map<String, String> renames) {
         for (var node : model.getNodeModels()) {
-            if (!(node instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel nodeModel)) {
+            if (!(node instanceof NodeModel nodeModel)) {
                 continue;
             }
             // ONE lookup per node, against the values as they were before this call — applying a
@@ -565,8 +561,7 @@ public class AnimationBlueprint {
             String from = readOption(nodeModel, optionId);
             String to = from == null ? null : renames.get(from);
             if (to != null) {
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode.writeOption(
-                        nodeModel, optionId, to);
+                AnimEditorNode.writeOption(nodeModel, optionId, to);
             }
         }
         var nested = model.getLocalSubGraphs();
@@ -644,7 +639,7 @@ public class AnimationBlueprint {
                 }
             }
             VarType type = parseType(tag.getString("type"), width);
-            TypeHandle handle = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.handleOf(type);
+            TypeHandle handle = EsVarTypes.handleOf(type);
             if (handle == null) {
                 EntityStudio.LOGGER.warn(
                         "variable '{}' was declared as '{}', which nothing can "
@@ -665,7 +660,7 @@ public class AnimationBlueprint {
             var declaration = eventGraph.graphModel.createGraphVariableDeclaration(
                     handle, name, ModifierFlags.NONE, VariableScope.LOCAL, null, Integer.MAX_VALUE, null, null, null);
             if (declaration != null) {
-                com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.write(declaration, type, defaults);
+                EsVariableDefaults.write(declaration, type, defaults);
             }
         }
     }
@@ -689,8 +684,8 @@ public class AnimationBlueprint {
             case "INT" -> VarType.INT;
             case "BOOL" -> VarType.BOOL;
             case "VECTOR", "vector" -> VarType.VECTOR;
-            case "movement" -> com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.MOVEMENT;
-            default -> com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.recorded(raw, width);
+            case "movement" -> EsVarTypes.MOVEMENT;
+            default -> EsVarTypes.recorded(raw, width);
         };
     }
 

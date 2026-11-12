@@ -60,6 +60,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -1824,8 +1825,7 @@ public final class StateTreeComponentGameTest {
         }
     }
 
-    private static final java.util.concurrent.atomic.AtomicBoolean THROWS =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private static final AtomicBoolean THROWS = new AtomicBoolean();
 
     /**
      * A task throwing as Start Logic enters it: the exception goes on out, and the tree is not left half started — counted

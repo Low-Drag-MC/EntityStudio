@@ -1,9 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The modes one kind of mover can be in.
@@ -86,7 +84,7 @@ public final class ModeTable {
      *
      * @return the mode, or null when there was none of that id
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public MovementMode remove(String modeId) {
         MovementMode removed = modes.remove(modeId);
         if (removed != null) {
@@ -105,7 +103,7 @@ public final class ModeTable {
      * and one object put on two modes is one rule to register.
      */
     public List<MoveTransition> allTransitions() {
-        java.util.Set<MoveTransition> all = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        Set<MoveTransition> all = Collections.newSetFromMap(new IdentityHashMap<>());
         List<MoveTransition> ordered = new ArrayList<>();
         for (String id : modes.keySet()) {
             for (MoveTransition rule : transitionsOf(id)) {

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.animdynamics;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.ArrayList;
 import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -51,7 +52,7 @@ public final class AnimDynamicsSim {
     /** The body definitions the chain was built from, scaled — rebuilt when the node's list changes. */
     private List<AnimPhysBodyDefinition> builtFrom;
 
-    private final java.util.ArrayList<AnimPhysBodyDefinition> scaledDefinitions = new java.util.ArrayList<>();
+    private final ArrayList<AnimPhysBodyDefinition> scaledDefinitions = new ArrayList<>();
     private float modelUnitsPerBlock = 1f;
     private float builtScale = Float.NaN;
     private boolean builtChain = true;

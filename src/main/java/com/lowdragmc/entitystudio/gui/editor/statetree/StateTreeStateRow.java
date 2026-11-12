@@ -1,15 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
-import com.lowdragmc.entitystudio.core.statetree.StateTree;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeConditionBase;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTickMarks;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
+import com.lowdragmc.entitystudio.core.statetree.*;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
@@ -29,6 +20,7 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
@@ -185,7 +177,7 @@ final class StateTreeStateRow extends UIElement {
 
     /** An id as Unreal writes it there: {@code LexToString(FGuid)}, 32 upper-case hex digits. */
     static String idText(UUID id) {
-        return id.toString().replace("-", "").toUpperCase(java.util.Locale.ROOT);
+        return id.toString().replace("-", "").toUpperCase(Locale.ROOT);
     }
 
     // ---- the box ----
@@ -401,8 +393,7 @@ final class StateTreeStateRow extends UIElement {
                 if (matches) {
                     MutableComponent target =
                             StateTreeTexts.target(data, transition.state).copy();
-                    if (transition.reactivateTargetState
-                            == com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ReactivateRule.FORCE_CHANGED) {
+                    if (transition.reactivateTargetState == StateTreeTypes.ReactivateRule.FORCE_CHANGED) {
                         target.append(Component.translatable("es.state_tree.editor.transition.reactivate")
                                 .withStyle(ChatFormatting.GRAY));
                     }

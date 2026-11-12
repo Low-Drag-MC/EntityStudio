@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import java.util.Arrays;
+import java.util.function.BiConsumer;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
@@ -86,7 +89,7 @@ public final class MoveIntentBuilder {
         seedYaw = bodyYaw;
         seedPitch = bodyPitch;
         contributions = 0;
-        java.util.Arrays.fill(written, 0L);
+        Arrays.fill(written, 0L);
     }
 
     // ---- fields: what an author writes ----
@@ -131,7 +134,7 @@ public final class MoveIntentBuilder {
      * Every field this gather wrote, with the block it is in, block by block in registration order and
      * field by field in declaration order.
      */
-    public void forEachWritten(java.util.function.BiConsumer<MoveInputField, MoveIntentBlock> action) {
+    public void forEachWritten(BiConsumer<MoveInputField, MoveIntentBlock> action) {
         for (int i = 0; i < written.length; i++) {
             long bits = written[i];
             if (bits == 0L) {
@@ -153,7 +156,7 @@ public final class MoveIntentBuilder {
     private void markWritten(MoveInputField field) {
         int index = field.block().index();
         if (index >= written.length) {
-            written = java.util.Arrays.copyOf(written, Math.max(index + 1, MoveIntentBlocks.count()));
+            written = Arrays.copyOf(written, Math.max(index + 1, MoveIntentBlocks.count()));
         }
         written[index] |= 1L << field.index();
     }
@@ -423,13 +426,13 @@ public final class MoveIntentBuilder {
      * <p>⚠️ {@link #peek}, not {@link #character()}: minting the block is a contribution, so asking
      * must not be able to turn {@link #touched()} true.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public CharacterIntentBlock peekCharacter() {
         return staging.peek(CharacterIntentBlock.TYPE);
     }
 
     /** A block as it stands, or null if nothing wrote it — {@link #peekCharacter()} for any block, as untouching. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public <T extends MoveIntentBlock> T peek(MoveIntentBlockType<T> type) {
         return staging.peek(type);
     }

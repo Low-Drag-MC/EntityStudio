@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.core.ability;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import java.util.ArrayList;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -60,8 +62,8 @@ public record AbilitySettings(
         GameplayTagContainer blockAbilitiesWithTag,
         String costEffect,
         String cooldownEffect,
-        java.util.List<String> additionalCosts,
-        java.util.List<AbilityTrigger> triggers,
+        List<String> additionalCosts,
+        List<AbilityTrigger> triggers,
         AbilityNetSettings net,
         GameplayTagRequirements sourceRequirements,
         GameplayTagRequirements targetRequirements,
@@ -83,8 +85,8 @@ public record AbilitySettings(
             GameplayTagContainer blockAbilitiesWithTag,
             String costEffect,
             String cooldownEffect,
-            java.util.List<String> additionalCosts,
-            java.util.List<AbilityTrigger> triggers,
+            List<String> additionalCosts,
+            List<AbilityTrigger> triggers,
             AbilityNetSettings net,
             GameplayTagRequirements sourceRequirements,
             GameplayTagRequirements targetRequirements,
@@ -115,8 +117,8 @@ public record AbilitySettings(
             GameplayTagContainer blockAbilitiesWithTag,
             String costEffect,
             String cooldownEffect,
-            java.util.List<String> additionalCosts,
-            java.util.List<AbilityTrigger> triggers) {
+            List<String> additionalCosts,
+            List<AbilityTrigger> triggers) {
         this(
                 assetTags,
                 activationRequirements,
@@ -139,8 +141,8 @@ public record AbilitySettings(
             GameplayTagContainer blockAbilitiesWithTag,
             String costEffect,
             String cooldownEffect,
-            java.util.List<String> additionalCosts,
-            java.util.List<AbilityTrigger> triggers,
+            List<String> additionalCosts,
+            List<AbilityTrigger> triggers,
             AbilityNetSettings net) {
         this(
                 assetTags,
@@ -166,8 +168,8 @@ public record AbilitySettings(
             GameplayTagContainer blockAbilitiesWithTag,
             String costEffect,
             String cooldownEffect,
-            java.util.List<String> additionalCosts,
-            java.util.List<AbilityTrigger> triggers,
+            List<String> additionalCosts,
+            List<AbilityTrigger> triggers,
             AbilityNetSettings net,
             GameplayTagRequirements sourceRequirements,
             GameplayTagRequirements targetRequirements) {
@@ -210,11 +212,11 @@ public record AbilitySettings(
 
     /** An ability that is nothing but what it answers to — the shape a triggered ability has. */
     public static AbilitySettings triggeredBy(AbilityTrigger... triggers) {
-        return new AbilitySettings(null, null, null, null, null, "", "", null, java.util.List.of(triggers));
+        return new AbilitySettings(null, null, null, null, null, "", "", null, List.of(triggers));
     }
 
     /** This settings with {@code triggers} in place of its own. */
-    public AbilitySettings withTriggers(java.util.List<AbilityTrigger> replacement) {
+    public AbilitySettings withTriggers(List<AbilityTrigger> replacement) {
         return new AbilitySettings(
                 assetTags,
                 activationRequirements,
@@ -346,7 +348,7 @@ public record AbilitySettings(
         blockAbilitiesWithTag = blockAbilitiesWithTag == null ? new GameplayTagContainer() : blockAbilitiesWithTag;
         costEffect = costEffect == null ? "" : costEffect;
         cooldownEffect = cooldownEffect == null ? "" : cooldownEffect;
-        additionalCosts = additionalCosts == null ? java.util.List.of() : java.util.List.copyOf(additionalCosts);
+        additionalCosts = additionalCosts == null ? List.of() : List.copyOf(additionalCosts);
         net = net == null ? AbilityNetSettings.DEFAULT : net;
         sourceRequirements = sourceRequirements == null ? new GameplayTagRequirements() : sourceRequirements;
         targetRequirements = targetRequirements == null ? new GameplayTagRequirements() : targetRequirements;
@@ -356,15 +358,15 @@ public record AbilitySettings(
         // Unset rows (an editor list's new, unfilled row) are dropped here rather than defended against
         // downstream.
         if (triggers == null || triggers.isEmpty()) {
-            triggers = java.util.List.of();
+            triggers = List.of();
         } else {
-            java.util.List<AbilityTrigger> set = new java.util.ArrayList<>(triggers.size());
+            List<AbilityTrigger> set = new ArrayList<>(triggers.size());
             for (AbilityTrigger trigger : triggers) {
                 if (trigger != null && trigger.isSet()) {
                     set.add(trigger);
                 }
             }
-            triggers = java.util.List.copyOf(set);
+            triggers = List.copyOf(set);
         }
     }
 

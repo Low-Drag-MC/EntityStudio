@@ -5,6 +5,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.physics.AngularDriveMode;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
@@ -27,16 +28,22 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.minebox3d.physics.Body;
+import com.lowdragmc.minebox3d.physics.MassData;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -90,13 +97,13 @@ public final class PhysicsConstraintGameTest {
      * game test's millions of blocks.
      */
     private static Vector3d place(RigidBodyComponent body, float x, float y, float z) {
-        com.lowdragmc.minebox3d.physics.Body b = body.currentBody();
-        Vector3f local = b.rotation(new org.joml.Quaternionf()).transform(new Vector3f(x, y, z));
+        Body b = body.currentBody();
+        Vector3f local = b.rotation(new Quaternionf()).transform(new Vector3f(x, y, z));
         return b.position(new Vector3d()).add(local.x, local.y, local.z);
     }
 
     private static Vector3f axis(RigidBodyComponent body, float x, float y, float z) {
-        return body.currentBody().rotation(new org.joml.Quaternionf()).transform(new Vector3f(x, y, z));
+        return body.currentBody().rotation(new Quaternionf()).transform(new Vector3f(x, y, z));
     }
 
     /**
@@ -514,15 +521,14 @@ public final class PhysicsConstraintGameTest {
             blast.setIgnoreOwningActor(false);
             RigidBodyComponent body = component(root(loose), null, RigidBodyComponent.class);
             // from its centre of mass, half a block over its body's origin at the crate's feet
-            com.lowdragmc.minebox3d.physics.Body made = body.currentBody();
-            com.lowdragmc.minebox3d.physics.MassData mass =
-                    made.massData(new com.lowdragmc.minebox3d.physics.MassData());
+            Body made = body.currentBody();
+            MassData mass = made.massData(new MassData());
             Vector3d centre = made.toWorld(mass.centerX, mass.centerY, mass.centerZ, new Vector3d());
             Vec3 middle = blast.centre();
             Vector3f away = new Vector3f(
                             (float) (centre.x - middle.x), (float) (centre.y - middle.y), (float) (centre.z - middle.z))
                     .normalize();
-            List<net.minecraft.world.entity.Entity> reached = blast.fireImpulse();
+            List<Entity> reached = blast.fireImpulse();
             Vector3f velocity = body.getPhysicsLinearVelocity();
             assertTrue(helper, "Fire Impulse says it reached the crate: " + reached, reached.contains(loose));
             assertTrue(
@@ -544,7 +550,7 @@ public final class PhysicsConstraintGameTest {
      * A box floating where its entity is — no gravity — held to the world (Component 2 empty) at its middle by a
      * constraint on its own object, set up by {@code setUp}.
      */
-    private static ESObject floating(java.util.function.Consumer<PhysicsConstraintComponent> setUp) {
+    private static ESObject floating(Consumer<PhysicsConstraintComponent> setUp) {
         ESObject root = new ESObject("Float");
         root.addComponent(box(0.25f));
         RigidBodyComponent body = new RigidBodyComponent();
@@ -596,7 +602,7 @@ public final class PhysicsConstraintGameTest {
                     Math.abs(joint.getCurrentTwist() - quarter) < 6
                             && Math.abs(joint.getCurrentSwing1()) < 6
                             && Math.abs(joint.getCurrentSwing2()) < 6);
-            joint.setAngularDriveMode(com.lowdragmc.entitystudio.core.physics.AngularDriveMode.TWIST_AND_SWING);
+            joint.setAngularDriveMode(AngularDriveMode.TWIST_AND_SWING);
             joint.setAngularOrientationTarget(new Vector3f(0, 0, 0));
         });
         helper.runAfterDelay(63, () -> {
@@ -641,7 +647,7 @@ public final class PhysicsConstraintGameTest {
             RigidBodyComponent rigid = component(root(holder), null, RigidBodyComponent.class);
             var body = rigid.currentBody();
             moved[0] = body.position(new Vector3d()).add(0, 2, 0);
-            body.setTransform(moved[0].x, moved[0].y, moved[0].z, body.rotation(new org.joml.Quaternionf()));
+            body.setTransform(moved[0].x, moved[0].y, moved[0].z, body.rotation(new Quaternionf()));
             rigid.wakeRigidBody();
         });
         helper.runAfterDelay(9, () -> {
@@ -815,7 +821,7 @@ public final class PhysicsConstraintGameTest {
                         component(root(entity), null, RigidBodyComponent.class).currentBody();
                 anchors[i++] = body.position(new Vector3d());
                 Vector3d to = body.position(new Vector3d()).add(0, 2, 0);
-                body.setTransform(to.x, to.y, to.z, body.rotation(new org.joml.Quaternionf()));
+                body.setTransform(to.x, to.y, to.z, body.rotation(new Quaternionf()));
                 // ⚠️ awake: a body floating still has gone to sleep, and a sleeping joint is not solved
                 component(root(entity), null, RigidBodyComponent.class).wakeRigidBody();
             }
@@ -841,7 +847,7 @@ public final class PhysicsConstraintGameTest {
      * A box held to the world at a Pivot object a block above its middle — so its joint has a length, which a linear
      * plasticity's threshold is a share of — no gravity unless {@code falls}.
      */
-    private static ESObject hung(boolean falls, java.util.function.Consumer<PhysicsConstraintComponent> setUp) {
+    private static ESObject hung(boolean falls, Consumer<PhysicsConstraintComponent> setUp) {
         ESObject root = new ESObject("Hung");
         root.addComponent(box(0.25f));
         RigidBodyComponent body = new RigidBodyComponent();
@@ -868,7 +874,7 @@ public final class PhysicsConstraintGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        java.util.function.Consumer<PhysicsConstraintComponent> drive = joint -> {
+        Consumer<PhysicsConstraintComponent> drive = joint -> {
             joint.profile().slerpDrive.positionDrive = true;
             joint.profile().slerpDrive.velocityDrive = true;
         };
@@ -914,7 +920,7 @@ public final class PhysicsConstraintGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        java.util.function.Consumer<PhysicsConstraintComponent> slide = joint -> {
+        Consumer<PhysicsConstraintComponent> slide = joint -> {
             joint.profile().linearXMotion = JointMotion.FREE;
             joint.profile().angularMotion(JointMotion.LOCKED, JointMotion.LOCKED, JointMotion.LOCKED);
             joint.profile().linearDriveX.positionDrive = true;
@@ -1108,14 +1114,13 @@ public final class PhysicsConstraintGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        java.util.function.BiConsumer<PhysicsConstraintComponent, ConstraintProfile.PlasticityType> slide =
-                (joint, type) -> {
-                    joint.profile().linearXMotion = JointMotion.FREE;
-                    joint.profile().angularMotion(JointMotion.LOCKED, JointMotion.LOCKED, JointMotion.LOCKED);
-                    joint.profile().linearDriveX.positionDrive = true;
-                    joint.profile().linearDriveX.velocityDrive = true;
-                    joint.setLinearPlasticity(true, 0.1f, type);
-                };
+        BiConsumer<PhysicsConstraintComponent, ConstraintProfile.PlasticityType> slide = (joint, type) -> {
+            joint.profile().linearXMotion = JointMotion.FREE;
+            joint.profile().angularMotion(JointMotion.LOCKED, JointMotion.LOCKED, JointMotion.LOCKED);
+            joint.profile().linearDriveX.positionDrive = true;
+            joint.profile().linearDriveX.velocityDrive = true;
+            joint.setLinearPlasticity(true, 0.1f, type);
+        };
         StudioEntity grows = carrying(
                 helper,
                 new BlockPos(2, 3, 3),
@@ -1235,7 +1240,7 @@ public final class PhysicsConstraintGameTest {
             assertTrue(helper, "made", constraint(held).joint() != null);
             PhysicsConstraintComponent.ON_PLASTIC_DEFORMATION.listen(constraint(held), heard::add);
             // its object turned half a right angle: the body follows it, the joint to the world bent with it
-            root(held).transform().localRotation(new org.joml.Quaternionf().rotationY((float) Math.PI / 4));
+            root(held).transform().localRotation(new Quaternionf().rotationY((float) Math.PI / 4));
         });
         helper.runAfterDelay(12, () -> {
             float twist = Math.abs(constraint(held).getCurrentSwing1())

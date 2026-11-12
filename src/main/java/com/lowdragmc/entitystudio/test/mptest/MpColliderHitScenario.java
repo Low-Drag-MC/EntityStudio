@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameType;
 
 /**
  * <b>One player hits another's collider, over a real connection.</b>
@@ -83,7 +85,7 @@ public class MpColliderHitScenario implements MPScenario {
             // ⚠️ Survival for the victim, and this is not decoration: a creative player is
             // invulnerable, so every swing would land, be accepted, and change no health — which
             // reads exactly like the reach check refusing the hit.
-            sc.player(EsMpStage.DRIVER).setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            sc.player(EsMpStage.DRIVER).setGameMode(GameType.SURVIVAL);
         });
         s.serverSettle(20);
 
@@ -132,8 +134,7 @@ public class MpColliderHitScenario implements MPScenario {
                     !attacker.canInteractWithEntity(victim.getBoundingBox(), 1.0));
             sc.check(
                     "but a collider of that body is in reach",
-                    com.lowdragmc.entitystudio.runtime.collision.VanillaHits.anyColliderWithinReach(
-                            attacker, victim, 1.0));
+                    VanillaHits.anyColliderWithinReach(attacker, victim, 1.0));
         });
 
         s.server(

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.rpc;
 
+import com.lowdragmc.entitystudio.core.combo.ComboStart;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -220,17 +221,17 @@ public final class NetObjects {
 
             @Override
             public boolean handles(Object object) {
-                return object instanceof com.lowdragmc.entitystudio.core.combo.ComboStart;
+                return object instanceof ComboStart;
             }
 
             @Override
             public void write(Object object, CompoundTag into) {
-                into.putString("move", ((com.lowdragmc.entitystudio.core.combo.ComboStart) object).move());
+                into.putString("move", ((ComboStart) object).move());
             }
 
             @Override
             public Object read(CompoundTag from, @Nullable Level level) {
-                return new com.lowdragmc.entitystudio.core.combo.ComboStart(from.getString("move"));
+                return new ComboStart(from.getString("move"));
             }
         });
     }

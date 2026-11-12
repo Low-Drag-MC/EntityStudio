@@ -18,6 +18,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
@@ -235,8 +236,7 @@ public class BlendSpaceCanvas extends UIElement {
         }
         // Dragging anywhere scrubs the preview point; dragging ON a sample moves that sample
         // instead, and Ctrl overrides that so a dense layout still has somewhere to scrub from
-        BlendSpaceDocument.Sample hit =
-                net.minecraft.client.gui.screens.Screen.hasControlDown() ? null : sampleAt(event.x, event.y);
+        BlendSpaceDocument.Sample hit = Screen.hasControlDown() ? null : sampleAt(event.x, event.y);
         if (hit != null) {
             selected = hit;
             onSampleSelected.accept(hit);

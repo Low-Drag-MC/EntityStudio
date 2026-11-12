@@ -4,15 +4,20 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
+import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -208,7 +213,7 @@ public final class OrientationGameTest {
         ESGameTestHelpers.tick(entity);
 
         assertEq(helper, "set up: it turned left, one tick of its rate", -rate * 0.05f, mover.yaw(), 1e-2f);
-        org.joml.Vector3f spin = mover.getAngularVelocityDegrees();
+        Vector3f spin = mover.getAngularVelocityDegrees();
         assertEq(helper, "⭐ and says it is turning left at its rate", -rate, spin.y, 1e-2f);
         assertEq(helper, "not pitching", 0f, spin.x, 1e-3f);
         assertEq(helper, "not rolling", 0f, spin.z, 1e-3f);
@@ -219,13 +224,11 @@ public final class OrientationGameTest {
      * An AI, in miniature: it says where to go and nothing at all about where to look — and asks,
      * through the policy, to face the camera if there is one.
      */
-    public static final class SteeringProducer
-            extends com.lowdragmc.entitystudio.runtime.control.InputProducerComponent {
+    public static final class SteeringProducer extends InputProducerComponent {
 
         public static final String TYPE = "estest_steering";
 
-        private final com.lowdragmc.entitystudio.core.movement.OrientationPolicy orientation =
-                new com.lowdragmc.entitystudio.core.movement.OrientationPolicy();
+        private final OrientationPolicy orientation = new OrientationPolicy();
 
         @Override
         public String type() {
@@ -233,7 +236,7 @@ public final class OrientationGameTest {
         }
 
         @Override
-        public void produceInput(int simTick, com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder out) {
+        public void produceInput(int simTick, MoveIntentBuilder out) {
             out.move(0f, 1f); // hard left of wherever the body is pointing — a 90 degree turn
             orientation.apply(out, false, false); // face the camera, if there is one
         }
@@ -244,8 +247,7 @@ public final class OrientationGameTest {
     private static void registerTestTypes() {
         if (!registered) {
             registered = true;
-            com.lowdragmc.entitystudio.runtime.prefab.ESComponents.register(
-                    SteeringProducer.TYPE, SteeringProducer::new);
+            ESComponents.register(SteeringProducer.TYPE, SteeringProducer::new);
         }
     }
 
@@ -528,7 +530,7 @@ public final class OrientationGameTest {
         // nothing asks for a facing, so nothing but the restore decides the angle
         mover.setControlRotation(64f, 0f); // somebody is looking, well away from the body
 
-        var snapshot = new com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot();
+        var snapshot = new MoveSnapshot();
         mover.state().yaw = -12f;
         snapshot.capture(mover, pig);
 

@@ -22,13 +22,11 @@ import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
-import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import org.joml.Vector2f;
 
@@ -110,8 +108,7 @@ public class AbilityDocument implements IConfigurable {
      * <p>⚠️ The tip key is spelled out by the caller rather than composed from {@code name}:
      * {@code LangCoverageTest} scans string literals, so a composed key cannot be checked to exist.
      */
-    private com.lowdragmc.lowdraglib2.configurator.ui.Configurator tagRow(
-            String name, String tipKey, GameplayTagContainer container) {
+    private Configurator tagRow(String name, String tipKey, GameplayTagContainer container) {
         return GameplayTagContainerConfigurator.of(name, () -> container, changed(edited -> {}), true)
                 .setTips(tipKey);
     }
@@ -120,8 +117,7 @@ public class AbilityDocument implements IConfigurable {
      * One trigger: the tag it answers to and the kind of happening — Unreal's {@code FAbilityTriggerData}.
      * A record, so each edit hands the list a new one.
      */
-    private com.lowdragmc.lowdraglib2.configurator.ui.Configurator triggerRow(
-            java.util.function.Supplier<AbilityTrigger> get, java.util.function.Consumer<AbilityTrigger> set) {
+    private Configurator triggerRow(Supplier<AbilityTrigger> get, Consumer<AbilityTrigger> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
         row.setCanCollapse(false);
         row.addConfigurators(
@@ -151,7 +147,7 @@ public class AbilityDocument implements IConfigurable {
         return row;
     }
 
-    private <T> java.util.function.Consumer<T> changed(java.util.function.Consumer<T> setter) {
+    private <T> Consumer<T> changed(Consumer<T> setter) {
         return value -> {
             setter.accept(value);
             onChanged.run();

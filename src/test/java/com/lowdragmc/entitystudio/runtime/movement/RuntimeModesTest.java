@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
+import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.util.ArrayList;
 import java.util.List;
@@ -383,10 +384,7 @@ class RuntimeModesTest {
         Grounded mover = new Grounded() {
             @Override
             protected ModeTable buildModes(ModeTable table) {
-                return super.buildModes(table)
-                        .transition(
-                                MovementModes.WALKING,
-                                new com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition());
+                return super.buildModes(table).transition(MovementModes.WALKING, new EnterFluidTransition());
             }
         };
         mover.modes();

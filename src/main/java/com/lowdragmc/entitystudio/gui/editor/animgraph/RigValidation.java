@@ -1,14 +1,22 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
+import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphLogger;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -52,13 +60,10 @@ public final class RigValidation {
      * route a nested graph has to the blueprint: {@code AnimEditorNode.blueprint()} walks up the
      * graph chain, and only the two roots carry the pointer.
      */
-    public static void report(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
-            com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphLogger logger) {
+    public static void report(GraphModel model, GraphLogger logger) {
         List<AnimEditorNode> nodes = new ArrayList<>();
         for (var node : model.getNodeModels()) {
-            if (node instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel custom
-                    && custom.getNode() instanceof AnimEditorNode anim) {
+            if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof AnimEditorNode anim) {
                 nodes.add(anim);
             }
         }
@@ -82,11 +87,7 @@ public final class RigValidation {
      *            problem and produces nothing — see the class comment
      */
     public static List<Problem> check(@Nullable Skeleton rig, Iterable<AnimEditorNode> nodes) {
-        return check(
-                rig,
-                nodes,
-                ref -> com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.findByRef(
-                        com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE, ref));
+        return check(rig, nodes, ref -> AssetLookup.findByRef(ClipResource.INSTANCE, ref));
     }
 
     /**
@@ -98,9 +99,7 @@ public final class RigValidation {
      * resource type would leave every test in this file green.
      */
     public static List<Problem> check(
-            @Nullable Skeleton rig,
-            Iterable<AnimEditorNode> nodes,
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips) {
+            @Nullable Skeleton rig, Iterable<AnimEditorNode> nodes, Function<String, Clip> clips) {
         List<Problem> problems = new ArrayList<>();
         if (rig == null) {
             return problems;
@@ -111,8 +110,7 @@ public final class RigValidation {
                 checkLayeredBlend(rig, layered, problems);
             } else if (node instanceof RuleResultEditorNode result) {
                 checkTransition(rig, result, problems);
-            } else if (node
-                    instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode player) {
+            } else if (node instanceof SequencePlayerEditorNode player) {
                 checkClip(rig, player, clips, problems);
             }
         }
@@ -167,10 +165,7 @@ public final class RigValidation {
      * is the case where <i>every</i> joint is missing.
      */
     private static void checkClip(
-            Skeleton rig,
-            com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode node,
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,
-            List<Problem> problems) {
+            Skeleton rig, SequencePlayerEditorNode node, Function<String, Clip> clips, List<Problem> problems) {
         String ref = node.readStringOption("clip", "");
         if (ref.isEmpty()) {
             return; // an empty player is already a compile warning

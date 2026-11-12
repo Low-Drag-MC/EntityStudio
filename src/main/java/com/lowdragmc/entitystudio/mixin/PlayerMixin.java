@@ -2,14 +2,25 @@ package com.lowdragmc.entitystudio.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapes;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * <b>The rest of the vanilla integrator, which {@code LivingEntityMixin} could not reach.</b>
@@ -95,9 +106,7 @@ public abstract class PlayerMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;setSprinting(Z)V"))
     private void entitystudio$aSprintingHitEndsTheSprint(Player self, boolean sprinting, Operation<Void> original) {
         original.call(self, sprinting);
-        if (!sprinting
-                && DrivenEntities.drivingMover(self)
-                        instanceof com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent legs) {
+        if (!sprinting && DrivenEntities.drivingMover(self) instanceof CharacterMovementComponent legs) {
             legs.setSprinting(false);
         }
     }
@@ -118,8 +127,7 @@ public abstract class PlayerMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/entity/Entity;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V"))
-    private void entitystudio$theBlowStaysStruck(
-            net.minecraft.world.entity.Entity target, Vec3 before, Operation<Void> original) {
+    private void entitystudio$theBlowStaysStruck(Entity target, Vec3 before, Operation<Void> original) {
         if (target != (Object) this && DrivenEntities.isDriven(target)) {
             return;
         }
@@ -150,16 +158,15 @@ public abstract class PlayerMixin {
     @Inject(method = "updatePlayerPose", at = @At("TAIL"))
     private void entitystudio$moverOwnsTheStance(CallbackInfo callback) {
         Player self = (Player) (Object) this;
-        com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover = DrivenEntities.drivingMover(self);
+        MovementComponent mover = DrivenEntities.drivingMover(self);
         if (mover == null) {
             return;
         }
-        net.minecraft.world.entity.Pose current = self.getPose();
-        if (!com.lowdragmc.entitystudio.runtime.body.BodyShapes.isMovementPose(current)) {
+        Pose current = self.getPose();
+        if (!BodyShapes.isMovementPose(current)) {
             return;
         }
-        net.minecraft.world.entity.Pose ours =
-                com.lowdragmc.entitystudio.runtime.body.BodyShapes.poseOf(mover.stance());
+        Pose ours = BodyShapes.poseOf(mover.stance());
         if (ours != current) {
             self.setPose(ours);
         }
@@ -176,23 +183,20 @@ public abstract class PlayerMixin {
             method = "drop(Lnet/minecraft/world/item/ItemStack;ZZ)Lnet/minecraft/world/entity/item/ItemEntity;",
             at = @At("RETURN"))
     private void entitystudio$droppedFromATurnedBodysEyes(
-            net.minecraft.world.item.ItemStack stack,
+            ItemStack stack,
             boolean dropAround,
             boolean includeThrowerName,
-            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<
-                            net.minecraft.world.entity.item.ItemEntity>
-                    callback) {
-        net.minecraft.world.entity.item.ItemEntity item = callback.getReturnValue();
-        org.joml.Vector3f up = com.lowdragmc.entitystudio.runtime.entity.IESEntity.of((Player) (Object) this)
-                .esTurnedUp();
+            CallbackInfoReturnable<ItemEntity> callback) {
+        ItemEntity item = callback.getReturnValue();
+        Vector3f up = IESEntity.of((Player) (Object) this).esTurnedUp();
         if (item == null || up == null) {
             return;
         }
         Vec3 eye = ((Player) (Object) this).getEyePosition();
         item.setPos(eye.x - up.x * 0.3, eye.y - up.y * 0.3, eye.z - up.z * 0.3);
         Vec3 thrown = item.getDeltaMovement();
-        org.joml.Vector3f world = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(
-                up, new org.joml.Vector3f((float) thrown.x, (float) thrown.y, (float) thrown.z));
+        Vector3f world =
+                MovementUtils.localToWorld(up, new Vector3f((float) thrown.x, (float) thrown.y, (float) thrown.z));
         item.setDeltaMovement(world.x, world.y, world.z);
     }
 }

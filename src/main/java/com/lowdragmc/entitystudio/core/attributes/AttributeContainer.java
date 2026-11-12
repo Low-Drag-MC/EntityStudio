@@ -1,10 +1,6 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -97,8 +93,8 @@ public final class AttributeContainer {
     }
 
     /** Every attribute id this owner has, unordered. */
-    public java.util.Set<String> ids() {
-        return java.util.Set.copyOf(entries.keySet());
+    public Set<String> ids() {
+        return Set.copyOf(entries.keySet());
     }
 
     public boolean has(String id) {

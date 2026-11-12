@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -207,7 +208,7 @@ final class StateTreeNodePicker extends ItemLibraryPanel<StateTreeNodePicker.Ite
             return new Item(
                     null,
                     IGuiTexture.EMPTY,
-                    name.copy().withStyle(net.minecraft.ChatFormatting.BOLD),
+                    name.copy().withStyle(ChatFormatting.BOLD),
                     "category_" + key.replace('.', '_').replace('|', '_'));
         }
 

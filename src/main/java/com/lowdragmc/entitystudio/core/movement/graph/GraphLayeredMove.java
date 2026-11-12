@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -194,10 +195,10 @@ public final class GraphLayeredMove extends LayeredMove {
         failedToBind = bound == null;
         if (bound != null) {
             if (parameters.length != bound.parameterCount()) {
-                parameters = java.util.Arrays.copyOf(parameters, bound.parameterCount());
+                parameters = Arrays.copyOf(parameters, bound.parameterCount());
             }
             if (carried.length != bound.stateCount()) {
-                carried = java.util.Arrays.copyOf(carried, bound.stateCount());
+                carried = Arrays.copyOf(carried, bound.stateCount());
             }
             allocate(bound);
         }

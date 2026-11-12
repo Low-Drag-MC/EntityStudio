@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.List;
 import org.joml.Matrix4f;
@@ -41,7 +42,7 @@ class AnimDynamicsCostTest {
      */
     @Test
     void steppingAChainAllocatesNothing() {
-        com.sun.management.ThreadMXBean threads = threadBean();
+        ThreadMXBean threads = threadBean();
         Assumptions.assumeTrue(
                 threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
@@ -115,7 +116,7 @@ class AnimDynamicsCostTest {
     }
 
     private void wholeFrame(AnimDynamicsSettings settings, String where) {
-        com.sun.management.ThreadMXBean threads = threadBean();
+        ThreadMXBean threads = threadBean();
         Assumptions.assumeTrue(
                 threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
@@ -230,8 +231,8 @@ class AnimDynamicsCostTest {
         }
     }
 
-    private static com.sun.management.ThreadMXBean threadBean() {
+    private static ThreadMXBean threadBean() {
         java.lang.management.ThreadMXBean bean = ManagementFactory.getThreadMXBean();
-        return bean instanceof com.sun.management.ThreadMXBean sun ? sun : null;
+        return bean instanceof ThreadMXBean sun ? sun : null;
     }
 }

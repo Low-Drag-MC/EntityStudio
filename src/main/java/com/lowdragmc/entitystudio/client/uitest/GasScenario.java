@@ -1,17 +1,24 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.jetbrains.annotations.Nullable;
@@ -104,10 +111,9 @@ public class GasScenario implements UIScenario {
         // property of the WORLD and this is a property of one body. It is also the thing the layer
         // is for, so the scenario exercises it rather than working around it.
         s.server("turn this body's healing dial off", sc -> {
-            AbilitySystemComponent system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(sc.player());
+            AbilitySystemComponent system = AbilitySystems.of(sc.player());
             if (system != null) {
-                system.attributes()
-                        .setBase(com.lowdragmc.entitystudio.core.ability.VanillaRule.HEALING.attribute(), 0f);
+                system.attributes().setBase(VanillaRule.HEALING.attribute(), 0f);
             }
         });
         s.check("full health to begin with", ctx -> {
@@ -160,9 +166,7 @@ public class GasScenario implements UIScenario {
                             player.createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                             "es unmount @s body");
             if (player.isDeadOrDying()) {
-                sc.server()
-                        .getPlayerList()
-                        .respawn(player, false, net.minecraft.world.entity.Entity.RemovalReason.KILLED);
+                sc.server().getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
             } else {
                 player.setHealth(player.getMaxHealth());
             }
@@ -340,7 +344,7 @@ public class GasScenario implements UIScenario {
                 "and the body lived through it",
                 ctx -> ctx.mc().player != null
                         && ctx.mc().player.isAlive()
-                        && !(ctx.mc().screen instanceof net.minecraft.client.gui.screens.DeathScreen));
+                        && !(ctx.mc().screen instanceof DeathScreen));
         s.screenshot("40_poison_gone");
     }
 
@@ -369,7 +373,7 @@ public class GasScenario implements UIScenario {
             var ward = wardOn(ctx);
             var cleanse = system.abilityNamed(built.cleanseAbilityRef());
             boolean warded = system.hasTag(GameplayTag.of(GasExample.WARDED_TAG));
-            boolean glowing = player != null && player.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING);
+            boolean glowing = player != null && player.hasEffect(MobEffects.GLOWING);
             ctx.log("warded " + warded + ", glowing " + glowing + ", cleanse " + cleanse
                     + (cleanse == null ? "" : " granted by #" + cleanse.gameplayEffectHandle()) + ", ward #"
                     + (ward == null ? "-" : ward.handle()));
@@ -423,7 +427,7 @@ public class GasScenario implements UIScenario {
         s.check("and the cleanse and the glow went with it", ctx -> {
             var player = serverPlayer(ctx);
             var cleanse = serverSystem(ctx).abilityNamed(built(ctx).cleanseAbilityRef());
-            boolean glowing = player != null && player.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING);
+            boolean glowing = player != null && player.hasEffect(MobEffects.GLOWING);
             ctx.log("cleanse " + cleanse + ", glowing " + glowing);
             return cleanse == null && !glowing && !serverSystem(ctx).hasTag(GameplayTag.of(GasExample.WARDED_TAG));
         });
@@ -452,7 +456,7 @@ public class GasScenario implements UIScenario {
     }
 
     @Nullable
-    private static net.minecraft.server.level.ServerPlayer serverPlayer(TestContext ctx) {
+    private static ServerPlayer serverPlayer(TestContext ctx) {
         var server = ctx.mc().getSingleplayerServer();
         var player = ctx.mc().player;
         return server == null || player == null ? null : server.getPlayerList().getPlayer(player.getUUID());
@@ -534,9 +538,8 @@ public class GasScenario implements UIScenario {
     @Nullable
     private static Object clientPressed(TestContext ctx) {
         var player = ctx.mc().player;
-        var runtime = player == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(player);
-        var script =
-                runtime == null ? null : runtime.find(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+        var runtime = player == null ? null : ESEntityRuntime.of(player);
+        var script = runtime == null ? null : runtime.find(ScriptComponent.class);
         var runner = script == null ? null : script.runner();
         return runner == null ? null : runner.variable(GasExample.PRESSED_VAR);
     }

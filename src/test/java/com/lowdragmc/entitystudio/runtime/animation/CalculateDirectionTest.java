@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.animation;
 import static com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary.directionOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -125,15 +126,13 @@ class CalculateDirectionTest {
         };
         for (Vector3f up : ups) {
             for (float facing : FACINGS) {
-                Vector3f left =
-                        com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up, travel(facing, 0f, 4f));
+                Vector3f left = MovementUtils.localToWorld(up, travel(facing, 0f, 4f));
                 assertEquals(
                         -90f,
                         AnimationLibrary.directionAbout(left, up, facing, 0.01f),
                         EPS,
                         () -> "strafing left should read -90 on " + up + ", facing " + facing);
-                Vector3f ahead =
-                        com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up, travel(facing, 4f, 0f));
+                Vector3f ahead = MovementUtils.localToWorld(up, travel(facing, 4f, 0f));
                 assertEquals(
                         0f,
                         AnimationLibrary.directionAbout(ahead, up, facing, 0.01f),

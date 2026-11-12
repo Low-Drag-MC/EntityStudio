@@ -43,6 +43,7 @@ import java.util.function.UnaryOperator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -533,8 +534,8 @@ public final class StateTreeStructs {
         if (type == FluidStack.class) {
             return FluidStack.EMPTY;
         }
-        if (type == net.minecraft.network.chat.Component.class) {
-            return net.minecraft.network.chat.Component.empty();
+        if (type == Component.class) {
+            return Component.empty();
         }
         if (type == CompoundTag.class) {
             return new CompoundTag();

@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
@@ -253,7 +254,7 @@ class StrideWarpingNodeTest {
     @Test
     void graphModeReadsItsOwnBranchAtFullWeight() {
         GB g = new GB(IRGraph.ANIMGRAPH);
-        g.var("Alpha", com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT, 0.5f);
+        g.var("Alpha", VarType.FLOAT, 0.5f);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
         IRNode walking = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
         Map<String, Object> options =

@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
@@ -144,8 +145,8 @@ public final class InstanceBatcher {
             MeshSection section,
             DrawMaterial material,
             Matrix4f modelMatrix,
-            @org.jetbrains.annotations.Nullable SkinPalette palette,
-            @org.jetbrains.annotations.Nullable DeformPool.Slot slot,
+            @Nullable SkinPalette palette,
+            @Nullable DeformPool.Slot slot,
             int packedLight,
             int packedOverlay) {
         // ⚠️ A subject already deformed into the pool carries NO palette here — the palette did its

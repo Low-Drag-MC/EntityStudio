@@ -27,6 +27,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * On the ground and under its own power.
@@ -294,7 +295,7 @@ public class WalkingMode implements MovementMode {
         // ...keeping the velocity of a platform it walked off, "so we carry momentum" — Unreal's
         // walking, WalkingMode.cpp:393-402. In the body's frame, as the mode's velocity is
         if (env.baseVelocity.lengthSquared() > 0f) {
-            state.velocity.add(MovementUtils.worldToLocal(env.up, new org.joml.Vector3f(env.baseVelocity)));
+            state.velocity.add(MovementUtils.worldToLocal(env.up, new Vector3f(env.baseVelocity)));
         }
         proposed.requestMode(settings.airMode(), 0f);
     }

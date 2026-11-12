@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 
 /**
@@ -77,7 +78,7 @@ public record AttributeCapture(AttributeRef attribute, Side side, Calculation ca
     }
 
     /** The captured number, out of a container that has the attribute. */
-    public float read(com.lowdragmc.entitystudio.core.attributes.AttributeContainer from) {
+    public float read(AttributeContainer from) {
         if (from == null || attribute.isEmpty()) {
             return 0f;
         }

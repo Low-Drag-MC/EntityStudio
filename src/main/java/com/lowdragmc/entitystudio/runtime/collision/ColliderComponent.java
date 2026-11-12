@@ -19,9 +19,11 @@ import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
+import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
@@ -39,6 +41,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
@@ -283,7 +286,7 @@ public class ColliderComponent extends ESComponent {
      * called, the same reason a bone is a name.
      */
     public static List<ColliderComponent> find(
-            PrefabInstance tree, @Nullable String under, java.util.Collection<String> objectTypes) {
+            PrefabInstance tree, @Nullable String under, Collection<String> objectTypes) {
         List<ColliderComponent> found = new ArrayList<>(2);
         ESObject from =
                 under == null || under.isEmpty() ? tree.root() : tree.root().findByName(under);
@@ -816,10 +819,8 @@ public class ColliderComponent extends ESComponent {
             @Nullable List<Entity> actorsToIgnore,
             @ScriptPin(defaultValue = "true") boolean ignoreSelf,
             DrawDebugTrace drawDebugType,
-            @ScriptPin(kind = "color", defaultValue = com.lowdragmc.entitystudio.runtime.debug.DebugDraw.RED_PIN)
-                    int traceColor,
-            @ScriptPin(kind = "color", defaultValue = com.lowdragmc.entitystudio.runtime.debug.DebugDraw.GREEN_PIN)
-                    int traceHitColor,
+            @ScriptPin(kind = "color", defaultValue = DebugDraw.RED_PIN) int traceColor,
+            @ScriptPin(kind = "color", defaultValue = DebugDraw.GREEN_PIN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
         OverlapQuery query = Collision.overlapVolume(this).world(false);
         if (objectTypes != null && !objectTypes.isBlank()) {
@@ -1554,9 +1555,7 @@ public class ColliderComponent extends ESComponent {
     private void placeSolid(Level level) {
         // the switch first: every hurt box asks this each tick, and a query-only one should cost nothing more;
         // and one a rigid body is made of is a shape of that body (doc 56 §21.7 #1)
-        if (!isPhysicsCollisionEnabled()
-                || !Body.enabled(host())
-                || com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.holding(this) != null) {
+        if (!isPhysicsCollisionEnabled() || !Body.enabled(host()) || RigidBodyComponent.holding(this) != null) {
             dropSolid();
             return;
         }

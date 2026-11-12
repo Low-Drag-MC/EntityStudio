@@ -8,17 +8,13 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
-import com.lowdragmc.entitystudio.core.effects.EffectComponents;
-import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.effects.EffectModifier;
-import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.effects.*;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemReading;
-import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
-import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
+import com.lowdragmc.entitystudio.runtime.ability.*;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReadings;
@@ -152,7 +148,7 @@ public class AbilityDebugGameTest {
     @PrefixGameTestTemplate(false)
     public static void aReplicatedTagIsMarkedAsOneTheClientHas(GameTestHelper helper) {
         AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
-        system.addReplicatedTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("state.stunned"), 1);
+        system.addReplicatedTag(GameplayTag.of("state.stunned"), 1);
 
         AbilityDebugSnapshot snapshot = AbilitySystemReading.of(system);
         AbilityDebugSnapshot.Tag stunned = null;
@@ -338,16 +334,11 @@ public class AbilityDebugGameTest {
             @Override
             public void onActivate(AbilityActivation run) {}
         });
-        com.lowdragmc.entitystudio.core.clip.ClipCurve byLevel = new com.lowdragmc.entitystudio.core.clip.ClipCurve(
-                "level", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[] {1f, 3f}, new float[] {
-                    1f, 3f
-                });
+        ClipCurve byLevel = new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 3f}, new float[] {1f, 3f});
         EffectDef frenzy = EffectDef.builder("estest:debug_frenzy")
                 .lasting(10f)
                 .modifier(EffectModifier.of(
-                        AttributeSets.MAX_HEALTH,
-                        ModOp.ADD_BASE,
-                        com.lowdragmc.entitystudio.core.effects.EffectMagnitude.scalable(2f, byLevel)))
+                        AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, EffectMagnitude.scalable(2f, byLevel)))
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(BURNING)))
                 .component(new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse(BLOCKED)))
                 .component(new EffectComponents.GrantAbilities(List.of(new EffectComponents.GrantAbilities.AbilityGrant(
@@ -438,7 +429,7 @@ public class AbilityDebugGameTest {
                         3,
                         null),
                 0);
-        system.addReplicatedTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("state.stunned"), 2);
+        system.addReplicatedTag(GameplayTag.of("state.stunned"), 2);
         // every part of the reading with something in it: a run with a task, what it blocks, a cooldown, an input
         system.grantAbility(waiting(), 2, 3);
         system.grantAbility(resting(), 1, 4);
@@ -519,7 +510,7 @@ public class AbilityDebugGameTest {
         AbilityDef chatty = GameplayAbilities.define("estest:debug_chatty", () -> new GameplayAbility() {
             @Override
             public void onActivate(AbilityActivation run) {
-                run.beginTask(new com.lowdragmc.entitystudio.runtime.ability.AbilityTask() {
+                run.beginTask(new AbilityTask() {
                     @Override
                     public void cancel() {}
 
@@ -528,7 +519,7 @@ public class AbilityDebugGameTest {
                         return "x".repeat(40000);
                     }
                 });
-                run.beginTask(new com.lowdragmc.entitystudio.runtime.ability.AbilityTask() {
+                run.beginTask(new AbilityTask() {
                     @Override
                     public void cancel() {}
 

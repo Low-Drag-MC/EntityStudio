@@ -32,6 +32,7 @@ import com.lowdragmc.minebox3d.physics.Overlaps;
 import com.lowdragmc.minebox3d.physics.QueryFilter;
 import com.lowdragmc.minebox3d.physics.WorldDef;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -41,6 +42,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Matrix4d;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -308,7 +310,7 @@ public final class PhysicsAssetGameTest {
     }
 
     private static float linearLimit(PhysicsAssetInstance ragdoll) {
-        return ragdoll.joint(0).settings(new com.lowdragmc.minebox3d.physics.ConstraintJointSettings()).linearLimit;
+        return ragdoll.joint(0).settings(new ConstraintJointSettings()).linearLimit;
     }
 
     private static boolean near(float value, float wanted) {
@@ -360,8 +362,8 @@ public final class PhysicsAssetGameTest {
         ConstraintJoint joint = ragdoll.joint(0);
         // the child spun about the joint's own twist axis, hard
         Vector3f twistAxis = joint.bodyA()
-                .rotation(new org.joml.Quaternionf())
-                .mul(joint.localRotationA(new org.joml.Quaternionf()))
+                .rotation(new Quaternionf())
+                .mul(joint.localRotationA(new Quaternionf()))
                 .transform(new Vector3f(1, 0, 0));
         joint.bodyB().setAngularVelocity(twistAxis.x * 30, twistAxis.y * 30, twistAxis.z * 30);
         // and one following its animation, none of it simulating, its limb turned half a right angle: a joint the
@@ -379,15 +381,15 @@ public final class PhysicsAssetGameTest {
             follows.setSimulating(i, false);
         }
         Body limb = follows.joint(0).bodyB();
-        org.joml.Vector3d limbAt = limb.position(new Vector3d());
+        Vector3d limbAt = limb.position(new Vector3d());
         limb.setTransform(
                 limbAt.x,
                 limbAt.y,
                 limbAt.z,
-                limb.rotation(new org.joml.Quaternionf())
-                        .premul(new org.joml.Quaternionf().rotationAxis((float) Math.PI / 4, twistAxis)));
-        List<Integer> deformed = new java.util.ArrayList<>();
-        List<Integer> followed = new java.util.ArrayList<>();
+                limb.rotation(new Quaternionf())
+                        .premul(new Quaternionf().rotationAxis((float) Math.PI / 4, twistAxis)));
+        List<Integer> deformed = new ArrayList<>();
+        List<Integer> followed = new ArrayList<>();
         int[] ticks = new int[1];
         helper.onEachTick(() -> {
             if (ticks[0]++ < 60) {
@@ -403,7 +405,7 @@ public final class PhysicsAssetGameTest {
                         helper,
                         "its joint said it stayed bent: " + deformed,
                         !deformed.isEmpty() && deformed.get(0) == 0);
-                org.joml.Quaternionf target = ragdoll.runningProfile(0).orientationTarget;
+                Quaternionf target = ragdoll.runningProfile(0).orientationTarget;
                 assertTrue(helper, "its own copy's target moved: " + target, Math.abs(target.w) < 0.99f);
                 assertTrue(
                         helper,

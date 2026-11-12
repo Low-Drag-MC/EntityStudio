@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.movement.BaseRef;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.*;
+import java.util.List;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -101,7 +100,7 @@ public final class MoveDebug {
         // ⚠️ The stance, because the walking target is maxWalkSpeed × stanceMultiplier(state) and a
         // stance that disagrees between two copies is a speed that disagrees between them — with
         // every other term identical, which is exactly how it presents.
-        var legs = state.block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+        var legs = state.block(CharacterMoveBlock.TYPE);
         // ⚠️⚠️ WHICH mover, because a tree can carry more than one and only one of them drives the
         // body. Two lines a tick that look like one mover contradicting itself are two movers.
         return "mover=" + Integer.toHexString(System.identityHashCode(mover))
@@ -189,13 +188,13 @@ public final class MoveDebug {
      * requests when the client sends one a tick is a body being simulated twice, and if one of the
      * two asked for nothing it is a body braking every other tick for no reason the client can see.
      */
-    static void drained(java.util.List<com.lowdragmc.entitystudio.core.movement.MoveIntent> due) {
+    static void drained(List<MoveIntent> due) {
         if (traceTicks <= 0 || due.isEmpty()) {
             return;
         }
         StringBuilder out = new StringBuilder();
         for (var move : due) {
-            var block = move.peek(com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.TYPE);
+            var block = move.peek(CharacterIntentBlock.TYPE);
             out.append(" seq=")
                     .append(move.seq())
                     .append(
@@ -312,7 +311,7 @@ public final class MoveDebug {
         if (Math.abs(track - claim.track()) > 1e-4f) {
             return isMontagePresence(track, claim.track()) ? "MONTAGE PRESENCE" : "MONTAGE PLAYHEAD";
         }
-        if (Math.abs(net.minecraft.util.Mth.wrapDegrees(state.yaw - claim.yaw())) > 0.5f) {
+        if (Math.abs(Mth.wrapDegrees(state.yaw - claim.yaw())) > 0.5f) {
             return FACING;
         }
         return "NOTHING UPSTREAM — same mode, same playhead, same facing, different answer";

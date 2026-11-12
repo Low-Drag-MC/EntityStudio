@@ -17,10 +17,14 @@ import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.movement.MoveInputField;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.core.warp.DistanceCondition;
+import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
+import com.lowdragmc.entitystudio.core.warp.SwitchOffEffect;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
@@ -35,6 +39,8 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.InputLockWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.SteeredBy;
@@ -42,15 +48,26 @@ import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.AndNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.MinNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.action.WorldEffectNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.NearestEntityNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorGeometryNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -824,10 +841,7 @@ final class ComboGraphs {
         String[] names = {aim.target(), aim.face(), aim.way()};
         for (int i = 0; i < names.length; i++) {
             NodeModel drop = addFunction(
-                    model,
-                    com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
-                    "removeWarpTarget",
-                    new Vector2f(x + 240 * (i + 1), y - 120));
+                    model, MotionWarpingComponent.class, "removeWarpTarget", new Vector2f(x + 240 * (i + 1), y - 120));
             setInputConstant(drop, "name", names[i]);
             wire(model, last, lastPin, drop, "trigger");
             last = drop;
@@ -837,10 +851,7 @@ final class ComboGraphs {
         // how far it would carry the body: the length of its travel to the end of its warp windows — with execution
         // pins, as Unreal's, so it runs in the line and what it answered is read after
         NodeModel travel = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.class,
-                "extractRootMotionFromAnimation",
-                new Vector2f(x + 960, y - 120));
+                model, MotionWarpings.class, "extractRootMotionFromAnimation", new Vector2f(x + 960, y - 120));
         model.createWire(
                 port(travel, "animation", true),
                 model.createVariableNode(inputs.montage(), new Vector2f(x + 720, y - 40), null, null)
@@ -852,10 +863,7 @@ final class ComboGraphs {
                         .getOutputPort());
         wire(model, last, lastPin, travel, "trigger");
         NodeModel unaimed = setFlag(model, travel, AIMED_VAR, false, x + 1200, y - 120);
-        NodeModel reach = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
-                new Vector2f(x + 640, y + 600));
+        NodeModel reach = addNode(model, VectorNodes.Length.class, new Vector2f(x + 640, y + 600));
         wire(model, travel, MemberNodes.RESULT, reach, "in");
 
         // ⭐ Where each of the three is let go of, on every copy, before anything is looked for: the steering client's
@@ -871,66 +879,36 @@ final class ComboGraphs {
 
         // what is asked for: the movement key, read as the press is — across the ground, so a key that only asks to
         // rise or sink (flying) is no way to aim
-        NodeModel input = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
-                "getLastInputVector",
-                new Vector2f(x, y + 240));
-        NodeModel flat = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Flatten.class,
-                new Vector2f(x + 400, y + 360));
+        NodeModel input = addFunction(model, MovementComponent.class, "getLastInputVector", new Vector2f(x, y + 240));
+        NodeModel flat = addNode(model, VectorNodes.Flatten.class, new Vector2f(x + 400, y + 360));
         wire(model, input, MemberNodes.RESULT, flat, "in");
-        NodeModel inputLength = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
-                new Vector2f(x + 240, y + 240));
+        NodeModel inputLength = addNode(model, VectorNodes.Length.class, new Vector2f(x + 240, y + 240));
         wire(model, flat, "out", inputLength, "in");
-        NodeModel held = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class,
-                new Vector2f(x + 400, y + 240));
+        NodeModel held = addNode(model, GreaterThanNode.class, new Vector2f(x + 400, y + 240));
         wire(model, inputLength, "out", held, "a");
         setInputConstant(held, "b", aim.inputThreshold());
 
         // the two directions: the key's, of length one; the body's facing
-        NodeModel along = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Normalize.class,
-                new Vector2f(x + 560, y + 360));
+        NodeModel along = addNode(model, VectorNodes.Normalize.class, new Vector2f(x + 560, y + 360));
         wire(model, flat, "out", along, "in");
-        NodeModel yaw = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
-                "getActorYaw",
-                new Vector2f(x + 400, y + 480));
-        NodeModel facing = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorGeometryNodes.FromRotation.class,
-                new Vector2f(x + 560, y + 480));
+        NodeModel yaw = addFunction(model, MovementComponent.class, "getActorYaw", new Vector2f(x + 400, y + 480));
+        NodeModel facing = addNode(model, VectorGeometryNodes.FromRotation.class, new Vector2f(x + 560, y + 480));
         wire(model, yaw, MemberNodes.RESULT, facing, "yaw");
 
         // a way asked for: a key held, and pointing off the facing by more than the ahead cone
-        NodeModel ahead = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Dot.class,
-                new Vector2f(x + 720, y + 420));
+        NodeModel ahead = addNode(model, VectorNodes.Dot.class, new Vector2f(x + 720, y + 420));
         wire(model, along, "out", ahead, "a");
         wire(model, facing, "out", ahead, "b");
         NodeModel aside = addNode(model, LessThanNode.class, new Vector2f(x + 880, y + 420));
         wire(model, ahead, "out", aside, "a");
         setInputConstant(aside, "b", (float) Math.cos(Math.toRadians(aim.aheadCone())));
-        NodeModel asked = addNode(
-                model, com.lowdragmc.kilagraph.blueprint.nodes.logic.AndNode.class, new Vector2f(x + 1040, y + 300));
+        NodeModel asked = addNode(model, AndNode.class, new Vector2f(x + 1040, y + 300));
         wire(model, held, "out", asked, PortIds.in(1));
         wire(model, aside, "out", asked, PortIds.in(2));
         // ⭐ Looked for where the body is steered from and nowhere else — Unreal's way with an aim, whose result the
         // server takes rather than finding its own (doc 54 §10). The steering client puts what it found in the request
         // it simulated with; a body no player steers is steered here, and looks here
-        NodeModel steered = addNode(
-                model,
-                com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes.IsLocallyControlled.class,
-                new Vector2f(x + 120, y));
+        NodeModel steered = addNode(model, EsAbilityGraphNodes.IsLocallyControlled.class, new Vector2f(x + 120, y));
         wire(model, sequence, PortIds.out(2), steered, "trigger");
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(x + 240, y));
         wire(model, steered, "trueExec", which, "in");
@@ -956,39 +934,18 @@ final class ComboGraphs {
             boolean orThere,
             float x,
             float y) {
-        NodeModel me = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.script.ScriptContext.class,
-                "getHostEntity",
-                new Vector2f(x, y + 240));
-        NodeModel world = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.script.ScriptContext.class,
-                "getLevel",
-                new Vector2f(x, y + 340));
-        NodeModel about = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode.class,
-                new Vector2f(x + 200, y + 240));
+        NodeModel me = addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(x, y + 240));
+        NodeModel world = addFunction(model, ScriptContext.class, "getLevel", new Vector2f(x, y + 340));
+        NodeModel about = addNode(model, EntityInfoNode.class, new Vector2f(x + 200, y + 240));
         wire(model, me, MemberNodes.RESULT, about, "target");
-        NodeModel position = GraphAuthoring.addBlock(
-                model, about, com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks.Position.class);
-        NodeModel out = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorGeometryNodes.SetLength.class,
-                new Vector2f(x + 200, y + 440));
+        NodeModel position = GraphAuthoring.addBlock(model, about, EntityInfoBlocks.Position.class);
+        NodeModel out = addNode(model, VectorGeometryNodes.SetLength.class, new Vector2f(x + 200, y + 440));
         wire(model, direction, "out", out, "in");
         wire(model, reach, "out", out, "length");
-        NodeModel lands = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Add.class,
-                new Vector2f(x + 400, y + 340));
+        NodeModel lands = addNode(model, VectorNodes.Add.class, new Vector2f(x + 400, y + 340));
         wire(model, position, "value", lands, "a");
         wire(model, out, "out", lands, "b");
-        NodeModel nearest = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.NearestEntityNode.class,
-                new Vector2f(x + 600, y + 240));
+        NodeModel nearest = addNode(model, NearestEntityNode.class, new Vector2f(x + 600, y + 240));
         wire(model, world, MemberNodes.RESULT, nearest, "level");
         wire(model, lands, "out", nearest, "center");
         wire(model, me, MemberNodes.RESULT, nearest, "exclude");
@@ -1000,44 +957,30 @@ final class ComboGraphs {
         wire(model, nearest, "found", found, "cond");
 
         // stopped short of it — no further than it already is
-        NodeModel it = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode.class,
-                new Vector2f(x + 800, y + 240));
+        NodeModel it = addNode(model, EntityInfoNode.class, new Vector2f(x + 800, y + 240));
         wire(model, nearest, "out", it, "target");
-        NodeModel there = GraphAuthoring.addBlock(
-                model, it, com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks.Position.class);
-        NodeModel apart = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Distance.class,
-                new Vector2f(x + 1000, y + 240));
+        NodeModel there = GraphAuthoring.addBlock(model, it, EntityInfoBlocks.Position.class);
+        NodeModel apart = addNode(model, VectorNodes.Distance.class, new Vector2f(x + 1000, y + 240));
         wire(model, position, "value", apart, "a");
         wire(model, there, "value", apart, "b");
-        NodeModel stop = addNode(
-                model, com.lowdragmc.kilagraph.blueprint.nodes.math.MinNode.class, new Vector2f(x + 1200, y + 240));
+        NodeModel stop = addNode(model, MinNode.class, new Vector2f(x + 1200, y + 240));
         model.createWire(
                 port(stop, PortIds.in(1), true),
                 model.createVariableNode(inputs.stopShort(), new Vector2f(x + 1000, y + 360), null, null)
                         .getOutputPort());
         wire(model, apart, "out", stop, PortIds.in(2));
-        NodeModel offset = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Make.class,
-                new Vector2f(x + 1400, y + 240));
+        NodeModel offset = addNode(model, VectorNodes.Make.class, new Vector2f(x + 1400, y + 240));
         wire(model, stop, "out", offset, "x");
 
         NodeModel carried = lockOn(model, found, "trueExec", nearest, aim.target(), offset, x + 240, y);
         NodeModel faced = lockOn(model, carried, "next", nearest, aim.face(), null, x + 720, y);
         setFlag(model, faced, AIMED_VAR, true, x + 1200, y);
         if (orThere) {
-            NodeModel way = addNode(
-                    model,
-                    com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorGeometryNodes.ToRotation.class,
-                    new Vector2f(x + 400, y + 440));
+            NodeModel way = addNode(model, VectorGeometryNodes.ToRotation.class, new Vector2f(x + 400, y + 440));
             wire(model, direction, "out", way, "in");
             NodeModel toward = addFunction(
                     model,
-                    com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
+                    MotionWarpingComponent.class,
                     "addOrUpdateWarpTargetFromLocationAndYaw",
                     new Vector2f(x + 240, y + 240));
             setInputConstant(toward, "name", aim.way());
@@ -1064,14 +1007,11 @@ final class ComboGraphs {
             @Nullable NodeModel offset,
             float x,
             float y) {
-        NodeModel add = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
-                "addOrUpdateWarpTargetFromEntity",
-                new Vector2f(x, y));
+        NodeModel add =
+                addFunction(model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromEntity", new Vector2f(x, y));
         setInputConstant(add, "name", name);
         setInputConstant(add, "follow", true);
-        setInputConstant(add, "direction", com.lowdragmc.entitystudio.core.warp.OffsetDirection.TARGET_TO_OWNER);
+        setInputConstant(add, "direction", OffsetDirection.TARGET_TO_OWNER);
         if (offset != null) {
             wire(model, offset, "out", add, "offset");
         }
@@ -1087,20 +1027,14 @@ final class ComboGraphs {
      */
     private static NodeModel letGoPast(
             CustomGraphModelImpl model, NodeModel from, String fromPin, String name, float distance, float x, float y) {
-        NodeModel tooFar = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.class,
-                "createSwitchOffDistanceCondition",
-                new Vector2f(x, y + 120));
-        setInputConstant(tooFar, "effect", com.lowdragmc.entitystudio.core.warp.SwitchOffEffect.CANCEL_WARPING);
-        setInputConstant(tooFar, "operator", com.lowdragmc.entitystudio.core.warp.DistanceCondition.Op.GREATER_THAN);
-        setInputConstant(tooFar, "axes", com.lowdragmc.entitystudio.core.warp.DistanceCondition.Axes.IGNORE_VERTICAL);
+        NodeModel tooFar =
+                addFunction(model, MotionWarpings.class, "createSwitchOffDistanceCondition", new Vector2f(x, y + 120));
+        setInputConstant(tooFar, "effect", SwitchOffEffect.CANCEL_WARPING);
+        setInputConstant(tooFar, "operator", DistanceCondition.Op.GREATER_THAN);
+        setInputConstant(tooFar, "axes", DistanceCondition.Axes.IGNORE_VERTICAL);
         setInputConstant(tooFar, "distance", distance);
-        NodeModel letGo = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
-                "addSwitchOffCondition",
-                new Vector2f(x + 240, y));
+        NodeModel letGo =
+                addFunction(model, MotionWarpingComponent.class, "addSwitchOffCondition", new Vector2f(x + 240, y));
         setInputConstant(letGo, "targetName", name);
         wire(model, tooFar, MemberNodes.RESULT, letGo, "condition");
         wire(model, from, fromPin, letGo, "trigger");
@@ -1124,18 +1058,14 @@ final class ComboGraphs {
      * there until it was let go.
      */
     static NodeModel guardMix(CustomGraphModelImpl model, float x, float y) {
-        NodeModel grounded = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent.class,
-                "isGrounded",
-                new Vector2f(x - 240, y + 40));
+        NodeModel grounded =
+                addFunction(model, CharacterMovementComponent.class, "isGrounded", new Vector2f(x - 240, y + 40));
         NodeModel select = addNode(model, SelectNode.class, new Vector2f(x, y));
         // ⚠️ the type option first — see numberSelect; an enum's handle is its class name, as the play's pin is
-        setOption(select, "type", com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.class.getName());
+        setOption(select, "type", MoveMixMode.class.getName());
         wire(model, grounded, MemberNodes.RESULT, select, "cond");
-        setInputConstant(
-                select, "ifTrue", com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY);
-        setInputConstant(select, "ifFalse", com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_ALL);
+        setInputConstant(select, "ifTrue", MoveMixMode.OVERRIDE_VELOCITY);
+        setInputConstant(select, "ifFalse", MoveMixMode.OVERRIDE_ALL);
         return select;
     }
 

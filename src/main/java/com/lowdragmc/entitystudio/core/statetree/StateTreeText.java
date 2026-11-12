@@ -4,11 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
+import java.util.*;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -192,7 +188,7 @@ public final class StateTreeText {
             String template = translate.apply(key);
             try {
                 return String.format(Locale.ROOT, template, filled.toArray());
-            } catch (java.util.IllegalFormatException e) {
+            } catch (IllegalFormatException e) {
                 return template;
             }
         }

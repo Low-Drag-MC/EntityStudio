@@ -18,6 +18,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.ui.element.UIQueryNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.ui.element.UIValueNodes;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
@@ -289,8 +290,7 @@ public class WorldUIScriptScenario implements UIScenario {
         return root;
     }
 
-    private static <T> IResourcePath addToLibrary(
-            TestContext ctx, com.lowdragmc.lowdraglib2.editor.resource.Resource<T> resource, String name, T value) {
+    private static <T> IResourcePath addToLibrary(TestContext ctx, Resource<T> resource, String name, T value) {
         var provider = EsUiTest.fileProvider(resource);
         ctx.require("the library can take a " + resource.getName(), provider != null);
         IResourcePath path = provider.createSubPath(name);
@@ -298,8 +298,7 @@ public class WorldUIScriptScenario implements UIScenario {
         return path;
     }
 
-    private static void removeFromLibrary(
-            TestContext ctx, com.lowdragmc.lowdraglib2.editor.resource.Resource<?> resource, String key) {
+    private static void removeFromLibrary(TestContext ctx, Resource<?> resource, String key) {
         IResourcePath path = ctx.get(key);
         var provider = EsUiTest.fileProvider(resource);
         if (path != null && provider != null) {

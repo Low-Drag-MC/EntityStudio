@@ -16,6 +16,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -118,7 +119,7 @@ public final class EsAnimVariableNodes {
                             "value",
                             optionValue(TYPE_OPTION, VarKind.class, VarKind.BOOL)
                                     .handle())
-                    .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin.value"));
+                    .withDisplayName(Component.translatable("kg.pin.value"));
         }
 
         @Override
@@ -178,7 +179,7 @@ public final class EsAnimVariableNodes {
                             "value",
                             optionValue(TYPE_OPTION, VarKind.class, VarKind.BOOL)
                                     .handle())
-                    .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin.value"))
+                    .withDisplayName(Component.translatable("kg.pin.value"))
                     .build();
         }
 

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.movement;
 
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * <b>Keeps {@link MoveState}'s location true while the tick is still running.</b>
@@ -35,13 +36,13 @@ final class LocationTracker implements MoveExecutor {
     }
 
     @Override
-    public void sweep(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {
+    public void sweep(Vector3f delta, Vector3fc up, SweepResult out) {
         delegate.sweep(delta, up, out);
         state.moveByWorld(out.moved.x, out.moved.y, out.moved.z);
     }
 
     @Override
-    public void sweepCarry(Vector3f delta, org.joml.Vector3fc up, @Nullable MovementBase base, SweepResult out) {
+    public void sweepCarry(Vector3f delta, Vector3fc up, @Nullable MovementBase base, SweepResult out) {
         delegate.sweepCarry(delta, up, base, out);
         state.moveByWorld(out.moved.x, out.moved.y, out.moved.z);
     }
@@ -52,7 +53,7 @@ final class LocationTracker implements MoveExecutor {
     }
 
     @Override
-    public float floorBelow(float maxDistance, org.joml.Vector3fc up) {
+    public float floorBelow(float maxDistance, Vector3fc up) {
         return delegate.floorBelow(maxDistance, up);
     }
 
@@ -68,7 +69,7 @@ final class LocationTracker implements MoveExecutor {
     }
 
     @Override
-    public void putDown(float distance, org.joml.Vector3fc up, SweepResult out) {
+    public void putDown(float distance, Vector3fc up, SweepResult out) {
         delegate.putDown(distance, up, out);
         state.moveByWorld(out.moved.x, out.moved.y, out.moved.z);
     }

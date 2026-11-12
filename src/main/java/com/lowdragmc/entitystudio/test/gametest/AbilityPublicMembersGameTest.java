@@ -41,6 +41,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
@@ -61,8 +62,7 @@ public class AbilityPublicMembersGameTest {
     private static final GameplayTag COOLING = GameplayTag.of("cooldown.estest.public");
     private static final float EPS = 1e-3f;
 
-    private record Fixture(
-            net.minecraft.world.entity.Entity pig, ScriptComponent script, AbilitySystemComponent system) {}
+    private record Fixture(Entity pig, ScriptComponent script, AbilitySystemComponent system) {}
 
     /** A pig with an ability system and {@link #askingScript} — the graph that asks, a script's: not the ability's. */
     private static Fixture fixture(GameTestHelper helper) {

@@ -3,11 +3,9 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -34,10 +32,7 @@ class LayeredMoveMixingTest {
     private MoveMixMode generate(LayeredMoveGroup group) {
         input.dt = 0.05f;
         out.reset();
-        return group.generate(
-                        state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out)
-                ? out.mixMode
-                : null;
+        return group.generate(state, input, env, settings, new MovementMixer(), out) ? out.mixMode : null;
     }
 
     private static LayeredMove pushing(float speed, MoveMixMode mix) {
@@ -139,10 +134,10 @@ class LayeredMoveMixingTest {
         }
 
         @Override
-        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {}
+        public void write(ESStateOut out) {}
 
         @Override
-        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {}
+        public void read(ESStateIn in) {}
 
         @Override
         public LayeredMove copy() {

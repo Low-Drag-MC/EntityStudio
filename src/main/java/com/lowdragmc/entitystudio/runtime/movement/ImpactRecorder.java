@@ -2,8 +2,11 @@ package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementBase;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * <b>Notices that a sweep was blocked</b>, so something can react to it — Unreal's
@@ -123,7 +126,7 @@ public final class ImpactRecorder implements MoveExecutor {
      * back into the world.
      */
     @Override
-    public void sweep(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {
+    public void sweep(Vector3f delta, Vector3fc up, SweepResult out) {
         if (delegate == null) {
             out.reset();
             return;
@@ -134,11 +137,7 @@ public final class ImpactRecorder implements MoveExecutor {
 
     /** The carry, recorded as any sweep is: a platform carrying the body into a wall stops it as walking into one does. */
     @Override
-    public void sweepCarry(
-            Vector3f delta,
-            org.joml.Vector3fc up,
-            @Nullable com.lowdragmc.entitystudio.core.movement.MovementBase base,
-            SweepResult out) {
+    public void sweepCarry(Vector3f delta, Vector3fc up, @Nullable MovementBase base, SweepResult out) {
         if (delegate == null) {
             out.reset();
             return;
@@ -147,17 +146,15 @@ public final class ImpactRecorder implements MoveExecutor {
         recordAlong(delta, up, out);
     }
 
-    private void recordAlong(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {
-        if (com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up)) {
+    private void recordAlong(Vector3f delta, Vector3fc up, SweepResult out) {
+        if (MovementUtils.isWorldUp(up)) {
             record(delta, out.moved, out);
             return;
         }
-        Vector3f localDelta =
-                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up, new Vector3f(delta));
-        Vector3f localMoved =
-                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up, new Vector3f(out.moved));
+        Vector3f localDelta = MovementUtils.worldToLocal(up, new Vector3f(delta));
+        Vector3f localMoved = MovementUtils.worldToLocal(up, new Vector3f(out.moved));
         if (record(localDelta, localMoved, out)) {
-            com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up, normal);
+            MovementUtils.localToWorld(up, normal);
             attempted.set(delta);
             achieved.set(out.moved);
         }
@@ -170,12 +167,12 @@ public final class ImpactRecorder implements MoveExecutor {
     }
 
     @Override
-    public boolean isFree(org.joml.Vector3f offset) {
+    public boolean isFree(Vector3f offset) {
         return delegate != null && delegate.isFree(offset);
     }
 
     @Override
-    public float floorBelow(float maxDistance, org.joml.Vector3fc up) {
+    public float floorBelow(float maxDistance, Vector3fc up) {
         return delegate == null ? Float.POSITIVE_INFINITY : delegate.floorBelow(maxDistance, up);
     }
 
@@ -190,7 +187,7 @@ public final class ImpactRecorder implements MoveExecutor {
     }
 
     @Override
-    public void putDown(float distance, org.joml.Vector3fc up, SweepResult out) {
+    public void putDown(float distance, Vector3fc up, SweepResult out) {
         if (delegate == null) {
             out.reset();
             return;

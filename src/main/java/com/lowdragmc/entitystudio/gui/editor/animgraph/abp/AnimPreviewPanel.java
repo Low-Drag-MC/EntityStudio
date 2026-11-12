@@ -5,23 +5,28 @@ import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportPhysics;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
+import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
-import com.lowdragmc.entitystudio.gui.editor.view.PreviewGrid;
-import com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu;
-import com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay;
-import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
-import com.lowdragmc.entitystudio.gui.editor.view.ViewAxes;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
+import com.lowdragmc.entitystudio.gui.editor.view.*;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -32,6 +37,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -171,7 +177,7 @@ public class AnimPreviewPanel extends UIElement {
         // draws and advances every scene object — see ClipPreviewPanel for what taking it costs
         sceneEditor.scene.setBeforeWorldRender(scene -> drawGrid());
         // one invisible block so the world pass runs at all; see ClipPreviewPanel
-        sceneEditor.scene.setRenderedCore(List.of(new net.minecraft.core.BlockPos(0, -1, 0)));
+        sceneEditor.scene.setRenderedCore(List.of(new BlockPos(0, -1, 0)));
         sceneEditor.scene.setCameraYawAndPitch(35f, 15f);
         // a body to look at, not a rig to pose: no transform gizmo, no gizmo bar
         sceneEditor.disableTransformGizmo();
@@ -184,16 +190,12 @@ public class AnimPreviewPanel extends UIElement {
         // precisely to look at a body. The clip and montage editors carry the same entry.
         // and Persona's Floor: the ground the grid draws and a Foot Placement stands on
         sceneEditor.topBar.addChild(PreviewOptionsMenu.button(
-                viewOptionsId,
-                "es.preview.options",
-                List.of(
-                        com.lowdragmc.entitystudio.gui.editor.view.PreviewFloor.option(),
-                        PreviewStatsOverlay.option())));
+                viewOptionsId, "es.preview.options", List.of(PreviewFloor.option(), PreviewStatsOverlay.option())));
         ViewAxes.attachTo(sceneEditor.scene);
         // ⚠️ The same menu the prefab viewport has, because this is the viewport a physics chain is
         // actually tuned in: a gizmo an author cannot switch on where they are looking is one they
         // will conclude does not exist.
-        var gizmos = com.lowdragmc.entitystudio.gui.editor.view.GizmoOptions.button();
+        var gizmos = GizmoOptions.button();
         if (gizmos != null) {
             sceneEditor.topBar.addChild(gizmos);
         }
@@ -221,14 +223,13 @@ public class AnimPreviewPanel extends UIElement {
 
     /** Persona's Process Root Motion radio group, as the selector the clip editor already has. */
     private UIElement rootMotionProcessSelector() {
-        return new com.lowdragmc.lowdraglib2.gui.ui.elements.Selector<RootMotionPreview.Process>()
+        return new Selector<RootMotionPreview.Process>()
                 .setCandidates(List.of(RootMotionPreview.Process.values()))
                 .setValue(rootMotionProcess, false)
                 .setOnValueChanged(this::setRootMotionProcess)
                 .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style -> style.textAlignHorizontal(
-                                        com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal.LEFT)
-                                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER))
+                        .textStyle(style ->
+                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
                         .setText(candidate == null ? "---" : candidate.translationKey()))
                 .setId("es_abp_root_motion_process")
                 .layout(l -> l.width(62).height(14))
@@ -419,8 +420,7 @@ public class AnimPreviewPanel extends UIElement {
             // UE's preview mesh brings its physics asset, so a Rigid Body node simulates the moment it is placed; a
             // model
             // has no field for one here, so it is the asset made to preview this model (its editor's record), if any
-            component.setPhysicsAssetRef(
-                    com.lowdragmc.entitystudio.runtime.prefab.AssetRef.of(physicsAssetOf(subject)));
+            component.setPhysicsAssetRef(AssetRef.of(physicsAssetOf(subject)));
         }
         component.putNotifyService(PreviewPhotonFx.class, effects);
         if (effects != null) {
@@ -437,7 +437,7 @@ public class AnimPreviewPanel extends UIElement {
         // edits instantly and Event Graph edits never
         component.setLiveEventGraph(this::serializeLiveEventGraph);
         // the floor under the feet follows the View menu's Floor, frame by frame
-        component.setPreviewGround(com.lowdragmc.entitystudio.gui.editor.view.PreviewFloor::probe);
+        component.setPreviewGround(PreviewFloor::probe);
         previewTree = built.tree();
         driver = component;
         framesPending = 3;
@@ -459,19 +459,18 @@ public class AnimPreviewPanel extends UIElement {
      * model on import, or {@code ""}.
      */
     private static String physicsAssetOf(PreviewSubject subject) {
-        for (var entry : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.listRefs(
-                com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource.INSTANCE)) {
-            var path = com.lowdragmc.lowdraglib2.editor.resource.IResourcePath.parse(entry.getKey());
-            if (subject.equals(com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta.previewSubject(path))) {
+        for (var entry : AssetLookup.listRefs(PhysicsAssetResource.INSTANCE)) {
+            var path = IResourcePath.parse(entry.getKey());
+            if (subject.equals(EditorMeta.previewSubject(path))) {
                 return entry.getKey();
             }
         }
-        return com.lowdragmc.entitystudio.gui.editor.importer.ImportPhysics.madeWith(subject.sourceRef());
+        return ImportPhysics.madeWith(subject.sourceRef());
     }
 
     /** The wireframe ground plane and the owner's overlay, inside the scene's render pass. */
     private void drawGrid() {
-        if (sceneEditor == null || !com.lowdragmc.entitystudio.gui.editor.view.PreviewFloor.isShown()) {
+        if (sceneEditor == null || !PreviewFloor.isShown()) {
             return;
         }
         PoseStack poseStack = new PoseStack();
@@ -503,10 +502,7 @@ public class AnimPreviewPanel extends UIElement {
     @Nullable
     private CompoundTag serializeLiveEventGraph() {
         try {
-            return blueprint
-                    .eventGraph()
-                    .graphModel
-                    .serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+            return blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
         } catch (Exception e) {
             return null;
         }

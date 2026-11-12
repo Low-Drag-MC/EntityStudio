@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.nbt.CompoundTag;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 
@@ -119,9 +120,7 @@ class ImportSelectionTest {
                 .withItem(ImportedKind.ANIMATION, "走路", false, List.of("Walk", "走路", "Run"));
         assertEquals(selection, ImportSelection.fromTag(selection.toTag()));
         assertEquals(
-                ImportSelection.ALL,
-                ImportSelection.fromTag(new net.minecraft.nbt.CompoundTag()),
-                "nothing written reads as everything");
+                ImportSelection.ALL, ImportSelection.fromTag(new CompoundTag()), "nothing written reads as everything");
     }
 
     /**

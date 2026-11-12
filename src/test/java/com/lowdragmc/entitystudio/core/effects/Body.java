@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A body, as the effect layer sees one</b> — no world.
@@ -37,9 +39,9 @@ final class Body implements EffectComponent.EffectTarget {
     final ActiveEffects effects = new ActiveEffects(this);
     final List<String> cancelled = new ArrayList<>();
     /** Told of each tag as it goes on, after it went on — where a tag-triggered ability would start. */
-    java.util.function.Consumer<GameplayTag> onTagAdded = tag -> {};
+    Consumer<GameplayTag> onTagAdded = tag -> {};
     /** Told of each tag as it comes off — where a tag-held ability would be cancelled. */
-    java.util.function.Consumer<GameplayTag> onTagRemoved = tag -> {};
+    Consumer<GameplayTag> onTagRemoved = tag -> {};
 
     float nextRandom = 0f;
     /** Whether this copy decides — false for a client predicting, which may not take an effect off. */
@@ -155,7 +157,7 @@ final class Body implements EffectComponent.EffectTarget {
     }
 
     @Override
-    public int removeMatching(EffectQuery query, @org.jetbrains.annotations.Nullable String sparedId) {
+    public int removeMatching(EffectQuery query, @Nullable String sparedId) {
         return effects.removeMatching(query, sparedId);
     }
 

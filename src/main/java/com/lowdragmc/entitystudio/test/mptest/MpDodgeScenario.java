@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -366,7 +367,7 @@ public class MpDodgeScenario implements MPScenario {
      * reports a collision every tick on flat ground therefore never reaches its own walk speed, and
      * the size of its box is the first thing to ask about when it does.
      */
-    private static String body(@Nullable net.minecraft.world.entity.Entity entity) {
+    private static String body(@Nullable Entity entity) {
         if (entity == null) {
             return "no entity";
         }

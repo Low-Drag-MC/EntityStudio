@@ -2,11 +2,9 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import java.util.Arrays;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -31,10 +29,7 @@ class LayeredMovePriorityTest {
     private MoveMixMode generate(LayeredMoveGroup group) {
         input.dt = 0.05f;
         out.reset();
-        return group.generate(
-                        state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out)
-                ? out.mixMode
-                : null;
+        return group.generate(state, input, env, settings, new MovementMixer(), out) ? out.mixMode : null;
     }
 
     private static LayeredMove override(float speed, int priority) {
@@ -155,7 +150,7 @@ class LayeredMovePriorityTest {
             }
 
             generate(group);
-            assertEquals(9f, out.velocity.z, 1e-6f, "order " + java.util.Arrays.toString(order));
+            assertEquals(9f, out.velocity.z, 1e-6f, "order " + Arrays.toString(order));
         }
     }
 
@@ -165,10 +160,10 @@ class LayeredMovePriorityTest {
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(override(9f, 7));
 
-        var bytes = new com.lowdragmc.entitystudio.core.state.ESStateBytes(64);
+        var bytes = new ESStateBytes(64);
         group.write(bytes);
         LayeredMoveGroup decoded = new LayeredMoveGroup();
-        decoded.read(com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(bytes.toByteArray()));
+        decoded.read(ESStateBytes.reading(bytes.toByteArray()));
 
         assertEquals(7, decoded.moves().getFirst().priority);
     }

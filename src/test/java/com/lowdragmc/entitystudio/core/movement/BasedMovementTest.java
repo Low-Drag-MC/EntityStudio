@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
+import java.util.ArrayList;
+import java.util.List;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -24,7 +26,7 @@ class BasedMovementTest {
     private static final class Recording implements MoveExecutor {
 
         final Vector3f asked = new Vector3f();
-        final java.util.List<Vector3f> each = new java.util.ArrayList<>();
+        final List<Vector3f> each = new ArrayList<>();
         int sweeps;
 
         @Override

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorState;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -111,7 +112,7 @@ public class ClipTimelineView extends TimelineView {
 
     /** The clip's keyframes: every named curve's and every correction's. */
     @Override
-    protected void considerMoreSnaps(float[] best, float raw, float tolerance, @Nullable java.util.Set<?> exclude) {
+    protected void considerMoreSnaps(float[] best, float raw, float tolerance, @Nullable Set<?> exclude) {
         for (ClipDocument.Curve curve : clipState.document.curves()) {
             considerKeys(best, raw, tolerance, curve, exclude);
         }

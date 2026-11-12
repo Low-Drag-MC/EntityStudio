@@ -6,14 +6,24 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.state.ESStateValues;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -522,16 +532,13 @@ class MovementModifierTest {
         int[] starts = {0};
         int[] ends = {0};
         int handle = state.modifiers.queue(new CountingModifier(starts, ends, -1f));
-        com.lowdragmc.entitystudio.core.movement.MoveSolver.Scratch scratch =
-                new com.lowdragmc.entitystudio.core.movement.MoveSolver.Scratch();
+        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         // as the mover's tick asks for its settings — the call that decides whether to flush at all
-        com.lowdragmc.entitystudio.core.movement.MoveSolver.deriveSettings(
-                state, DT, SharedSettings.defaults(), scratch, contextFor(state));
+        MoveSolver.deriveSettings(state, DT, SharedSettings.defaults(), scratch, contextFor(state));
         assertEquals(1, starts[0]);
 
         state.modifiers.cancel(handle);
-        com.lowdragmc.entitystudio.core.movement.MoveSolver.deriveSettings(
-                state, DT, SharedSettings.defaults(), scratch, contextFor(state));
+        MoveSolver.deriveSettings(state, DT, SharedSettings.defaults(), scratch, contextFor(state));
         assertEquals(1, ends[0], "ended on the tick after, with nothing else in the group");
     }
 
@@ -562,12 +569,12 @@ class MovementModifierTest {
         restored.read(ESStateBytes.reading(wire.toByteArray()));
         Lifetime.EVENTS.clear();
 
-        java.util.List<MovementModifier> before = new java.util.ArrayList<>();
+        List<MovementModifier> before = new ArrayList<>();
         state.modifiers.startedInto(before);
         state.modifiers.copyFrom(restored);
         state.modifiers.rolledBack(before, contextFor(state));
 
-        assertEquals(java.util.List.of("start new", "end lost"), Lifetime.EVENTS);
+        assertEquals(List.of("start new", "end lost"), Lifetime.EVENTS);
         assertTrue(state.modifiers.cancel(kept), "the survivor answers to the handle it was queued under");
     }
 
@@ -587,14 +594,14 @@ class MovementModifierTest {
         snapshot.copyFrom(state.modifiers);
         state.modifiers.cancel(handle);
 
-        java.util.List<MovementModifier> before = new java.util.ArrayList<>();
+        List<MovementModifier> before = new ArrayList<>();
         state.modifiers.startedInto(before);
         state.modifiers.copyFrom(snapshot);
         state.modifiers.rolledBack(before, contextFor(state));
         state.modifiers.flush(DT, contextFor(state));
 
         assertEquals(
-                java.util.List.of("start stun"),
+                List.of("start stun"),
                 Lifetime.EVENTS,
                 "started once, and running: the restore brought back the one it had");
     }
@@ -661,10 +668,10 @@ class MovementModifierTest {
         state.modifiers.flush(DT, contextFor(state));
         state.modifiers.queue(SpeedCapModifier.of(1.5f, -1f).tagged(GameplayTag.of("cap")));
 
-        var schema = MoveState.schema(java.util.List.of());
+        var schema = MoveState.schema(List.of());
         BytesOnly disk = new BytesOnly();
         schema.save(state, schema.saveMask(), disk);
-        String saved = new String(disk.bytes.get("modifiers"), java.nio.charset.StandardCharsets.UTF_8);
+        String saved = new String(disk.bytes.get("modifiers"), StandardCharsets.UTF_8);
         assertTrue(
                 saved.contains(ScaledSpeedModifier.TYPE.id()) && saved.contains(SpeedCapModifier.TYPE.id()),
                 "both kinds are written by their ids");
@@ -681,8 +688,8 @@ class MovementModifierTest {
     }
 
     /** A save's named values, holding only the byte arrays — all a custom field writes. */
-    private static final class BytesOnly implements com.lowdragmc.entitystudio.core.state.ESStateValues {
-        final java.util.Map<String, byte[]> bytes = new java.util.HashMap<>();
+    private static final class BytesOnly implements ESStateValues {
+        final Map<String, byte[]> bytes = new HashMap<>();
 
         @Override
         public void putBytes(String name, byte[] value) {
@@ -730,7 +737,7 @@ class MovementModifierTest {
         public void putVec3(String name, float x, float y, float z) {}
 
         @Override
-        public boolean getVec3(String name, org.joml.Vector3f dest) {
+        public boolean getVec3(String name, Vector3f dest) {
             return false;
         }
     }
@@ -856,7 +863,7 @@ class MovementModifierTest {
      * back was read off the wire — made by this type's factory, not by the test.
      */
     private static final class Lifetime extends MovementModifier {
-        static final java.util.List<String> EVENTS = new java.util.ArrayList<>();
+        static final List<String> EVENTS = new ArrayList<>();
         static final MovementModifierType<Lifetime> TYPE =
                 MovementModifiers.register("es:test/lifetime", Lifetime::new);
 
@@ -883,10 +890,10 @@ class MovementModifierTest {
         }
 
         @Override
-        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {}
+        public void write(ESStateOut out) {}
 
         @Override
-        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {}
+        public void read(ESStateIn in) {}
 
         @Override
         public MovementModifier copy() {
@@ -927,10 +934,10 @@ class MovementModifierTest {
         }
 
         @Override
-        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {}
+        public void write(ESStateOut out) {}
 
         @Override
-        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {}
+        public void read(ESStateIn in) {}
 
         @Override
         public MovementModifier copy() {

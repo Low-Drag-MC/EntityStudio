@@ -3,30 +3,32 @@ package com.lowdragmc.entitystudio.test.gametest;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.ability.AbilityDef;
-import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
-import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
-import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
-import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
-import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
+import com.lowdragmc.entitystudio.core.ability.*;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
-import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.effects.EffectModifier;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
-import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
-import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
-import java.util.List;
+import com.lowdragmc.entitystudio.core.effects.*;
+import com.lowdragmc.entitystudio.core.tags.*;
+import com.lowdragmc.entitystudio.core.util.Subscription;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.ability.*;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagAddedTask;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An ability written in Java is the same ability</b> — doc 33 §20.
@@ -86,12 +88,11 @@ public class JavaAbilityGameTest {
     private static final String HOOKED_EACH = "estest:java_hooked_each";
 
     /** What {@link Hooked} was told, in order, and every object it was told on. */
-    private static final List<String> HOOKS = new java.util.ArrayList<>();
+    private static final List<String> HOOKS = new ArrayList<>();
 
-    private static final java.util.Set<Object> HOOKED_OBJECTS =
-            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private static final Set<Object> HOOKED_OBJECTS = Collections.newSetFromMap(new IdentityHashMap<>());
     /** The object each of {@link #HOOKS} was told on, in the same order. */
-    private static final List<Object> HOOKED_BY = new java.util.ArrayList<>();
+    private static final List<Object> HOOKED_BY = new ArrayList<>();
     /** Ones that throw as they are given, start over from their own end, keep their runs, and leave a task behind. */
     private static final String GIVE_THROWS = "estest:java_give_throws";
 
@@ -100,11 +101,11 @@ public class JavaAbilityGameTest {
     private static final String ABANDONS = "estest:java_abandons";
     private static final String RETRIGGERS_ONE = "estest:java_retriggers_one";
     /** The runs {@link Committer} was started as, and those it heard commit, in order. */
-    private static final List<AbilityActivation> STARTED = new java.util.ArrayList<>();
+    private static final List<AbilityActivation> STARTED = new ArrayList<>();
 
-    private static final List<AbilityActivation> COMMITTED = new java.util.ArrayList<>();
+    private static final List<AbilityActivation> COMMITTED = new ArrayList<>();
     /** What {@link RestartsFromEnd}'s own On End was told when it asked to start again. */
-    private static final List<Boolean> RESTARTED = new java.util.ArrayList<>();
+    private static final List<Boolean> RESTARTED = new ArrayList<>();
     /** The task {@link Abandons} left behind, when it threw. */
     private static Recording abandoned;
 
@@ -119,7 +120,7 @@ public class JavaAbilityGameTest {
     private static final String OWNED_A = "state.java.owned_a";
     private static final String OWNED_B = "state.java.owned_b";
     /** The effect handle each grant of {@link RecordsItsEffect} had when it was told it was given. */
-    private static final List<Integer> GIVEN_BY_EFFECT = new java.util.ArrayList<>();
+    private static final List<Integer> GIVEN_BY_EFFECT = new ArrayList<>();
     /** How many {@link #COUNTED} objects its factory has made. */
     private static final AtomicInteger FACTORY_CALLS = new AtomicInteger();
 
@@ -140,7 +141,7 @@ public class JavaAbilityGameTest {
     /** The task {@link LeavesABrokenTask} started after the broken one. */
     private static Recording left;
     /** The key {@link ThrowsWaitingForData} asked for its target data under. */
-    private static com.lowdragmc.entitystudio.core.ability.PredictionKey dataKey;
+    private static PredictionKey dataKey;
 
     /** Whether {@link #SET_OFF}'s grant read as running when {@link CutsIn} started, from inside its setting up. */
     private static Boolean setOffRunningWhenCutIn;
@@ -165,7 +166,7 @@ public class JavaAbilityGameTest {
     }
 
     /** Throws as it is let go. */
-    private static final class BreaksOnCancel implements com.lowdragmc.entitystudio.runtime.ability.AbilityTask {
+    private static final class BreaksOnCancel implements AbilityTask {
         @Override
         public void cancel() {
             throw new IllegalStateException("a task that breaks as it is let go");
@@ -319,8 +320,8 @@ public class JavaAbilityGameTest {
 
     /** On a client, what hears its run cancelled ends it and starts it again; it stops listening as each run ends. */
     private static class RestartsOnClientCancel extends Waiting {
-        @org.jetbrains.annotations.Nullable
-        private com.lowdragmc.entitystudio.core.util.Subscription heard;
+        @Nullable
+        private Subscription heard;
 
         @Override
         public void onActivate(AbilityActivation run) {
@@ -362,9 +363,9 @@ public class JavaAbilityGameTest {
     private static final String LEVEL_PARENT = "event.java.level";
     private static final String LEVEL_CHILD = "event.java.level.child";
     /** What the ninth round's abilities and listeners said, in the order they said it. */
-    private static final List<String> TOLD = new java.util.ArrayList<>();
+    private static final List<String> TOLD = new ArrayList<>();
     /** The run {@link EndsAnotherAsItEnds} ends as it ends. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private static AbilityActivation toEnd;
 
     /**
@@ -386,8 +387,7 @@ public class JavaAbilityGameTest {
         @Override
         public void onActivate(AbilityActivation run) {
             super.onActivate(run);
-            var wait = com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagAddedTask.waitGameplayTagAdd(
-                    run, GameplayTag.of(CHAIN_PARENT), null, false);
+            var wait = WaitGameplayTagAddedTask.waitGameplayTagAdd(run, GameplayTag.of(CHAIN_PARENT), null, false);
             wait.added.add(ignored -> TOLD.add("parent on"));
             run.beginTask(wait);
         }
@@ -424,7 +424,7 @@ public class JavaAbilityGameTest {
     private static final String SERVER_ON_PING = "estest:java_server_on_ping";
     private static final String KEPT_TAG = "state.java.kept";
     /** What {@link StartsAnotherAsItEnds} does as it ends. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private static Runnable toStart;
 
     /**
@@ -500,9 +500,9 @@ public class JavaAbilityGameTest {
 
     /** Throws what it is handed as it starts. */
     private static class ThrowsThat implements GameplayAbility {
-        private final java.util.function.Supplier<RuntimeException> thrown;
+        private final Supplier<RuntimeException> thrown;
 
-        ThrowsThat(java.util.function.Supplier<RuntimeException> thrown) {
+        ThrowsThat(Supplier<RuntimeException> thrown) {
             this.thrown = thrown;
         }
 
@@ -591,9 +591,9 @@ public class JavaAbilityGameTest {
 
     /** Breaks as it starts with what it is handed — an {@code Error}. */
     private static class BreaksThat implements GameplayAbility {
-        private final java.util.function.Supplier<? extends Error> thrown;
+        private final Supplier<? extends Error> thrown;
 
-        BreaksThat(java.util.function.Supplier<? extends Error> thrown) {
+        BreaksThat(Supplier<? extends Error> thrown) {
             this.thrown = thrown;
         }
 
@@ -669,14 +669,13 @@ public class JavaAbilityGameTest {
     }
 
     /** A task with a name, doing {@code onEnd} as it is ended. */
-    private static com.lowdragmc.entitystudio.runtime.ability.AbilityTask named(String name, Runnable onEnd) {
+    private static AbilityTask named(String name, Runnable onEnd) {
         return named(name, () -> {}, () -> {}, onEnd);
     }
 
     /** The same, doing {@code onConfirm} as it is confirmed from outside and {@code onCancel} as it is cancelled so. */
-    private static com.lowdragmc.entitystudio.runtime.ability.AbilityTask named(
-            String name, Runnable onConfirm, Runnable onCancel, Runnable onEnd) {
-        return new com.lowdragmc.entitystudio.runtime.ability.AbilityTask() {
+    private static AbilityTask named(String name, Runnable onConfirm, Runnable onCancel, Runnable onEnd) {
+        return new AbilityTask() {
             @Override
             public String instanceName() {
                 return name;
@@ -802,7 +801,7 @@ public class JavaAbilityGameTest {
         @Override
         public void onActivate(AbilityActivation run) {
             super.onActivate(run);
-            run.beginTask(new com.lowdragmc.entitystudio.runtime.ability.AbilityTask() {
+            run.beginTask(new AbilityTask() {
                 @Override
                 public void cancel() {
                     throw missing("a task's cancel");
@@ -869,7 +868,7 @@ public class JavaAbilityGameTest {
         @Override
         public void onActivate(AbilityActivation run) {
             super.onActivate(run);
-            run.putLatentAction(java.util.UUID.randomUUID(), () -> {
+            run.putLatentAction(UUID.randomUUID(), () -> {
                 throw new IllegalStateException("a wait that breaks as it is let go");
             });
             left = new Recording();
@@ -915,7 +914,7 @@ public class JavaAbilityGameTest {
     }
 
     /** A task that says whether it was let go. */
-    private static final class Recording implements com.lowdragmc.entitystudio.runtime.ability.AbilityTask {
+    private static final class Recording implements AbilityTask {
         boolean cancelled;
 
         @Override
@@ -1094,7 +1093,7 @@ public class JavaAbilityGameTest {
         }
 
         @Override
-        public boolean onCustomScriptEvent(AbilityActivation run, String name, java.util.Map<String, Object> args) {
+        public boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args) {
             EVENTS.incrementAndGet();
             return true;
         }
@@ -1281,15 +1280,15 @@ public class JavaAbilityGameTest {
         SERVER_STARTED_MADE.set(0);
         GameplayAbilities.define(
                 SERVER_STARTED,
-                AbilitySettings.NONE.withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(
-                        com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED)),
+                AbilitySettings.NONE.withNet(
+                        AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)),
                 () -> {
                     SERVER_STARTED_MADE.incrementAndGet();
                     return new Waiting();
                 });
         GameplayAbilities.define(ENDS_AS_IT_STARTS, EndsAsItStarts::new);
-        AbilitySettings serverStarted = AbilitySettings.NONE.withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(
-                com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED));
+        AbilitySettings serverStarted = AbilitySettings.NONE.withNet(
+                AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED));
         GameplayAbilities.define(BREAKS_ON_CLIENT, serverStarted, BreaksOnClient::new);
         GameplayAbilities.define(
                 SERVER_OWNING_K,
@@ -1351,10 +1350,8 @@ public class JavaAbilityGameTest {
         GameplayAbilities.define(RETRIGGER_LETS_GO, perActorRetriggering, LetsItsBodyGoAsItEnds::new);
         GameplayAbilities.define(
                 SERVER_RETRIGGER_LETS_GO,
-                perActorRetriggering.withNet(perActorRetriggering
-                        .net()
-                        .withExecutionPolicy(
-                                com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED)),
+                perActorRetriggering.withNet(
+                        perActorRetriggering.net().withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)),
                 LetsItsBodyGoAsItEnds::new);
         GameplayAbilities.define(
                 OWNS_FIRSTS,
@@ -1388,8 +1385,7 @@ public class JavaAbilityGameTest {
                 SERVER_OWNING_LETS_GO,
                 AbilitySettings.of(null, null, GameplayTagContainer.parse(LETGO_TAG), null, null, "", "")
                         .withNet(AbilityNetSettings.DEFAULT
-                                .withExecutionPolicy(
-                                        com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED)
+                                .withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)
                                 .withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR)),
                 LetsItsBodyGoAsItEnds::new);
         GameplayAbilities.define(
@@ -1612,7 +1608,7 @@ public class JavaAbilityGameTest {
                 Waiting::new);
     }
 
-    private record Fixture(net.minecraft.world.entity.Entity pig, AbilitySystemComponent system) {}
+    private record Fixture(Entity pig, AbilitySystemComponent system) {}
 
     private static Fixture body(GameTestHelper helper, String... granted) {
         register();
@@ -1728,12 +1724,12 @@ public class JavaAbilityGameTest {
     public static void itsTagGatesAreCheckedBeforeItIsEntered(GameTestHelper helper) {
         Fixture f = body(helper, GATED);
         int handle = handle(f, GATED);
-        f.system.addLooseTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(BLOCKING_TAG));
+        f.system.addLooseTag(GameplayTag.of(BLOCKING_TAG));
 
         assertTrue(helper, "it is refused while stunned", !f.system.tryActivateAbility(handle));
         assertEq(helper, "and its body never ran", 0f, ACTIVATIONS.get(), EPS);
 
-        f.system.removeLooseTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(BLOCKING_TAG));
+        f.system.removeLooseTag(GameplayTag.of(BLOCKING_TAG));
         assertTrue(helper, "and runs once it is not", f.system.tryActivateAbility(handle));
         assertEq(helper, "with its body running", 1f, ACTIVATIONS.get(), EPS);
         helper.succeed();
@@ -1766,7 +1762,7 @@ public class JavaAbilityGameTest {
                 !f.system.abilityNamed(UNRELATED).isActive());
 
         f.system.endAbility(handle(f, OPENER), false);
-        f.system.addLooseTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CHAIN_TAG));
+        f.system.addLooseTag(GameplayTag.of(CHAIN_TAG));
         assertTrue(helper, "chained, a swing starts again", f.system.tryActivateAbilitiesByTag(swing, true));
         assertTrue(
                 helper,
@@ -1781,7 +1777,7 @@ public class JavaAbilityGameTest {
                         .activatableAbilitiesWithAllTags(GameplayTagContainer.parse("ability.swing.opener"), false)
                         .stream()
                         .allMatch(spec -> OPENER.equals(spec.def().id())));
-        f.system.removeLooseTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CHAIN_TAG));
+        f.system.removeLooseTag(GameplayTag.of(CHAIN_TAG));
         helper.succeed();
     }
 
@@ -2094,8 +2090,7 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "asked again, it is refused",
-                !f.system.internalTryActivateAbility(
-                        handle, com.lowdragmc.entitystudio.core.ability.PredictionKey.NONE, null));
+                !f.system.internalTryActivateAbility(handle, PredictionKey.NONE, null));
         assertTrue(
                 helper,
                 "⭐ its run ended, and the grant went with it",
@@ -2238,11 +2233,10 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper);
         EffectDef granting = EffectDef.builder("estest:java_grants_recorder")
                 .lasting(30f)
-                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantAbilities(
-                        List.of(com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantAbilities.AbilityGrant.of(
-                                GIVE_RECORDER))))
+                .component(new EffectComponents.GrantAbilities(
+                        List.of(EffectComponents.GrantAbilities.AbilityGrant.of(GIVE_RECORDER))))
                 .build();
-        int effect = f.system.applyEffect(com.lowdragmc.entitystudio.core.effects.EffectSpec.of(granting), 0);
+        int effect = f.system.applyEffect(EffectSpec.of(granting), 0);
         assertTrue(helper, "the effect is on", effect > 0);
         assertTrue(helper, "⭐ the grant was given knowing it", GIVEN_BY_EFFECT.equals(List.of(effect)));
         helper.succeed();
@@ -2345,9 +2339,7 @@ public class JavaAbilityGameTest {
         int handle = handle(f, SET_OFF_ONE);
         boolean[] ended = {true};
         f.system.addTagListener(
-                GameplayTag.of(OWNED_F),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
-                (tag, now, was) -> {
+                GameplayTag.of(OWNED_F), GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (tag, now, was) -> {
                     if (now > 0) {
                         ended[0] = f.system.primaryInstance(handle).end(false);
                     }
@@ -2378,9 +2370,7 @@ public class JavaAbilityGameTest {
         int handle = handle(f, HOOKED_OWNING);
         boolean[] revoked = {false};
         f.system.addTagListener(
-                GameplayTag.of(OWNED_G),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
-                (tag, now, was) -> {
+                GameplayTag.of(OWNED_G), GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (tag, now, was) -> {
                     if (now > 0) {
                         revoked[0] = f.system.revokeAbility(handle);
                     }
@@ -2410,14 +2400,11 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper, SET_OFF_ONE);
         int handle = handle(f, SET_OFF_ONE);
         GameplayTag owned = GameplayTag.of(OWNED_F);
-        f.system.addTagListener(
-                owned,
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
-                (tag, now, was) -> {
-                    if (now > 0) {
-                        f.system.owner().tree().destroy();
-                    }
-                });
+        f.system.addTagListener(owned, GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (tag, now, was) -> {
+            if (now > 0) {
+                f.system.owner().tree().destroy();
+            }
+        });
         f.system.tryActivateAbility(handle);
         assertTrue(helper, "⭐ its body never ran", ACTIVATIONS.get() == 0 && ENDS.get() == 0);
         assertTrue(helper, "and its tag came off", !f.system.hasTag(owned));
@@ -2523,8 +2510,8 @@ public class JavaAbilityGameTest {
     public static void aTagListenerTakenOutByAnotherIsNotToldAfterIt(GameTestHelper helper) {
         Fixture f = body(helper);
         GameplayTag tag = GameplayTag.of("state.java.told");
-        var type = com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
-        List<String> told = new java.util.ArrayList<>();
+        var type = GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
+        List<String> told = new ArrayList<>();
         AbilitySystemComponent.TagRegistration second =
                 f.system.addTagListener(tag, type, (t, now, was) -> told.add("second"));
         f.system.addTagListener(tag, type, (t, now, was) -> {
@@ -2571,7 +2558,7 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper);
         GameplayTag ping = GameplayTag.of(PING);
         GameplayTag above = GameplayTag.of("event.java");
-        List<String> told = new java.util.ArrayList<>();
+        List<String> told = new ArrayList<>();
         f.system.addEventListener(above, event -> {
             told.add("above");
             f.system.addEventListener(ping, later -> told.add("added by one under"));
@@ -2602,9 +2589,9 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aRunsSignalListenerTakenOutByAnotherIsNotToldAfterIt(GameTestHelper helper) {
         Fixture f = body(helper);
-        var key = new com.lowdragmc.entitystudio.core.ability.PredictionKey(9, 0, false);
-        var pressed = com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent.INPUT_PRESSED;
-        List<String> told = new java.util.ArrayList<>();
+        var key = new PredictionKey(9, 0, false);
+        var pressed = GenericReplicatedEvent.INPUT_PRESSED;
+        List<String> told = new ArrayList<>();
         // the last added is told first, as Unreal's native broadcast goes (MulticastDelegateBase.h:299)
         Runnable second = f.system.addReplicatedEventListener(pressed, 1, key, () -> told.add("second press"));
         f.system.addReplicatedEventListener(pressed, 1, key, () -> {
@@ -2631,7 +2618,7 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aConfirmWaiterTakenBackByAnotherIsNotToldAfterIt(GameTestHelper helper) {
         Fixture f = body(helper);
-        List<String> told = new java.util.ArrayList<>();
+        List<String> told = new ArrayList<>();
         Runnable[] second = new Runnable[1];
         f.system.addGenericLocalConfirmCallback(() -> {
             told.add("first confirm");
@@ -2656,7 +2643,7 @@ public class JavaAbilityGameTest {
     public static void aCommitListenerTakenOutByAnotherIsNotToldAfterIt(GameTestHelper helper) {
         Fixture f = body(helper, COMMITTER);
         int handle = handle(f, COMMITTER);
-        List<String> told = new java.util.ArrayList<>();
+        List<String> told = new ArrayList<>();
         Runnable second = f.system.onAbilityCommitted(spec -> told.add("second"));
         f.system.onAbilityCommitted(spec -> {
             told.add("first");
@@ -2687,13 +2674,11 @@ public class JavaAbilityGameTest {
         assertTrue(helper, "the owner has the grant", owner.ability(handle) != null);
         int made = SERVER_STARTED_MADE.get();
         owner.setEnabled(false);
-        owner.clientActivateAbilitySucceed(
-                handle, new com.lowdragmc.entitystudio.core.ability.PredictionKey(7, 0, true), null);
+        owner.clientActivateAbilitySucceed(handle, new PredictionKey(7, 0, true), null);
         assertEq(helper, "⭐ nothing was made for it", made, SERVER_STARTED_MADE.get());
         assertTrue(helper, "and nothing runs", !owner.ability(handle).isActive() && ACTIVATIONS.get() == 0);
         owner.setEnabled(true);
-        owner.clientActivateAbilitySucceed(
-                handle, new com.lowdragmc.entitystudio.core.ability.PredictionKey(8, 0, true), null);
+        owner.clientActivateAbilitySucceed(handle, new PredictionKey(8, 0, true), null);
         assertTrue(
                 helper,
                 "switched on, the server's next start runs here",
@@ -2717,8 +2702,7 @@ public class JavaAbilityGameTest {
         AbilityCopies.tell(server, owner);
         boolean threw = false;
         try {
-            owner.clientActivateAbilitySucceed(
-                    handle, new com.lowdragmc.entitystudio.core.ability.PredictionKey(11, 0, true), null);
+            owner.clientActivateAbilitySucceed(handle, new PredictionKey(11, 0, true), null);
         } catch (RuntimeException unexpected) {
             threw = true;
         }
@@ -2743,15 +2727,12 @@ public class JavaAbilityGameTest {
         int handle = server.grantAbility(GameplayAbilities.def(SERVER_OWNING_K), 1);
         AbilityCopies.tell(server, owner);
         owner.addTagListener(
-                GameplayTag.of(OWNED_K),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
-                (tag, now, was) -> {
+                GameplayTag.of(OWNED_K), GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (tag, now, was) -> {
                     if (now > 0) {
                         owner.setEnabled(false);
                     }
                 });
-        owner.clientActivateAbilitySucceed(
-                handle, new com.lowdragmc.entitystudio.core.ability.PredictionKey(12, 0, true), null);
+        owner.clientActivateAbilitySucceed(handle, new PredictionKey(12, 0, true), null);
         assertTrue(
                 helper,
                 "its run never began",
@@ -2833,7 +2814,7 @@ public class JavaAbilityGameTest {
         AbilityCopies.tell(server, owner);
         assertTrue(helper, "the owner predicts it", owner.tryActivateAbility(handle));
         AbilityActivation run = owner.activation(handle);
-        List<String> told = new java.util.ArrayList<>();
+        List<String> told = new ArrayList<>();
         Runnable second = run.onConfirm(() -> told.add("second"));
         run.onConfirm(() -> {
             told.add("first");
@@ -2855,11 +2836,11 @@ public class JavaAbilityGameTest {
         int handle = handle(f, WAITING);
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
         var key = f.system.activation(handle).activationKey();
-        var data = com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.EMPTY;
+        var data = TargetDataHandle.EMPTY;
         var aimed = GameplayTag.of("event.java.aimed");
-        var pressed = com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent.INPUT_PRESSED;
-        List<String> told = new java.util.ArrayList<>();
-        List<Runnable> taken = new java.util.ArrayList<>();
+        var pressed = GenericReplicatedEvent.INPUT_PRESSED;
+        List<String> told = new ArrayList<>();
+        List<Runnable> taken = new ArrayList<>();
 
         // the data arriving, then told again on asking, alone and with everything else
         // each time the last added is told first, as Unreal's native broadcast goes, and takes the other out
@@ -2939,10 +2920,7 @@ public class JavaAbilityGameTest {
     public static void anInstantAbilityGivenToRunOnceGoesOnceItsStartHasReturned(GameTestHelper helper) {
         Fixture f = body(helper);
         int handle = f.system.grantAbilityAndActivateOnce(
-                GameplayAbilities.def(ENDS_AS_IT_STARTS),
-                1,
-                com.lowdragmc.entitystudio.core.ability.AbilitySpec.NO_INPUT,
-                null);
+                GameplayAbilities.def(ENDS_AS_IT_STARTS), 1, AbilitySpec.NO_INPUT, null);
         assertTrue(helper, "it was given and run", handle > 0);
         assertEq(
                 helper,
@@ -2963,14 +2941,11 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper, SET_OFF_ONE);
         int handle = handle(f, SET_OFF_ONE);
         GameplayTag owned = GameplayTag.of(OWNED_F);
-        f.system.addTagListener(
-                owned,
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
-                (tag, now, was) -> {
-                    if (now > 0) {
-                        f.system.setEnabled(false);
-                    }
-                });
+        f.system.addTagListener(owned, GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (tag, now, was) -> {
+            if (now > 0) {
+                f.system.setEnabled(false);
+            }
+        });
         f.system.tryActivateAbility(handle);
         assertEq(helper, "⭐ its body never ran", 0, ACTIVATIONS.get());
         assertTrue(
@@ -3013,14 +2988,11 @@ public class JavaAbilityGameTest {
         int handle = handle(f, HOOKED_OWNING_J);
         GameplayTag owned = GameplayTag.of(OWNED_J);
         boolean[] revoked = {false};
-        f.system.addTagListener(
-                owned,
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
-                (tag, now, was) -> {
-                    if (now > 0) {
-                        revoked[0] = f.system.revokeAbility(handle);
-                    }
-                });
+        f.system.addTagListener(owned, GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (tag, now, was) -> {
+            if (now > 0) {
+                revoked[0] = f.system.revokeAbility(handle);
+            }
+        });
         boolean threw = false;
         try {
             f.system.tryActivateAbility(handle);
@@ -3050,9 +3022,7 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper, HOOKED_OWNING);
         int handle = handle(f, HOOKED_OWNING);
         f.system.addTagListener(
-                GameplayTag.of(OWNED_G),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
-                (tag, now, was) -> {
+                GameplayTag.of(OWNED_G), GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (tag, now, was) -> {
                     if (now > 0) {
                         f.system.revokeAbility(handle);
                         f.system.owner().tree().destroy();
@@ -3114,9 +3084,9 @@ public class JavaAbilityGameTest {
         f.system.removeLooseTag(
                 GameplayTag.of(OWNED_H),
                 1,
-                com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings.replicateActivationOwnedTags
-                        ? com.lowdragmc.entitystudio.core.ability.TagReplicationState.COUNT_TO_OWNER
-                        : com.lowdragmc.entitystudio.core.ability.TagReplicationState.NONE);
+                AbilitySystemSettings.replicateActivationOwnedTags
+                        ? TagReplicationState.COUNT_TO_OWNER
+                        : TagReplicationState.NONE);
         boolean threw = false;
         try {
             f.system.tryActivateAbility(handle);
@@ -3155,8 +3125,8 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "the throw was said by the side and the event",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("bound-event-close-threw-server-"
-                        + AbilitySystemComponent.ON_TAG_CHANGED.id() + "#" + UnbindBreaks.class.getName()));
+                WarnOnce.saidAny("bound-event-close-threw-server-" + AbilitySystemComponent.ON_TAG_CHANGED.id() + "#"
+                        + UnbindBreaks.class.getName()));
         helper.succeed();
     }
 
@@ -3213,21 +3183,16 @@ public class JavaAbilityGameTest {
         int handle = handle(f, OWNS_TWO);
         GameplayTag a = GameplayTag.of(OWNED_A);
         GameplayTag b = GameplayTag.of(OWNED_B);
-        f.system.addTagListener(
-                a,
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
-                (tag, now, was) -> {
-                    if (now == 0) {
-                        throw new IllegalStateException("a listener that breaks as the tag goes");
-                    }
-                });
-        f.system.addTagListener(
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
-                (tag, now, was) -> {
-                    if (tag.equals(b) && now == 0) {
-                        throw new IllegalStateException("a listener to every tag that breaks as one goes");
-                    }
-                });
+        f.system.addTagListener(a, GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (tag, now, was) -> {
+            if (now == 0) {
+                throw new IllegalStateException("a listener that breaks as the tag goes");
+            }
+        });
+        f.system.addTagListener(GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (tag, now, was) -> {
+            if (tag.equals(b) && now == 0) {
+                throw new IllegalStateException("a listener to every tag that breaks as one goes");
+            }
+        });
         assertTrue(
                 helper,
                 "it runs, holding both",
@@ -3241,9 +3206,8 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "each throw was said",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("asc-tag-listener-threw-server-" + OWNED_A + "#")
-                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "asc-tag-listener-threw-server-" + OWNED_B + "#"));
+                WarnOnce.saidAny("asc-tag-listener-threw-server-" + OWNED_A + "#")
+                        && WarnOnce.saidAny("asc-tag-listener-threw-server-" + OWNED_B + "#"));
         assertTrue(helper, "it runs again", f.system.tryActivateAbility(handle));
         helper.succeed();
     }
@@ -3359,9 +3323,7 @@ public class JavaAbilityGameTest {
         AbilityCopies.Answering server = AbilityCopies.loaded(new AbilityCopies.Answering());
         int handle = server.grantAbility(GameplayAbilities.def(SERVER_OWNING_K), 1);
         server.addTagListener(
-                GameplayTag.of(OWNED_K),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
-                (tag, now, was) -> {
+                GameplayTag.of(OWNED_K), GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (tag, now, was) -> {
                     if (now > 0) {
                         server.setEnabled(false);
                     }
@@ -3408,16 +3370,14 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAuthoritysObjectSwitchedOffTellsItsOwnerWhatGoesBeforeIt(GameTestHelper helper) {
         register();
-        var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
+        var root = new ESObject();
         AbilitySystemComponent before = new AbilitySystemComponent();
         root.addComponent(before);
-        var below = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
+        var below = new ESObject();
         root.addChild(below);
         AbilityCopies.Answering server = new AbilityCopies.Answering();
         below.addComponent(server);
-        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(ESGameTestHelpers.clipLibrary())
-                .editor(true)
-                .adopt(root);
+        PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(root);
         int handle = server.grantAbility(GameplayAbilities.def(SERVER_STARTED), 1);
         assertTrue(helper, "it starts it for its player", server.tryActivateAbility(handle));
         int key = server.activation(handle).activationKey().current();
@@ -3453,16 +3413,16 @@ public class JavaAbilityGameTest {
         int handle = server.grantAbility(GameplayAbilities.def(WAITING), 1);
         for (String how : List.of("an object above it switched off", "its tree thrown away", "its branch taken out")) {
             // root → branch (told first: another ability system) → leaf (the owner's copy)
-            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
-            var branch = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
+            var root = new ESObject();
+            var branch = new ESObject();
             root.addChild(branch);
             AbilitySystemComponent before = new AbilitySystemComponent();
             branch.addComponent(before);
-            var leaf = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
+            var leaf = new ESObject();
             branch.addChild(leaf);
             AbilityCopies.Telling owner = new AbilityCopies.Telling();
             leaf.addComponent(owner);
-            var tree = com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(ESGameTestHelpers.clipLibrary())
+            var tree = PrefabInstance.in(ESGameTestHelpers.clipLibrary())
                     .editor(true)
                     .adopt(root);
             AbilityCopies.tell(server, owner);
@@ -3505,8 +3465,8 @@ public class JavaAbilityGameTest {
         AbilityCopies.Copy client = AbilityCopies.loaded(new AbilityCopies.Copy(false));
         GameplayTag child = GameplayTag.of(CHAIN_CHILD);
         GameplayTag parent = GameplayTag.of(CHAIN_PARENT);
-        var type = com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
-        List<String> expected = new java.util.ArrayList<>();
+        var type = GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
+        List<String> expected = new ArrayList<>();
         for (String path : List.of(
                 "loose on",
                 "loose off",
@@ -3517,7 +3477,7 @@ public class JavaAbilityGameTest {
                 "told on",
                 "told off")) {
             AbilitySystemComponent system = path.startsWith("told") ? client : f.system;
-            List<AbilitySystemComponent.TagRegistration> mine = new java.util.ArrayList<>();
+            List<AbilitySystemComponent.TagRegistration> mine = new ArrayList<>();
             mine.add(system.addTagListener(child, type, (t, now, was) -> {
                 TOLD.add(path + ": child");
                 mine.add(system.addTagListener(
@@ -3580,7 +3540,7 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper, OWNS_TWO);
         GameplayTag a = GameplayTag.of(OWNED_A);
         GameplayTag b = GameplayTag.of(OWNED_B);
-        var type = com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
+        var type = GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
         // on both, as which of the two comes off first is the container's to say
         f.system.addTagListener(a, type, (t, now, was) -> {
             if (now == 0) {
@@ -3601,14 +3561,14 @@ public class JavaAbilityGameTest {
         f.system.activation(handle).end(false);
         EffectDef granting = EffectDef.builder("estest:java_grants_two")
                 .lasting(30f)
-                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantTagsToTarget(both))
+                .component(new EffectComponents.GrantTagsToTarget(both))
                 .build();
-        f.system.removeEffect(f.system.applyEffect(com.lowdragmc.entitystudio.core.effects.EffectSpec.of(granting), 0));
+        f.system.removeEffect(f.system.applyEffect(EffectSpec.of(granting), 0));
         EffectDef cueing = EffectDef.builder("estest:java_cues_two")
                 .lasting(30f)
-                .cue(com.lowdragmc.entitystudio.core.effects.EffectCue.of(both))
+                .cue(EffectCue.of(both))
                 .build();
-        f.system.removeEffect(f.system.applyEffect(com.lowdragmc.entitystudio.core.effects.EffectSpec.of(cueing), 0));
+        f.system.removeEffect(f.system.applyEffect(EffectSpec.of(cueing), 0));
         f.system.addLooseTag(a);
         f.system.addLooseTag(b);
         f.system.removeLooseGameplayTags(null, both, false);
@@ -3616,23 +3576,22 @@ public class JavaAbilityGameTest {
         // (GameplayEffect.cpp:4971)
         EffectDef dormant = EffectDef.builder("estest:java_dormant_two")
                 .lasting(30f)
-                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.TargetTagRequirements(
+                .component(new EffectComponents.TargetTagRequirements(
                         null,
                         new GameplayTagRequirements(
                                 GameplayTagContainer.EMPTY,
                                 GameplayTagContainer.parse(BLOCKING_TAG),
-                                com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.EMPTY),
+                                GameplayTagQuery.EMPTY),
                         null))
-                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantTagsToTarget(both))
+                .component(new EffectComponents.GrantTagsToTarget(both))
                 .build();
-        f.system.applyEffect(com.lowdragmc.entitystudio.core.effects.EffectSpec.of(dormant), 0);
+        f.system.applyEffect(EffectSpec.of(dormant), 0);
         f.system.addLooseTag(GameplayTag.of(BLOCKING_TAG));
         frameThenTick(f.pig);
         // and an application's own tags on top of its effect's, as it comes off (GameplayEffect.cpp:4972)
         EffectDef plain =
                 EffectDef.builder("estest:java_plain_lasting").lasting(30f).build();
-        f.system.removeEffect(f.system.applyEffect(
-                com.lowdragmc.entitystudio.core.effects.EffectSpec.of(plain).addDynamicGrantedTags(both), 0));
+        f.system.removeEffect(f.system.applyEffect(EffectSpec.of(plain).addDynamicGrantedTags(both), 0));
         assertEq(helper, "each of the six took both off", 12, TOLD.size());
         assertTrue(
                 helper,
@@ -3652,8 +3611,8 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper, ORDERED);
         GameplayTag tag = GameplayTag.of(ORDER_TAG);
         GameplayTag parent = GameplayTag.of(ORDER_PARENT);
-        var coming = com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
-        var counting = com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE;
+        var coming = GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
+        var counting = GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE;
         f.system.addTagListener(tag, coming, (t, now, was) -> TOLD.add("its own, coming 1"));
         f.system.addTagListener(tag, counting, (t, now, was) -> TOLD.add("its own, counting 1"));
         f.system.addTagListener(tag, coming, (t, now, was) -> TOLD.add("its own, coming 2"));
@@ -3714,10 +3673,10 @@ public class JavaAbilityGameTest {
     public static void aListenerRegisteredTwiceLosesOnlyTheRegistrationTakenOut(GameTestHelper helper) {
         Fixture f = body(helper);
         GameplayTag tag = GameplayTag.of("state.java.twice");
-        var type = com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
+        var type = GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
         int listening = f.system.tagListenerCount();
         AbilitySystemComponent.TagRegistration[] second = new AbilitySystemComponent.TagRegistration[1];
-        com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.Listener same = (t, now, was) -> {
+        GameplayTagCountContainer.Listener same = (t, now, was) -> {
             TOLD.add("tag");
             f.system.removeTagListener(second[0]); // the second, told first as the last added
         };
@@ -3740,7 +3699,7 @@ public class JavaAbilityGameTest {
 
         GameplayTag everyTag = GameplayTag.of("state.java.twice_every");
         AbilitySystemComponent.TagRegistration[] secondEvery = new AbilitySystemComponent.TagRegistration[1];
-        com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.Listener every = (t, now, was) -> {
+        GameplayTagCountContainer.Listener every = (t, now, was) -> {
             if (t.equals(everyTag)) {
                 TOLD.add("every tag");
                 f.system.removeTagListener(secondEvery[0]);
@@ -3790,18 +3749,18 @@ public class JavaAbilityGameTest {
                     List.of("an object above it switched off", "its tree thrown away", "its branch taken out")) {
                 String said = (authority ? "the authority, " : "a client copy, ") + how;
                 // root → branch (told first: another ability system) → leaf (the copy)
-                var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
-                var branch = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
+                var root = new ESObject();
+                var branch = new ESObject();
                 root.addChild(branch);
                 AbilitySystemComponent before = new AbilitySystemComponent();
                 branch.addComponent(before);
-                var leaf = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
+                var leaf = new ESObject();
                 branch.addChild(leaf);
                 AbilityCopies.Telling owner = authority ? null : new AbilityCopies.Telling();
                 AbilityCopies.Answering answering = authority ? new AbilityCopies.Answering() : null;
                 AbilitySystemComponent system = authority ? answering : owner;
                 leaf.addComponent(system);
-                var tree = com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(ESGameTestHelpers.clipLibrary())
+                var tree = PrefabInstance.in(ESGameTestHelpers.clipLibrary())
                         .editor(true)
                         .adopt(root);
                 int remote;
@@ -3812,7 +3771,7 @@ public class JavaAbilityGameTest {
                     AbilityCopies.tell(server, owner);
                     remote = serverStarted;
                 }
-                List<String> reasons = new java.util.ArrayList<>();
+                List<String> reasons = new ArrayList<>();
                 toStart = () -> {
                     reasons.add(system.whyNotActivate(remote));
                     system.tryActivateAbility(remote);
@@ -3854,7 +3813,7 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper);
         GameplayTag child = GameplayTag.of(CHAIN_CHILD);
         GameplayTag parent = GameplayTag.of(CHAIN_PARENT);
-        var type = com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
+        var type = GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
         f.system.addTagListener(child, type, (t, now, was) -> {
             if (now > 0) {
                 f.system.removeLooseTag(child);
@@ -3881,7 +3840,7 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void oneThatThrowsCostsNobodyElseTheirTelling(GameTestHelper helper) {
         Fixture f = body(helper, BREAKS_ON_CHILD, SAYS_ON_CHILD, BREAKS_ON_PING, SAYS_ON_PING);
-        var type = com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
+        var type = GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
         f.system.addTagListener(GameplayTag.of(CHAIN_PARENT), type, (t, now, was) -> TOLD.add("the parent's listener"));
         boolean threw = false;
         try {
@@ -3954,8 +3913,7 @@ public class JavaAbilityGameTest {
         register();
         AbilityCopies.Answering server = AbilityCopies.loaded(new AbilityCopies.Answering());
         int handle = server.grantAbility(GameplayAbilities.def(WAITING), 1);
-        server.serverTryActivateAbility(
-                handle, false, new com.lowdragmc.entitystudio.core.ability.PredictionKey(21, 0, false), null);
+        server.serverTryActivateAbility(handle, false, new PredictionKey(21, 0, false), null);
         assertTrue(
                 helper,
                 "it runs under the owner's key",
@@ -4015,31 +3973,29 @@ public class JavaAbilityGameTest {
         GameplayTag tag = GameplayTag.of("state.java.layered");
         f.system.addTagListener(
                 tag,
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
+                GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
                 (t, now, was) -> TOLD.add(was + " to " + now));
-        f.system.addLooseTag(tag, 1, com.lowdragmc.entitystudio.core.ability.TagReplicationState.NONE);
-        f.system.addLooseTag(tag, 1, com.lowdragmc.entitystudio.core.ability.TagReplicationState.TAG_ONLY);
-        f.system.removeLooseTag(tag, 2, com.lowdragmc.entitystudio.core.ability.TagReplicationState.NONE);
+        f.system.addLooseTag(tag, 1, TagReplicationState.NONE);
+        f.system.addLooseTag(tag, 1, TagReplicationState.TAG_ONLY);
+        f.system.removeLooseTag(tag, 2, TagReplicationState.NONE);
         assertEq(helper, "⭐ one step down from two layers", List.of("0 to 1", "1 to 2", "2 to 0"), TOLD);
         // two tags filed again in turn: the second is moved after the first's taking off, which must not wake the
         // layers
         GameplayTag too = GameplayTag.of("state.java.layered_too");
         EffectDef granting = EffectDef.builder("estest:java_grants_layered")
                 .lasting(30f)
-                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantTagsToTarget(
+                .component(new EffectComponents.GrantTagsToTarget(
                         GameplayTagContainer.parse("state.java.layered,state.java.layered_too")))
                 .build();
-        f.system.applyEffect(com.lowdragmc.entitystudio.core.effects.EffectSpec.of(granting), 0);
+        f.system.applyEffect(EffectSpec.of(granting), 0);
         TOLD.clear();
-        f.system.addTagListener(
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
-                (t, now, was) -> {
-                    if (t.equals(tag) || t.equals(too)) {
-                        TOLD.add(t.name() + " " + was + " to " + now);
-                    }
-                });
-        f.system.setReplicationMode(com.lowdragmc.entitystudio.core.ability.EffectReplicationMode.MIXED);
-        f.system.setReplicationMode(com.lowdragmc.entitystudio.core.ability.EffectReplicationMode.FULL);
+        f.system.addTagListener(GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE, (t, now, was) -> {
+            if (t.equals(tag) || t.equals(too)) {
+                TOLD.add(t.name() + " " + was + " to " + now);
+            }
+        });
+        f.system.setReplicationMode(EffectReplicationMode.MIXED);
+        f.system.setReplicationMode(EffectReplicationMode.FULL);
         assertTrue(helper, "each held once, by the effect", f.system.tagCount(tag) == 1 && f.system.tagCount(too) == 1);
         assertEq(helper, "⭐ and none as they were filed again", List.of(), TOLD);
         helper.succeed();
@@ -4106,9 +4062,7 @@ public class JavaAbilityGameTest {
                 SAME_AGAIN_ON_PING,
                 SAYS_ON_PING);
         f.system.addTagListener(
-                GameplayTag.of("state.java"),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
-                (t, now, was) -> {
+                GameplayTag.of("state.java"), GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (t, now, was) -> {
                     if (now > 0) {
                         TOLD.add("the one above heard");
                     }
@@ -4140,8 +4094,7 @@ public class JavaAbilityGameTest {
             assertTrue(
                     helper,
                     "⭐ said by its own name: " + broke,
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                            "ability-triggered-threw-server-" + broke + "#"));
+                    WarnOnce.saidAny("ability-triggered-threw-server-" + broke + "#"));
         }
         TOLD.clear();
         threw = false;
@@ -4157,10 +4110,8 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "and each was said by its own name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "ability-triggered-threw-server-" + SAME_ON_PING + "#")
-                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "ability-triggered-threw-server-" + SAME_AGAIN_ON_PING + "#"));
+                WarnOnce.saidAny("ability-triggered-threw-server-" + SAME_ON_PING + "#")
+                        && WarnOnce.saidAny("ability-triggered-threw-server-" + SAME_AGAIN_ON_PING + "#"));
         helper.succeed();
     }
 
@@ -4175,10 +4126,10 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper, BREAKS_ON_CHILD, BREAKS_ON_OTHER);
         EffectDef granting = EffectDef.builder("estest:java_grants_past_a_throw")
                 .lasting(30f)
-                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantTagsToTarget(
+                .component(new EffectComponents.GrantTagsToTarget(
                         GameplayTagContainer.parse(CHAIN_CHILD + "," + OTHER_TAG)))
                 .build();
-        int effect = f.system.applyEffect(com.lowdragmc.entitystudio.core.effects.EffectSpec.of(granting), 0);
+        int effect = f.system.applyEffect(EffectSpec.of(granting), 0);
         assertTrue(
                 helper,
                 "⭐ every tag of the effect went on",
@@ -4211,8 +4162,7 @@ public class JavaAbilityGameTest {
         // the starts arrive before the grants do
         int key = 31;
         for (int handle : new int[] {throwing, missing, kept}) {
-            owner.clientActivateAbilitySucceed(
-                    handle, new com.lowdragmc.entitystudio.core.ability.PredictionKey(key++, 0, true), null);
+            owner.clientActivateAbilitySucceed(handle, new PredictionKey(key++, 0, true), null);
         }
         assertTrue(helper, "they wait for their grants", owner.abilities().isEmpty());
         boolean threw = false;
@@ -4229,10 +4179,8 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "⭐ and each that threw was said on this side by its own name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "ability-pending-threw-client-" + BREAKS_ON_CLIENT + "#")
-                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "ability-pending-threw-client-" + LINK_ON_CLIENT + "#"));
+                WarnOnce.saidAny("ability-pending-threw-client-" + BREAKS_ON_CLIENT + "#")
+                        && WarnOnce.saidAny("ability-pending-threw-client-" + LINK_ON_CLIENT + "#"));
         helper.succeed();
     }
 
@@ -4249,19 +4197,17 @@ public class JavaAbilityGameTest {
         AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling());
         int handle = server.grantAbility(GameplayAbilities.def(SERVER_OWNING_LETS_GO), 1);
         AbilityCopies.tell(server, owner);
-        owner.clientActivateAbilitySucceed(
-                handle, new com.lowdragmc.entitystudio.core.ability.PredictionKey(41, 0, true), null);
+        owner.clientActivateAbilitySucceed(handle, new PredictionKey(41, 0, true), null);
         assertTrue(
                 helper,
                 "the server's first start runs here",
                 owner.ability(handle).isActive() && owner.hasTag(GameplayTag.of(LETGO_TAG)));
         owner.addTagListener(
                 GameplayTag.of(LETGO_TAG),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
+                GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
                 (t, now, was) -> TOLD.add(now > 0 ? "on" : "off"));
         letGoOnEnd = true;
-        owner.clientActivateAbilitySucceed(
-                handle, new com.lowdragmc.entitystudio.core.ability.PredictionKey(42, 0, true), null);
+        owner.clientActivateAbilitySucceed(handle, new PredictionKey(42, 0, true), null);
         assertTrue(helper, "the stale run was let go", !owner.ability(handle).isActive());
         assertEq(helper, "⭐ and its tag only came off", List.of("off"), TOLD);
         helper.succeed();
@@ -4278,17 +4224,13 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper, WAITING);
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle(f, WAITING)));
         AbilityActivation run = f.system.activation(handle(f, WAITING));
-        var wait = com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask.waitGameplayEvent(
-                run, GameplayTag.NONE, null, false, false);
+        var wait = WaitGameplayEventTask.waitGameplayEvent(run, GameplayTag.NONE, null, false, false);
         wait.eventReceived.add(received -> TOLD.add("heard"));
         run.beginTask(wait);
         f.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(PING), null, null, 1f));
         f.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(LEVEL_CHILD), null, null, 1f));
         assertEq(helper, "⭐ both", List.of("heard", "heard"), TOLD);
-        assertTrue(
-                helper,
-                "and it said it was given no tag",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.said("ability-task-no-event-tag-" + WAITING));
+        assertTrue(helper, "and it said it was given no tag", WarnOnce.said("ability-task-no-event-tag-" + WAITING));
         helper.succeed();
     }
 
@@ -4340,10 +4282,8 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "each throw said on the client by its own name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "ability-triggered-threw-client-" + BREAKS_ON_CHILD + "#")
-                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "ability-triggered-threw-client-" + BREAKS_ON_OTHER + "#"));
+                WarnOnce.saidAny("ability-triggered-threw-client-" + BREAKS_ON_CHILD + "#")
+                        && WarnOnce.saidAny("ability-triggered-threw-client-" + BREAKS_ON_OTHER + "#"));
         helper.succeed();
     }
 
@@ -4374,17 +4314,14 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper, WAITING);
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle(f, WAITING)));
         AbilityActivation run = f.system.activation(handle(f, WAITING));
-        var wait = com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask.waitGameplayEvent(
-                run, GameplayTag.NONE, null, false, true);
+        var wait = WaitGameplayEventTask.waitGameplayEvent(run, GameplayTag.NONE, null, false, true);
         wait.eventReceived.add(received -> TOLD.add(received.payload().tag().isNone() ? "none" : "a tag"));
         run.beginTask(wait);
         f.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(PING), null, null, 1f));
         f.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.NONE, null, null, 1f));
         assertEq(helper, "⭐ only the one sent with none", List.of("none"), TOLD);
         assertTrue(
-                helper,
-                "and it said it hears only that",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.said("ability-task-no-event-tag-exact-" + WAITING));
+                helper, "and it said it hears only that", WarnOnce.said("ability-task-no-event-tag-exact-" + WAITING));
         helper.succeed();
     }
 
@@ -4432,10 +4369,9 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper, WAITING);
         f.system.addEventListener(GameplayTag.NONE, true, event -> TOLD.add("none"));
         f.system.addEventListener(GameplayTag.of(PING), true, event -> TOLD.add("the payload's"));
-        var context = com.lowdragmc.entitystudio.runtime.script.ScriptContext.of(f.system.owner(), null, 0f, null);
-        com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary.sendGameplayEventToActor(
-                context, f.pig, GameplayTag.NONE, null);
-        com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary.sendGameplayEventToActor(
+        var context = ScriptContext.of(f.system.owner(), null, 0f, null);
+        AbilitySystemLibrary.sendGameplayEventToActor(context, f.pig, GameplayTag.NONE, null);
+        AbilitySystemLibrary.sendGameplayEventToActor(
                 context, f.pig, GameplayTag.NONE, GameplayEventData.of(GameplayTag.of(PING)));
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle(f, WAITING)));
         f.system.activation(handle(f, WAITING)).sendGameplayEvent(context, GameplayTag.NONE, null);
@@ -4466,8 +4402,7 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "and said by its own name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "ability-give-threw-server-" + LINK_ON_GIVE + "#"));
+                WarnOnce.saidAny("ability-give-threw-server-" + LINK_ON_GIVE + "#"));
         helper.succeed();
     }
 
@@ -4481,7 +4416,7 @@ public class JavaAbilityGameTest {
     public static void aTagGoesOnPastWhatBreaksAsAMissingClassDoes(GameTestHelper helper) {
         Fixture f = body(helper, LINK_ON_TAG, SAYS_ON_LINK_TAG);
         GameplayTag link = GameplayTag.of(LINK_TAG);
-        var comes = com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
+        var comes = GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
         f.system.addTagListener(link, comes, (tag, now, was) -> TOLD.add("the tag heard"));
         // the last added is told first: the one that breaks goes before the other
         f.system.addTagListener(link, comes, (tag, now, was) -> {
@@ -4502,9 +4437,8 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "each said by its own name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("asc-tag-listener-threw-server-" + LINK_TAG + "#")
-                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "ability-triggered-threw-server-" + LINK_ON_TAG + "#"));
+                WarnOnce.saidAny("asc-tag-listener-threw-server-" + LINK_TAG + "#")
+                        && WarnOnce.saidAny("ability-triggered-threw-server-" + LINK_ON_TAG + "#"));
         helper.succeed();
     }
 
@@ -4545,12 +4479,9 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "each said by its own name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "asc-event-listener-threw-server-" + LINK_EVENT + "#")
-                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "ability-triggered-threw-server-" + LINK_ON_EVENT + "#")
-                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "ability-respond-threw-server-" + LINK_HOOKS + "#"));
+                WarnOnce.saidAny("asc-event-listener-threw-server-" + LINK_EVENT + "#")
+                        && WarnOnce.saidAny("ability-triggered-threw-server-" + LINK_ON_EVENT + "#")
+                        && WarnOnce.saidAny("ability-respond-threw-server-" + LINK_HOOKS + "#"));
         helper.succeed();
     }
 
@@ -4567,7 +4498,7 @@ public class JavaAbilityGameTest {
         f.system.abilityLocalInputPressed(9);
         assertTrue(helper, "pressed, it runs", f.system.ability(pressed).isActive());
         f.system.addReplicatedEventListener(
-                com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent.INPUT_PRESSED,
+                GenericReplicatedEvent.INPUT_PRESSED,
                 pressed,
                 f.system.activation(pressed).activationKey(),
                 () -> TOLD.add("the press reached its wait"));
@@ -4584,10 +4515,9 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "and it was said by its own name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "ability-input-threw-server-" + LINK_ON_INPUT + "#"));
+                WarnOnce.saidAny("ability-input-threw-server-" + LINK_ON_INPUT + "#"));
         f.system.addReplicatedEventListener(
-                com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent.INPUT_RELEASED,
+                GenericReplicatedEvent.INPUT_RELEASED,
                 pressed,
                 f.system.activation(pressed).activationKey(),
                 () -> TOLD.add("the release reached its wait"));
@@ -4644,9 +4574,8 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "each said by the ability's name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("ability-end-threw-server-" + LINK_HOOKS + "#")
-                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "ability-let-go-threw-server-" + LINK_HOOKS + "#"));
+                WarnOnce.saidAny("ability-end-threw-server-" + LINK_HOOKS + "#")
+                        && WarnOnce.saidAny("ability-let-go-threw-server-" + LINK_HOOKS + "#"));
         assertTrue(helper, "and it runs again", f.system.tryActivateAbility(hooks));
         endHere(helper, f, hooks);
         helper.succeed();
@@ -4663,7 +4592,7 @@ public class JavaAbilityGameTest {
     public static void oneOfAListThatThrowsCostsTheOthersNothingOnEveryList(GameTestHelper helper) {
         Fixture f = body(helper, COMMITTER);
         int handle = handle(f, COMMITTER);
-        List<String> told = new java.util.ArrayList<>();
+        List<String> told = new ArrayList<>();
         // the last added is told first, so the one that throws is added last on these
         f.system.onAbilityCommitted(spec -> told.add("commit"));
         f.system.onAbilityCommitted(spec -> {
@@ -4673,8 +4602,8 @@ public class JavaAbilityGameTest {
                 helper,
                 "it runs and commits",
                 f.system.tryActivateAbility(handle) && STARTED.get(0).commitAbility());
-        var key = new com.lowdragmc.entitystudio.core.ability.PredictionKey(9, 0, false);
-        var pressed = com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent.INPUT_PRESSED;
+        var key = new PredictionKey(9, 0, false);
+        var pressed = GenericReplicatedEvent.INPUT_PRESSED;
         f.system.addReplicatedEventListener(pressed, handle, key, () -> told.add("signal"));
         f.system.addReplicatedEventListener(pressed, handle, key, () -> {
             throw new IllegalStateException("a signal listener that breaks");
@@ -4690,12 +4619,7 @@ public class JavaAbilityGameTest {
         f.system.addTargetDataSetListener(handle, runKey, (data, tag) -> {
             throw new IllegalStateException("a target data listener that breaks");
         });
-        f.system.serverSetReplicatedTargetData(
-                handle,
-                runKey,
-                com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.EMPTY,
-                GameplayTag.NONE,
-                runKey);
+        f.system.serverSetReplicatedTargetData(handle, runKey, TargetDataHandle.EMPTY, GameplayTag.NONE, runKey);
         // the player's confirm and cancel go first to last, so the one that throws is added first on these — each with
         // a
         // class of its own, as these two lists name no ability
@@ -4724,7 +4648,7 @@ public class JavaAbilityGameTest {
             assertTrue(
                     helper,
                     "and the one that threw was said: " + what,
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("asc-listener-threw-server-" + what));
+                    WarnOnce.saidAny("asc-listener-threw-server-" + what));
         }
 
         AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
@@ -4742,8 +4666,7 @@ public class JavaAbilityGameTest {
                 helper,
                 "⭐ and a predicted run's confirmation reached the other past it",
                 told.contains("run confirmed")
-                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "asc-listener-threw-client-'" + WAITING + "' confirmed#"));
+                        && WarnOnce.saidAny("asc-listener-threw-client-'" + WAITING + "' confirmed#"));
         helper.succeed();
     }
 
@@ -4824,8 +4747,7 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "and it was said by its own name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "ability-make-threw-server-" + CANNOT_MAKE + "#"));
+                WarnOnce.saidAny("ability-make-threw-server-" + CANNOT_MAKE + "#"));
         f.system.clearStateDirty();
         int again = -1;
         boolean threw = false;
@@ -4886,8 +4808,7 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "and said by its own name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "ability-remove-threw-server-" + LINK_ON_REMOVE + "#"));
+                WarnOnce.saidAny("ability-remove-threw-server-" + LINK_ON_REMOVE + "#"));
         helper.succeed();
     }
 
@@ -4905,10 +4826,8 @@ public class JavaAbilityGameTest {
         int unmade = server.grantAbility(GameplayAbilities.def(CANNOT_MAKE_ASKED), 1);
         boolean threw = false;
         try {
-            server.serverTryActivateAbility(
-                    throwing, true, new com.lowdragmc.entitystudio.core.ability.PredictionKey(61, 0, false), null);
-            server.serverTryActivateAbility(
-                    unmade, true, new com.lowdragmc.entitystudio.core.ability.PredictionKey(62, 0, false), null);
+            server.serverTryActivateAbility(throwing, true, new PredictionKey(61, 0, false), null);
+            server.serverTryActivateAbility(unmade, true, new PredictionKey(62, 0, false), null);
         } catch (RuntimeException | Error unexpected) {
             threw = true;
         }
@@ -4921,8 +4840,7 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "and the throw said on the server by its name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "ability-remote-threw-server-" + REMOTE_THROWS + "#"));
+                WarnOnce.saidAny("ability-remote-threw-server-" + REMOTE_THROWS + "#"));
         helper.succeed();
     }
 
@@ -4947,11 +4865,9 @@ public class JavaAbilityGameTest {
         boolean threw = false;
         try {
             owner.clientTryActivateAbility(handed);
-            owner.clientActivateAbilitySucceed(
-                    started, new com.lowdragmc.entitystudio.core.ability.PredictionKey(71, 0, true), null);
+            owner.clientActivateAbilitySucceed(started, new PredictionKey(71, 0, true), null);
             owner.told.clear();
-            owner.clientActivateAbilitySucceed(
-                    unmade, new com.lowdragmc.entitystudio.core.ability.PredictionKey(72, 0, true), null);
+            owner.clientActivateAbilitySucceed(unmade, new PredictionKey(72, 0, true), null);
         } catch (RuntimeException | Error unexpected) {
             threw = true;
         }
@@ -4965,17 +4881,13 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "⭐ each throw said on the client by its name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "ability-remote-threw-client-" + REMOTE_THROWS + "#")
-                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "ability-remote-threw-client-" + BREAKS_ON_CLIENT + "#"));
+                WarnOnce.saidAny("ability-remote-threw-client-" + REMOTE_THROWS + "#")
+                        && WarnOnce.saidAny("ability-remote-threw-client-" + BREAKS_ON_CLIENT + "#"));
         assertTrue(
                 helper,
                 "⭐ and the one that cannot be made as it starts said as that",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "ability-make-threw-client-" + MADE_TWICE_SENT + "#")
-                        && !com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "ability-remote-threw-client-" + MADE_TWICE_SENT + "#"));
+                WarnOnce.saidAny("ability-make-threw-client-" + MADE_TWICE_SENT + "#")
+                        && !WarnOnce.saidAny("ability-remote-threw-client-" + MADE_TWICE_SENT + "#"));
         assertTrue(helper, "telling the server nothing, as Unreal's client missing its instance", owner.told.isEmpty());
         helper.succeed();
     }
@@ -5004,12 +4916,12 @@ public class JavaAbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aGraphWhoseLoadBreaksAsAMissingClassDoesIsNoGraph(GameTestHelper helper) {
-        net.minecraft.nbt.CompoundTag saved = new net.minecraft.nbt.CompoundTag();
+        CompoundTag saved = new CompoundTag();
         saved.putString("anything", "so that it is read at all");
-        com.lowdragmc.entitystudio.runtime.script.EsScriptRunner runner = null;
+        EsScriptRunner runner = null;
         boolean threw = false;
         try {
-            runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(saved, () -> {
+            runner = EsScriptRunner.of(saved, () -> {
                 throw new NoClassDefFoundError("com/example/missing/Node");
             });
         } catch (RuntimeException | Error unexpected) {
@@ -5019,8 +4931,7 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "said once for this saved graph",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "script-load-threw-" + Integer.toHexString(System.identityHashCode(saved)) + "#"));
+                WarnOnce.saidAny("script-load-threw-" + Integer.toHexString(System.identityHashCode(saved)) + "#"));
         helper.succeed();
     }
 
@@ -5043,9 +4954,7 @@ public class JavaAbilityGameTest {
                 helper,
                 "an event starts it",
                 f.system.internalTryActivateAbility(
-                        handle,
-                        com.lowdragmc.entitystudio.core.ability.PredictionKey.NONE,
-                        GameplayEventData.of(GameplayTag.of(PING), null, null, 1f)));
+                        handle, PredictionKey.NONE, GameplayEventData.of(GameplayTag.of(PING), null, null, 1f)));
         assertTrue(helper, "it is ended", f.system.endAbility(handle));
         assertTrue(helper, "and taken away", f.system.revokeAbility(handle));
         assertEq(
@@ -5107,8 +5016,7 @@ public class JavaAbilityGameTest {
         HOOKED_BY.clear();
         AbilityCopies.tell(server, owner);
         assertTrue(helper, "the client could not make it as it was given", MIRROR_MAKES.get() == 2 && HOOKS.isEmpty());
-        owner.clientActivateAbilitySucceed(
-                handle, new com.lowdragmc.entitystudio.core.ability.PredictionKey(81, 0, true), null);
+        owner.clientActivateAbilitySucceed(handle, new PredictionKey(81, 0, true), null);
         assertEq(
                 helper,
                 "⭐ made as the start arrived, told it was given, and then run",
@@ -5127,8 +5035,7 @@ public class JavaAbilityGameTest {
         HOOKS.clear();
         HOOKED_BY.clear();
         assertTrue(helper, "the client could not make the second as it was given", MIRROR_EACH_MAKES.get() == 2);
-        owner.clientActivateAbilitySucceed(
-                each, new com.lowdragmc.entitystudio.core.ability.PredictionKey(82, 0, true), null);
+        owner.clientActivateAbilitySucceed(each, new PredictionKey(82, 0, true), null);
         assertEq(
                 helper,
                 "⭐ the one kept for the grant told it was given before the run",
@@ -5147,10 +5054,9 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPressOnAClientWhoseGateThrowsIsRefusedThere(GameTestHelper helper) {
         register();
-        com.lowdragmc.entitystudio.core.effects.CustomMagnitudes.define(
-                THROWING_MAGNITUDE, (level, source, target, caller) -> {
-                    throw new IllegalStateException("a cost that cannot be worked out");
-                });
+        CustomMagnitudes.define(THROWING_MAGNITUDE, (level, source, target, caller) -> {
+            throw new IllegalStateException("a cost that cannot be worked out");
+        });
         var library = withEffects(
                 clipLibrary(),
                 ref -> THROWING_COST.equals(ref)
@@ -5159,8 +5065,7 @@ public class JavaAbilityGameTest {
                                 EffectModifier.of(
                                         AttributeSets.STAMINA,
                                         ModOp.ADD_BASE,
-                                        com.lowdragmc.entitystudio.core.effects.EffectMagnitude.custom(
-                                                THROWING_MAGNITUDE)))
+                                        EffectMagnitude.custom(THROWING_MAGNITUDE)))
                         : null);
         AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent(), library);
         AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling(), library);
@@ -5177,8 +5082,7 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "and said on the client by its name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "ability-gate-threw-client-" + GATE_THROWS_SENT + "#"));
+                WarnOnce.saidAny("ability-gate-threw-client-" + GATE_THROWS_SENT + "#"));
         helper.succeed();
     }
 
@@ -5194,7 +5098,7 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper, WAITING);
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle(f, WAITING)));
         AbilityActivation run = f.system.activation(handle(f, WAITING));
-        List<String> ended = new java.util.ArrayList<>();
+        List<String> ended = new ArrayList<>();
         run.beginTask(named("late", () -> ended.add("late")));
         run.beginTask(named("x", () -> {
             ended.add("x");
@@ -5231,8 +5135,7 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "the throw was said by the ability's name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "ability-let-go-threw-server-" + WAITING + "#" + TaskEndBreaks.class.getName()));
+                WarnOnce.saidAny("ability-let-go-threw-server-" + WAITING + "#" + TaskEndBreaks.class.getName()));
         helper.succeed();
     }
 
@@ -5248,7 +5151,7 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper, WAITING);
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle(f, WAITING)));
         AbilityActivation run = f.system.activation(handle(f, WAITING));
-        List<String> told = new java.util.ArrayList<>();
+        List<String> told = new ArrayList<>();
         run.beginTask(named("c", () -> told.add("first confirmed"), () -> {}, () -> told.add("first ended")));
         run.beginTask(named(
                 "c",
@@ -5291,8 +5194,7 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "its cancel's throw said by the ability's name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "ability-let-go-threw-server-" + WAITING + "#" + TaskCancelBreaks.class.getName()));
+                WarnOnce.saidAny("ability-let-go-threw-server-" + WAITING + "#" + TaskCancelBreaks.class.getName()));
         helper.succeed();
     }
 
@@ -5308,10 +5210,10 @@ public class JavaAbilityGameTest {
         int handle = handle(f, WAITING);
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
         AbilityActivation run = f.system.activation(handle);
-        List<String> told = new java.util.ArrayList<>();
+        List<String> told = new ArrayList<>();
         run.beginTask(named("c", () -> told.add("c confirmed"), () -> {}, () -> told.add("c ended")));
         // begun last, so asked first
-        run.beginTask(new com.lowdragmc.entitystudio.runtime.ability.AbilityTask() {
+        run.beginTask(new AbilityTask() {
             @Override
             public String instanceName() {
                 throw new NameBreaks();
@@ -5344,8 +5246,7 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "said by its ability",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "ability-task-name-threw-server-" + WAITING + "#" + NameBreaks.class.getName()));
+                WarnOnce.saidAny("ability-task-name-threw-server-" + WAITING + "#" + NameBreaks.class.getName()));
         helper.succeed();
     }
 
@@ -5367,15 +5268,13 @@ public class JavaAbilityGameTest {
         int handle = handle(f, WAITING);
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
         AbilityActivation run = f.system.activation(handle);
-        List<String> told = new java.util.ArrayList<>();
-        com.lowdragmc.entitystudio.runtime.ability.AbilityTask[] self =
-                new com.lowdragmc.entitystudio.runtime.ability.AbilityTask[1];
+        List<String> told = new ArrayList<>();
+        AbilityTask[] self = new AbilityTask[1];
         self[0] = named("c", () -> run.endTask(self[0]), () -> {}, () -> told.add("ended as it confirmed"));
         run.beginTask(self[0]);
         run.confirmTaskByInstanceName("c", true);
         assertEq(helper, "⭐ ended once, not again as the confirm ends it", List.of("ended as it confirmed"), told);
-        com.lowdragmc.entitystudio.runtime.ability.AbilityTask late =
-                named("late", () -> told.add("let go of by the end"));
+        AbilityTask late = named("late", () -> told.add("let go of by the end"));
         run.beginTask(late);
         assertTrue(helper, "the run ends", f.system.endAbility(handle));
         run.endTask(late);
@@ -5410,9 +5309,7 @@ public class JavaAbilityGameTest {
         REVOKE_MAKES.set(0);
         int each = f.system.grantAbility(GameplayAbilities.def(REVOKES_LATE_EACH), 1);
         boolean byEvent = f.system.internalTryActivateAbility(
-                each,
-                com.lowdragmc.entitystudio.core.ability.PredictionKey.NONE,
-                GameplayEventData.of(GameplayTag.of(PING), null, null, 1f));
+                each, PredictionKey.NONE, GameplayEventData.of(GameplayTag.of(PING), null, null, 1f));
         assertTrue(helper, "⭐ by an event too: stopped, the grant gone", !byEvent && f.system.ability(each) == null);
         assertEq(helper, "⭐ given once, taken away once, and never asked", List.of("give", "avatar", "remove"), HOOKS);
         helper.succeed();
@@ -5440,10 +5337,7 @@ public class JavaAbilityGameTest {
                 "⭐ refused, not thrown",
                 !threw && !started && !f.system.ability(handle).isActive());
         assertTrue(
-                helper,
-                "and said by its name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "ability-make-threw-server-" + RUN_CANNOT_MAKE + "#"));
+                helper, "and said by its name", WarnOnce.saidAny("ability-make-threw-server-" + RUN_CANNOT_MAKE + "#"));
         helper.succeed();
     }
 
@@ -5487,8 +5381,7 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "and the throw said by its name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "ability-commit-threw-server-" + COMMIT_BREAKS + "#"));
+                WarnOnce.saidAny("ability-commit-threw-server-" + COMMIT_BREAKS + "#"));
         helper.succeed();
     }
 
@@ -5505,9 +5398,7 @@ public class JavaAbilityGameTest {
         HOOKS.clear();
         HOOKED_BY.clear();
         boolean started = f.system.internalTryActivateAbility(
-                handle,
-                com.lowdragmc.entitystudio.core.ability.PredictionKey.NONE,
-                GameplayEventData.of(GameplayTag.of(PING), null, null, 1f));
+                handle, PredictionKey.NONE, GameplayEventData.of(GameplayTag.of(PING), null, null, 1f));
         assertTrue(helper, "⭐ the start stopped, the body switched off", !started && !f.system.isActive());
         assertEq(helper, "⭐ given, and not asked about the event", List.of("give", "avatar"), HOOKS);
         helper.succeed();
@@ -5527,15 +5418,14 @@ public class JavaAbilityGameTest {
         int handle = server.grantAbility(GameplayAbilities.def(MIRROR_SWITCHES_OFF), 1);
         AbilityCopies.tell(server, owner);
         assertTrue(helper, "the client could not make it as it was given", MIRROR_SWITCH_MAKES.get() == 2);
-        List<String> heard = new java.util.ArrayList<>();
+        List<String> heard = new ArrayList<>();
         owner.addTagListener(
                 GameplayTag.of(OWNED_M),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
+                GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
                 (tag, now, was) -> heard.add(now > 0 ? "on" : "off"));
         HOOKS.clear();
         HOOKED_BY.clear();
-        owner.clientActivateAbilitySucceed(
-                handle, new com.lowdragmc.entitystudio.core.ability.PredictionKey(83, 0, true), null);
+        owner.clientActivateAbilitySucceed(handle, new PredictionKey(83, 0, true), null);
         assertEq(helper, "made as the start arrived, and told it was given", List.of("give", "avatar"), HOOKS);
         assertTrue(
                 helper,
@@ -5564,12 +5454,9 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "⭐ said as one that could not be made",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                WarnOnce.saidAny(
                         "ability-make-threw-server-" + MAKES_NOTHING + "#" + IllegalStateException.class.getName()));
-        assertTrue(
-                helper,
-                "not as one with nothing to run",
-                !com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("ability-no-entry-" + MAKES_NOTHING));
+        assertTrue(helper, "not as one with nothing to run", !WarnOnce.saidAny("ability-no-entry-" + MAKES_NOTHING));
         helper.succeed();
     }
 
@@ -5583,7 +5470,7 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper, CONFIRM_WAIT_BREAKS);
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle(f, CONFIRM_WAIT_BREAKS)));
         AbilityActivation run = f.system.activation(handle(f, CONFIRM_WAIT_BREAKS));
-        var wait = com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask.waitConfirmCancel(run);
+        var wait = WaitConfirmCancelTask.waitConfirmCancel(run);
         wait.onConfirm.add(ignored -> TOLD.add("confirmed"));
         boolean threw = false;
         try {
@@ -5596,10 +5483,10 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "each hook's throw said by the ability's name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("ability-confirm-wait-threw-server-"
-                                + CONFIRM_WAIT_BREAKS + "#java.lang.IllegalStateException")
-                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("ability-confirm-wait-threw-server-"
-                                + CONFIRM_WAIT_BREAKS + "#java.lang.NoClassDefFoundError"));
+                WarnOnce.saidAny("ability-confirm-wait-threw-server-" + CONFIRM_WAIT_BREAKS
+                                + "#java.lang.IllegalStateException")
+                        && WarnOnce.saidAny("ability-confirm-wait-threw-server-" + CONFIRM_WAIT_BREAKS
+                                + "#java.lang.NoClassDefFoundError"));
         helper.succeed();
     }
 
@@ -5648,9 +5535,7 @@ public class JavaAbilityGameTest {
         try {
             byName = f.system.tryActivateAbility(handle);
             byEvent = f.system.internalTryActivateAbility(
-                    handle,
-                    com.lowdragmc.entitystudio.core.ability.PredictionKey.NONE,
-                    GameplayEventData.of(GameplayTag.of(PING), null, null, 1f));
+                    handle, PredictionKey.NONE, GameplayEventData.of(GameplayTag.of(PING), null, null, 1f));
         } catch (RuntimeException | Error unexpected) {
             threw = true;
         }
@@ -5670,10 +5555,9 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aStartWhoseGateThrowsIsRefusedAndItsClientAnswered(GameTestHelper helper) {
         register();
-        com.lowdragmc.entitystudio.core.effects.CustomMagnitudes.define(
-                THROWING_MAGNITUDE, (level, source, target, caller) -> {
-                    throw new IllegalStateException("a cost that cannot be worked out");
-                });
+        CustomMagnitudes.define(THROWING_MAGNITUDE, (level, source, target, caller) -> {
+            throw new IllegalStateException("a cost that cannot be worked out");
+        });
         var library = withEffects(
                 clipLibrary(),
                 ref -> THROWING_COST.equals(ref)
@@ -5682,15 +5566,13 @@ public class JavaAbilityGameTest {
                                 EffectModifier.of(
                                         AttributeSets.STAMINA,
                                         ModOp.ADD_BASE,
-                                        com.lowdragmc.entitystudio.core.effects.EffectMagnitude.custom(
-                                                THROWING_MAGNITUDE)))
+                                        EffectMagnitude.custom(THROWING_MAGNITUDE)))
                         : null);
         AbilityCopies.Answering server = AbilityCopies.loaded(new AbilityCopies.Answering(), library);
         int handle = server.grantAbility(GameplayAbilities.def(GATE_THROWS), 1);
         boolean threw = false;
         try {
-            server.serverTryActivateAbility(
-                    handle, true, new com.lowdragmc.entitystudio.core.ability.PredictionKey(91, 0, false), null);
+            server.serverTryActivateAbility(handle, true, new PredictionKey(91, 0, false), null);
         } catch (RuntimeException | Error unexpected) {
             threw = true;
         }
@@ -5703,8 +5585,7 @@ public class JavaAbilityGameTest {
         assertTrue(
                 helper,
                 "and it was said by its name",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "ability-gate-threw-server-" + GATE_THROWS + "#"));
+                WarnOnce.saidAny("ability-gate-threw-server-" + GATE_THROWS + "#"));
         helper.succeed();
     }
 

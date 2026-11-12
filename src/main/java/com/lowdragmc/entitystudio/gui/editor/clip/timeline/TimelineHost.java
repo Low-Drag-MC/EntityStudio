@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -72,7 +73,7 @@ public interface TimelineHost {
 
         /** The previewed rig, whose bone names a row can be checked against; null before it resolves. */
         @Nullable
-        default com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton() {
+        default Skeleton skeleton() {
             return null;
         }
 

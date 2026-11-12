@@ -12,24 +12,13 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.montage.MontageAssets;
-import com.lowdragmc.entitystudio.core.montage.MontageBlend;
-import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
-import com.lowdragmc.entitystudio.core.montage.MontageSegment;
-import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
-import com.lowdragmc.entitystudio.core.movement.ModeTable;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSolver;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.montage.*;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -58,7 +47,7 @@ class MontageRootMotionMoveTest {
 
     /** One slot, the given clips end to end. */
     static Montage montage(Clip... clips) {
-        java.util.ArrayList<MontageSegment> segments = new java.util.ArrayList<>();
+        ArrayList<MontageSegment> segments = new ArrayList<>();
         float cursor = 0f;
         for (Clip clip : clips) {
             segments.add(new MontageSegment(clip.name(), cursor, clip.duration()));
@@ -133,10 +122,7 @@ class MontageRootMotionMoveTest {
     private MoveMixMode generate(LayeredMoveGroup group, float dt) {
         input.dt = dt;
         out.reset();
-        return group.generate(
-                        state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out)
-                ? out.mixMode
-                : null;
+        return group.generate(state, input, env, settings, new MovementMixer(), out) ? out.mixMode : null;
     }
 
     /** A clip that travels and also turns, as the importer lifts a root that turns ({@code GltfImporter.extractHeading}). */
@@ -246,7 +232,7 @@ class MontageRootMotionMoveTest {
         Clip walk = lunge("walk", 2f, true);
         float[] travel = new float[4];
 
-        com.lowdragmc.entitystudio.core.montage.MontageRootMotion.accumulate(
+        MontageRootMotion.accumulate(
                 montage(spin, walk), index -> index == 0 ? spin : walk, 0f, 2f, travel, new Vector3f());
 
         // the walk's +x, a quarter turn about +y on: the heading the range started in sees it as −z
@@ -345,9 +331,7 @@ class MontageRootMotionMoveTest {
                 List.of(new MontageSlotTrack(
                         "DefaultSlot",
                         List.of(new MontageSegment("first", 0f, 1f), new MontageSegment("next", 1f, 1f)))),
-                List.of(
-                        new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f),
-                        new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f)),
+                List.of(new MontageSection("a", 0f), new MontageSection("b", 1f)),
                 INSTANT,
                 INSTANT,
                 -1f,
@@ -880,7 +864,7 @@ class MontageRootMotionMoveTest {
 
         // the turn is the frame's last byte: without it, the frame is what an older build wrote
         MontageRootMotionMove old = new MontageRootMotionMove();
-        old.read(ESStateBytes.reading(java.util.Arrays.copyOf(bytes, bytes.length - 1)));
+        old.read(ESStateBytes.reading(Arrays.copyOf(bytes, bytes.length - 1)));
         assertEquals(RootMotionTurn.MOVER_SETTING, old.turn);
         assertEquals(0.25f, old.startPosition, EPS, "and the rest of it reads as it was");
     }
@@ -913,8 +897,7 @@ class MontageRootMotionMoveTest {
     }
 
     /** A 1 s climb in a montage that blends itself out over a quarter of a second at its end. */
-    private static Montage blendingOutAfter(
-            Clip clip, List<com.lowdragmc.entitystudio.core.montage.MontageSection> sections) {
+    private static Montage blendingOutAfter(Clip clip, List<MontageSection> sections) {
         return new Montage(
                 "m",
                 Montage.DEFAULT_GROUP,
@@ -940,11 +923,8 @@ class MontageRootMotionMoveTest {
     @Test
     void theHeightGoesBackAsTheMontageBlendsItselfOutAndNotBefore() {
         Clip leap = leap("leap", 2f);
-        Montage ends = blendingOutAfter(
-                leap,
-                List.of(
-                        new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f, ""),
-                        new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f, "")));
+        Montage ends =
+                blendingOutAfter(leap, List.of(new MontageSection("a", 0f, ""), new MontageSection("b", 1f, "")));
         env.assets = library(ends, leap);
         LayeredMoveGroup group = new LayeredMoveGroup();
         MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0f, 1f, ends, 1f);
@@ -964,11 +944,8 @@ class MontageRootMotionMoveTest {
             }
         }
 
-        Montage continues = blendingOutAfter(
-                leap,
-                List.of(
-                        new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f, "b"),
-                        new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f, "")));
+        Montage continues =
+                blendingOutAfter(leap, List.of(new MontageSection("a", 0f, "b"), new MontageSection("b", 1f, "")));
         env.assets = library(continues, leap);
         LayeredMoveGroup linked = new LayeredMoveGroup();
         linked.add(MontageRootMotionMove.of("lib:m", 0f, 1f, continues, 1f));
@@ -987,11 +964,8 @@ class MontageRootMotionMoveTest {
     @Test
     void aPlayOfAnotherMixModeHandsTheHeightBackAsItBlendsOutToo() {
         Clip leap = leap("leap", 2f);
-        Montage ends = blendingOutAfter(
-                leap,
-                List.of(
-                        new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f, ""),
-                        new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f, "")));
+        Montage ends =
+                blendingOutAfter(leap, List.of(new MontageSection("a", 0f, ""), new MontageSection("b", 1f, "")));
         env.assets = library(ends, leap);
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(MontageRootMotionMove.of(
@@ -1062,14 +1036,12 @@ class MontageRootMotionMoveTest {
 
         MoveState walker = new MoveState();
         walker.modeId = MovementModes.WALKING;
-        walker.block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE)
-                .land(1f);
+        walker.block(CharacterMoveBlock.TYPE).land(1f);
         walker.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
 
         MoveState control = new MoveState();
         control.modeId = MovementModes.WALKING;
-        control.block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE)
-                .land(1f);
+        control.block(CharacterMoveBlock.TYPE).land(1f);
         control.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
 
         MoveSolver.Scratch a = new MoveSolver.Scratch();
@@ -1100,7 +1072,7 @@ class MontageRootMotionMoveTest {
     private static MoveInput facing(float yaw) {
         MoveInput input = new MoveInput();
         input.intent.set(0f, 0f, 1f);
-        com.lowdragmc.entitystudio.core.movement.Orientation.forward(yaw, 0f, input.orientationIntent);
+        Orientation.forward(yaw, 0f, input.orientationIntent);
         return input;
     }
 }

@@ -6,9 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -52,11 +56,8 @@ class InstantMoveEffectTest {
         }
 
         /** The modes this stand-in body has; anything else is a mode it does not. */
-        java.util.Set<String> modes = new java.util.HashSet<>(java.util.List.of(
-                com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING,
-                com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING,
-                com.lowdragmc.entitystudio.core.movement.MovementModes.FLYING,
-                com.lowdragmc.entitystudio.core.movement.MovementModes.SWIMMING));
+        Set<String> modes = new HashSet<>(
+                List.of(MovementModes.WALKING, MovementModes.FALLING, MovementModes.FLYING, MovementModes.SWIMMING));
 
         @Override
         public boolean hasMode(String modeId) {
@@ -147,14 +148,13 @@ class InstantMoveEffectTest {
     @Test
     void aJumpImpulseGoesIntoTheMoversOwnAirMode() {
         MoveState state = new MoveState();
-        state.modeId = com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING;
+        state.modeId = MovementModes.WALKING;
         Recording context = new Recording();
-        context.settings.characterMovement().airMovementMode =
-                com.lowdragmc.entitystudio.core.movement.MovementModes.FLYING;
+        context.settings.characterMovement().airMovementMode = MovementModes.FLYING;
 
         roundTrip(JumpImpulseEffect.of(8f)).apply(state, context);
 
-        assertEquals(com.lowdragmc.entitystudio.core.movement.MovementModes.FLYING, state.modeId);
+        assertEquals(MovementModes.FLYING, state.modeId);
     }
 
     /**
@@ -165,13 +165,13 @@ class InstantMoveEffectTest {
     @Test
     void aJumpImpulseIntoAModeTheBodyLacksLeavesTheMode() {
         MoveState state = new MoveState();
-        state.modeId = com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING;
+        state.modeId = MovementModes.WALKING;
         Recording context = new Recording();
-        context.modes.remove(com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING);
+        context.modes.remove(MovementModes.FALLING);
 
         roundTrip(JumpImpulseEffect.of(8f)).apply(state, context);
 
-        assertEquals(com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING, state.modeId);
+        assertEquals(MovementModes.WALKING, state.modeId);
         assertEquals(8f, state.velocity.y, 1e-4f, "and still jumps");
     }
 

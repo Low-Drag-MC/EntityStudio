@@ -8,6 +8,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
@@ -250,7 +251,7 @@ public final class PrefabLoader {
      */
     @Nullable
     public static String nameFrom(String displayName) {
-        String lower = displayName.toLowerCase(java.util.Locale.ROOT);
+        String lower = displayName.toLowerCase(Locale.ROOT);
         return isValidName(lower) ? lower : null;
     }
 

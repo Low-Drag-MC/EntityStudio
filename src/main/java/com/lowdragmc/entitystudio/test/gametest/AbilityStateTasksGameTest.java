@@ -47,6 +47,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -540,7 +541,7 @@ public final class AbilityStateTasksGameTest {
 
         Vec3 hitAt = aimedAt.position();
         Vec3 endAt = pig.position().add(2, 0, 3);
-        Map<String, TargetDataHandle> aims = new java.util.LinkedHashMap<>();
+        Map<String, TargetDataHandle> aims = new LinkedHashMap<>();
         aims.put("hit", TargetDataHandle.fromHitResult(HitResult.found(aimedAt, null, pig.position(), null, true)));
         aims.put(
                 "end point",

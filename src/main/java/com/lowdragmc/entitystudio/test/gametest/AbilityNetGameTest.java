@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
@@ -717,7 +718,7 @@ public final class AbilityNetGameTest {
             assertTrue(
                     helper,
                     "the check said by its ability",
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                    WarnOnce.saidAny(
                             "ability-task-check-threw-server-" + STUBBORN + "#" + WaitCheckBroke.class.getName()));
         } finally {
             cleanUp(helper, f);
@@ -746,7 +747,7 @@ public final class AbilityNetGameTest {
             assertTrue(
                     helper,
                     "which the server did not even try to start",
-                    !com.lowdragmc.entitystudio.core.util.WarnOnce.said("ability-not-local-" + TRIGGERED_PREDICTED));
+                    !WarnOnce.said("ability-not-local-" + TRIGGERED_PREDICTED));
             assertTrue(helper, "the server-initiated one", f.running(TRIGGERED_SERVER));
         } finally {
             cleanUp(helper, f);

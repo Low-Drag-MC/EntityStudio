@@ -24,6 +24,7 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -64,8 +65,7 @@ public final class ControllerScriptGameTest {
     }
 
     /** A Begin Play graph; {@code build} chains what it runs after the entry it is handed. */
-    private static CompoundTag beginPlay(
-            java.util.function.BiFunction<CustomGraphModelImpl, NodeModel, NodeModel> build) {
+    private static CompoundTag beginPlay(BiFunction<CustomGraphModelImpl, NodeModel, NodeModel> build) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f());

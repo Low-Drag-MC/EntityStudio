@@ -12,11 +12,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Quaternionf;
@@ -293,7 +295,7 @@ public class WorldUIModesScenario implements UIScenario {
                 .step("fade it to nothing", ctx -> {
                     WorldUIComponent ui = WorldUIFixture.component(ctx);
                     if (ui != null) {
-                        ui.setTintColorAndOpacity(new com.lowdragmc.lowdraglib2.math.HDRColor(1f, 1f, 1f, 0f, 1f));
+                        ui.setTintColorAndOpacity(new HDRColor(1f, 1f, 1f, 0f, 1f));
                     }
                 })
                 .settleMs(800)
@@ -317,7 +319,7 @@ public class WorldUIModesScenario implements UIScenario {
                     WorldUIComponent ui = WorldUIFixture.component(ctx);
                     if (ui != null) {
                         ui.setTemplate(AssetRef.of(BuiltInWorldUIs.HEALTH_BAR.toString()));
-                        ui.setTintColorAndOpacity(com.lowdragmc.lowdraglib2.math.HDRColor.white());
+                        ui.setTintColorAndOpacity(HDRColor.white());
                         ui.setPivot(0.5f, 1f);
                         ui.owner().transform().position(ctx.<Vector3f>get(ORIGINAL_POSITION));
                     }
@@ -358,7 +360,7 @@ public class WorldUIModesScenario implements UIScenario {
                     int bentSpan = span(bent);
                     double ratio = flatSpan == 0 ? 0 : (double) bentSpan / flatSpan;
                     ctx.log("bar width in columns: flat=" + flatSpan + " half-circle=" + bentSpan
-                            + " ratio=" + String.format(java.util.Locale.ROOT, "%.3f", ratio)
+                            + " ratio=" + String.format(Locale.ROOT, "%.3f", ratio)
                             + " (2/pi=0.637)");
                     return ratio > 0.55 && ratio < 0.72;
                 })
@@ -366,8 +368,8 @@ public class WorldUIModesScenario implements UIScenario {
                     int[] bent = WorldUIPixels.barRedColumns(ctx);
                     double middle = bandMean(bent, 0.4, 0.6);
                     double ends = (bandMean(bent, 0.0, 0.1) + bandMean(bent, 0.9, 1.0)) / 2;
-                    ctx.log("bar height in pixels: middle=" + String.format(java.util.Locale.ROOT, "%.1f", middle)
-                            + " ends=" + String.format(java.util.Locale.ROOT, "%.1f", ends));
+                    ctx.log("bar height in pixels: middle=" + String.format(Locale.ROOT, "%.1f", middle) + " ends="
+                            + String.format(Locale.ROOT, "%.1f", ends));
                     return middle > 0 && middle < ends * 0.9;
                 })
                 .step("flatten and narrow it again", ctx -> {
@@ -464,7 +466,7 @@ public class WorldUIModesScenario implements UIScenario {
      */
     private static String wall(BlockPos camera, String block) {
         return String.format(
-                java.util.Locale.ROOT,
+                Locale.ROOT,
                 "fill %d %d %d %d %d %d %s",
                 camera.getX() - 3,
                 camera.getY(),

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.physics.AngularDriveMode;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
@@ -18,10 +19,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.PoseSourcePhysics;
 import com.lowdragmc.minebox3d.mc.entity.EntityCollisions;
 import com.lowdragmc.minebox3d.mc.entity.StepUpOn;
 import com.lowdragmc.minebox3d.physics.Body;
+import com.lowdragmc.minebox3d.physics.ConstraintJointSettings;
 import com.lowdragmc.minebox3d.physics.MassData;
 import com.lowdragmc.minebox3d.physics.Shape;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -99,7 +104,7 @@ public final class PoseSourcePhysicsGameTest {
         }
 
         /** The joints that broke by themselves, by the asset's index and name, as the source was told */
-        final java.util.List<String> broken = new java.util.ArrayList<>();
+        final List<String> broken = new ArrayList<>();
 
         @Override
         public void constraintBroken(int constraintIndex, String jointName) {
@@ -107,7 +112,7 @@ public final class PoseSourcePhysicsGameTest {
         }
 
         /** The joints that stayed bent, as the source was told */
-        final java.util.List<String> deformed = new java.util.ArrayList<>();
+        final List<String> deformed = new ArrayList<>();
 
         @Override
         public void plasticDeformation(int constraintIndex, String jointName) {
@@ -116,11 +121,11 @@ public final class PoseSourcePhysicsGameTest {
 
         /** The entity it is the body of, or none */
         @Nullable
-        net.minecraft.world.entity.Entity entity;
+        Entity entity;
 
         @Nullable
         @Override
-        public net.minecraft.world.entity.Entity hostEntity() {
+        public Entity hostEntity() {
             return entity;
         }
     }
@@ -360,8 +365,7 @@ public final class PoseSourcePhysicsGameTest {
                     j = i;
                 }
             }
-            float limit =
-                    bodies.joint(j).settings(new com.lowdragmc.minebox3d.physics.ConstraintJointSettings()).swing1Limit;
+            float limit = bodies.joint(j).settings(new ConstraintJointSettings()).swing1Limit;
             assertTrue(
                     helper,
                     "its joint runs the new limit: " + Math.toDegrees(limit),
@@ -549,8 +553,7 @@ public final class PoseSourcePhysicsGameTest {
                 Rig rig = new Rig(model, 0, 3, 0);
                 PhysicsAsset asset = free(assetOf(model));
                 for (var constraint : asset.constraints) {
-                    constraint.profile.angularDriveMode =
-                            com.lowdragmc.entitystudio.core.physics.AngularDriveMode.SLERP;
+                    constraint.profile.angularDriveMode = AngularDriveMode.SLERP;
                     constraint.profile.slerpDrive.positionDrive = true;
                     constraint.profile.slerpDrive.velocityDrive = true;
                     constraint.profile.slerpDrive.spring.frequency = 6;

@@ -6,11 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.state.ESStateShadow;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -129,19 +134,16 @@ class ESStateWireTest {
      */
     @Test
     void aPredictingComponentRefusesTheBroadcastWithoutBlockingTheSlotAfterIt() {
-        var authority = new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent();
+        var authority = new CharacterMovementComponent();
         authority.settleState();
-        authority.state().modeId = com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING;
-        authority
-                .state()
-                .block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE)
-                .land(1f);
+        authority.state().modeId = MovementModes.WALKING;
+        authority.state().block(CharacterMoveBlock.TYPE).land(1f);
         byte[] message = full(List.of(authority, new Probe("told", 1)));
 
-        var mover = new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent();
+        var mover = new CharacterMovementComponent();
         mover.settleState();
         String predicted = mover.modeId();
-        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        mover.assumeRole(MovementRole.AUTONOMOUS);
         assertFalse(mover.acceptsState());
 
         Probe alongside = new Probe("", 0);
@@ -151,17 +153,14 @@ class ESStateWireTest {
         assertEquals("told", alongside.value, "and the component after it was still told");
 
         // and when it stops predicting it knows it missed things, then takes them
-        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.SIMULATED);
+        mover.assumeRole(MovementRole.SIMULATED);
         assertTrue(
                 mover.takeFullStateRequest(),
                 "everything decided while it refused was skipped, and a delta will not repeat it");
         assertFalse(mover.takeFullStateRequest(), "asked once");
         assertTrue(mover.acceptsState());
         ESStateWire.apply(List.of(mover, alongside), ESStateBytes.reading(message));
-        assertEquals(
-                com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING,
-                mover.modeId(),
-                "and now it takes what it is told");
+        assertEquals(MovementModes.WALKING, mover.modeId(), "and now it takes what it is told");
         assertTrue(mover.isGrounded());
     }
 
@@ -182,8 +181,7 @@ class ESStateWireTest {
     @Test
     void aChangedValueChangesTheBytes() {
         assertNotEquals(
-                java.util.Arrays.toString(full(List.of(new Probe("x", 1)))),
-                java.util.Arrays.toString(full(List.of(new Probe("z", 1)))));
+                Arrays.toString(full(List.of(new Probe("x", 1)))), Arrays.toString(full(List.of(new Probe("z", 1)))));
     }
 
     /**

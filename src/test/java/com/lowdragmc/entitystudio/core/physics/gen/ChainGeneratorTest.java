@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.Provenance;
 import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
+import java.util.BitSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -384,7 +385,7 @@ class ChainGeneratorTest {
         chain.roots.add("braid_2");
         List<Integer> joints = ChainGenerator.joints(chain, skeleton);
         assertEquals(4, joints.size(), "braid_2 to braid_5");
-        java.util.BitSet links = new java.util.BitSet();
+        BitSet links = new BitSet();
         joints.forEach(links::set);
         var along = ChainGenerator.along(skeleton, joints, links);
         assertEquals(0, along.get(skeleton.indexOf("braid_2")), 1e-6f);

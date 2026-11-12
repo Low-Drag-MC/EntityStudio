@@ -13,12 +13,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
@@ -323,7 +318,7 @@ public final class EventParams {
     static int[] mapIndices(List<Param> before, List<Param> after) {
         int[] moved = new int[before.size()];
         boolean[] used = new boolean[after.size()];
-        java.util.Arrays.fill(moved, -1);
+        Arrays.fill(moved, -1);
         for (int i = 0; i < before.size(); i++) {
             for (int j = 0; j < after.size(); j++) {
                 if (!used[j] && after.get(j).equals(before.get(i))) {

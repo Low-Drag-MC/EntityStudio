@@ -1,7 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
+import com.lowdragmc.entitystudio.core.notify.BoneLocator;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorState;
+import com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -9,6 +13,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import com.lowdragmc.lowdraglib2.math.ITransform;
+import java.util.List;
+import java.util.Set;
 import net.minecraft.client.gui.GuiGraphics;
 import org.jetbrains.annotations.Nullable;
 
@@ -60,9 +67,8 @@ public interface ClipTimelineContext {
      * carry named curves: {@code UAnimMontage} inherits {@code RawCurveData} the way a sequence
      * does, and Persona edits them in the same widget. One curve box, two kinds of asset.
      */
-    static com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument curveDocument(ClipTimelineContext ctx) {
-        return (com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument)
-                ctx.state().timelineDocument();
+    static KeyedDocument curveDocument(ClipTimelineContext ctx) {
+        return (KeyedDocument) ctx.state().timelineDocument();
     }
 
     /** False for a clip that lives where nothing can write — every editor must honour it. */
@@ -140,7 +146,7 @@ public interface ClipTimelineContext {
      *
      * @param exclude {@link ClipDocument.Key} and {@link ClipDocument.NotifyItem} instances, by identity
      */
-    float snapKeyTime(float time, boolean ctrl, @Nullable java.util.Set<?> exclude);
+    float snapKeyTime(float time, boolean ctrl, @Nullable Set<?> exclude);
 
     // ------------------------------------------------------------------ history / preview
 
@@ -161,23 +167,22 @@ public interface ClipTimelineContext {
 
     /** The previewed rig's bones — see {@link TimelineHost.Preview#bones()}. */
     @Nullable
-    com.lowdragmc.entitystudio.core.notify.BoneLocator previewBones();
+    BoneLocator previewBones();
 
     /** The previewed body's root — see {@link TimelineHost.Preview#body()}. */
     @Nullable
-    com.lowdragmc.entitystudio.runtime.prefab.ESObject previewBody();
+    ESObject previewBody();
 
     /** The previewed rig — see {@link TimelineHost.Preview#skeleton()}. */
     @Nullable
-    com.lowdragmc.entitystudio.core.skeleton.Skeleton previewSkeleton();
+    Skeleton previewSkeleton();
 
     /**
      * Puts the viewport's gizmo on something a row is inspecting, or takes it off with null —
      * see {@link TimelineHost.Preview#focusTransform}. Cleared by the timeline itself whenever the
      * inspection changes, so a row only ever has to set it.
      */
-    void focusTransform(
-            @Nullable com.lowdragmc.lowdraglib2.math.ITransform target, @Nullable TimelineHost.GizmoDrag drag);
+    void focusTransform(@Nullable ITransform target, @Nullable TimelineHost.GizmoDrag drag);
 
     /**
      * Pause playback for the length of a drag, remembering whether it was playing.
@@ -260,7 +265,7 @@ public interface ClipTimelineContext {
     void inspectSelection();
 
     /** Every row on screen, top to bottom — for a row whose selection acts together with its siblings'. */
-    java.util.List<ClipTrack> rows();
+    List<ClipTrack> rows();
 
     /** A row's UI state, for the same reason. */
     ClipTrackUIState stateOf(ClipTrack track);

@@ -1,13 +1,17 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpResourceProviderContainer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -15,9 +19,12 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
 /**
@@ -57,7 +64,7 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
      * see {@code ExposedVariables}. Absent when a blueprint exposes none, so an asset that offers
      * nothing to override keeps a byte-identical tag.
      */
-    public static final String EXPOSED_TAG = com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.SEGMENT;
+    public static final String EXPOSED_TAG = ExposedVariables.SEGMENT;
 
     public static final AnimationBlueprintResource INSTANCE = new AnimationBlueprintResource();
 
@@ -106,7 +113,7 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         // relationship the ir segment has to the graphs: derived here on every save, never edited,
         // never read back into the document. It is what lets a component offer an override row
         // before anything is running — see ExposedVariables.
-        ListTag exposed = com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.write(blueprint.variables());
+        ListTag exposed = ExposedVariables.write(blueprint.variables());
         if (!exposed.isEmpty()) {
             root.put(EXPOSED_TAG, exposed);
         }
@@ -135,13 +142,13 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         if (!blueprint.layers().isEmpty()) {
             // written only when there are any, so a blueprint without layers keeps a byte-identical
             // asset tag — which is what the dirty poll compares
-            net.minecraft.nbt.ListTag layers = new net.minecraft.nbt.ListTag();
+            ListTag layers = new ListTag();
             for (var layer : blueprint.layers()) {
                 CompoundTag layerTag = new CompoundTag();
                 layerTag.putString("name", layer.name());
-                net.minecraft.nbt.ListTag inputs = new net.minecraft.nbt.ListTag();
+                ListTag inputs = new ListTag();
                 for (String input : layer.inputs()) {
-                    inputs.add(net.minecraft.nbt.StringTag.valueOf(input));
+                    inputs.add(StringTag.valueOf(input));
                 }
                 layerTag.put("inputs", inputs);
                 layerTag.put("graph", layer.graph().graphModel.serializeNBT(Platform.getFrozenRegistry()));
@@ -183,17 +190,16 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         for (int i = 0; i < layersTag.size(); i++) {
             CompoundTag layerTag = layersTag.getCompound(i);
             var inputsTag = layerTag.getList("inputs", Tag.TAG_STRING);
-            java.util.List<String> inputs = new java.util.ArrayList<>(inputsTag.size());
+            List<String> inputs = new ArrayList<>(inputsTag.size());
             for (int c = 0; c < inputsTag.size(); c++) {
                 inputs.add(inputsTag.getString(c));
             }
-            var graph = new com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph(false);
+            var graph = new AnimLayerGraph(false);
             if (layerTag.get("graph") instanceof CompoundTag graphTag) {
                 graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), graphTag);
             }
             graph.restoreFixedNodesAfterDeserialize();
-            blueprint.addLayer(new com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer(
-                    layerTag.getString("name"), graph, inputs, false));
+            blueprint.addLayer(new AbpLayer(layerTag.getString("name"), graph, inputs, false));
         }
         blueprint.loadVariables(tag.getList(AnimationBlueprint.VARIABLES_TAG, Tag.TAG_COMPOUND));
         // ⚠️⚠️ The replicate tick is part of the declaration and came back with the Event Graph's
@@ -214,8 +220,7 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
                         ? PreviewSubject.source(tag.getString(AnimationBlueprint.PREVIEW_SOURCE_TAG))
                         : PreviewSubject.prefab(previewPrefab));
         blueprint.setTargetSkeleton(tag.getString(AnimationBlueprint.TARGET_SKELETON_TAG));
-        blueprint.setRootMotionMode(com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.parse(
-                tag.getString(AnimationBlueprint.ROOT_MOTION_MODE_TAG)));
+        blueprint.setRootMotionMode(RootMotionMode.parse(tag.getString(AnimationBlueprint.ROOT_MOTION_MODE_TAG)));
         return blueprint;
     }
 

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import org.jetbrains.annotations.Nullable;
@@ -109,9 +110,7 @@ public final class MontageFilter {
             case ANY -> true;
             case MONTAGE -> filter.equals(assetRef);
             // hierarchical, as every tag question is: "#ability.attack" hears the light and the heavy
-            case TAG ->
-                montage != null
-                        && montage.hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.tryOf(tagOf(filter)));
+            case TAG -> montage != null && montage.hasTag(GameplayTag.tryOf(tagOf(filter)));
             case NAME -> montage != null && filter.equals(montage.name());
         };
     }

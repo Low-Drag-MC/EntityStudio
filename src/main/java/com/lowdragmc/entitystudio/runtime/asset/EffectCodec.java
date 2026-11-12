@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
@@ -463,7 +464,7 @@ public final class EffectCodec {
                 tag.putInt("amplifier", c.amplifier());
             }
             default -> {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "effect-component-write-" + component.kind(),
                         "[es] the effect component '%s' has no file form and was not written",
                         component.kind());
@@ -517,7 +518,7 @@ public final class EffectCodec {
             case EffectComponents.ApplyVanillaMobEffect.KIND ->
                 new EffectComponents.ApplyVanillaMobEffect(tag.getString("effect"), tag.getInt("amplifier"));
             default -> {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "effect-component-read-" + kind,
                         "[es] an effect names the component '%s', which this build has not got; "
                                 + "the rest of the effect is kept",

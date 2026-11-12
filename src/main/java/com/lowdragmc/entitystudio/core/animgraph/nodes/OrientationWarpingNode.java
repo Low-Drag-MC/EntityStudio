@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.core.ik.IkMath;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.Arrays;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -252,7 +254,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         }
         // parent before child, which is what the weights below are shared along and what the turns
         // are applied in — our joints are topologically ordered, so the index IS the order
-        java.util.Arrays.sort(s.spine, 0, s.spineCount);
+        Arrays.sort(s.spine, 0, s.spineCount);
         shareSpineWeights(skeleton, s);
 
         s.ikFootCount = 0;
@@ -276,7 +278,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
      * root — counter-turn each branch once rather than twice.
      */
     private static void shareSpineWeights(Skeleton skeleton, Bound s) {
-        java.util.Arrays.fill(s.spineWeight, 0, s.spineCount, 0f);
+        Arrays.fill(s.spineWeight, 0, s.spineCount, 0f);
         for (int i = s.spineCount - 1; i >= 0; i--) {
             if (s.spineWeight[i] != 0f) {
                 continue;
@@ -332,7 +334,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
                 parts[kept++] = WarpBoneRow.parse(part.trim()).bone.name();
             }
         }
-        return java.util.Arrays.copyOf(parts, kept);
+        return Arrays.copyOf(parts, kept);
     }
 
     @Override
@@ -514,7 +516,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     }
 
     /** The clip a variable names this frame — the same lookup a Sequence Player with a wired clip makes. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private Clip drivenClip(AnimGraphInstance instance, Bound s) {
         Object ref = instance.getRef(clipRefIndex);
         String name = ref instanceof String text ? text : "";

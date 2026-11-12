@@ -2,10 +2,13 @@ package com.lowdragmc.entitystudio.runtime.targeting;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -93,9 +96,7 @@ public final class Targeting {
      * filters and sorts run over bodies found some other way.
      */
     public static TargetingRequest execute(
-            @Nullable TargetingPreset preset,
-            TargetingSourceContext context,
-            List<net.minecraft.world.entity.Entity> initialTargets) {
+            @Nullable TargetingPreset preset, TargetingSourceContext context, List<Entity> initialTargets) {
         TargetingRequest request = make(preset, context, initialTargets, null);
         if (preset != null) {
             for (TargetingTask task : preset.tasks()) {
@@ -113,7 +114,7 @@ public final class Targeting {
     public static TargetingRequest startAsync(
             @Nullable TargetingPreset preset,
             TargetingSourceContext context,
-            List<net.minecraft.world.entity.Entity> initialTargets,
+            List<Entity> initialTargets,
             @Nullable Consumer<TargetingRequest> onComplete) {
         TargetingRequest request = make(preset, context, initialTargets, onComplete);
         request.async = true;
@@ -126,7 +127,7 @@ public final class Targeting {
 
     /** The side whose tick runs {@code request}: the client's when it searches a client's level. */
     private static Side sideOf(TargetingRequest request) {
-        net.minecraft.world.level.Level level = request.context().level();
+        Level level = request.context().level();
         return level != null && level.isClientSide() ? CLIENT : SERVER;
     }
 
@@ -156,7 +157,7 @@ public final class Targeting {
     private static TargetingRequest make(
             @Nullable TargetingPreset preset,
             TargetingSourceContext context,
-            List<net.minecraft.world.entity.Entity> initialTargets,
+            List<Entity> initialTargets,
             @Nullable Consumer<TargetingRequest> onComplete) {
         if (preset == null) {
             WarnOnce.warn("targeting-no-preset", "[es] a targeting request was made with no preset — it finds nothing");
@@ -173,15 +174,14 @@ public final class Targeting {
     }
 
     /** Unreal's seeding of {@code InitialTargets}: bodies in order, nulls and repeats left out, found where they stand. */
-    private static void seed(TargetingRequest request, List<net.minecraft.world.entity.Entity> initialTargets) {
+    private static void seed(TargetingRequest request, List<Entity> initialTargets) {
         if (initialTargets == null) {
             return;
         }
         var from = request.context().location();
         for (var actor : initialTargets) {
             if (actor != null) {
-                request.add(
-                        com.lowdragmc.entitystudio.runtime.collision.HitResult.found(actor, null, from, null, false));
+                request.add(HitResult.found(actor, null, from, null, false));
             }
         }
     }

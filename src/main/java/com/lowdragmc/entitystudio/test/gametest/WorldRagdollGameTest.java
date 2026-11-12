@@ -5,11 +5,14 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
 import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseSourcePhysics;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
@@ -29,7 +32,9 @@ import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * <b>A ragdoll in the level</b> (doc 56 §20, 5a): a pose source's bodies in the level's own physics — where they fall onto
@@ -128,7 +133,7 @@ public final class WorldRagdollGameTest {
     public static void aRagdollsJointsStayBentAndItsSourceIsTold(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
-        com.lowdragmc.entitystudio.core.physics.PhysicsAsset asset = PoseSourcePhysicsGameTest.assetOf(model);
+        PhysicsAsset asset = PoseSourcePhysicsGameTest.assetOf(model);
         for (var constraint : asset.constraints) {
             constraint.profile.slerpDrive.positionDrive = true;
             constraint.profile.slerpDrive.velocityDrive = true;
@@ -165,8 +170,7 @@ public final class WorldRagdollGameTest {
                                     return index >= 0
                                             && index < asset.constraints.size()
                                             && parts[1].equals(
-                                                    com.lowdragmc.entitystudio.runtime.prefab.PoseSourcePhysics
-                                                            .jointName(asset.constraints.get(index)));
+                                                    PoseSourcePhysics.jointName(asset.constraints.get(index)));
                                 }));
             } finally {
                 end(rigs);
@@ -187,7 +191,7 @@ public final class WorldRagdollGameTest {
         List<PoseSourcePhysicsGameTest.Rig> rigs = List.of(rig);
         Vector3d bodyAnimated = rig.boneInWorld("body");
         rig.physics.setBodySimulatePhysics("leftArm", true);
-        rig.physics.addImpulse(new org.joml.Vector3f(0, 0, 4), "leftArm", true);
+        rig.physics.addImpulse(new Vector3f(0, 0, 4), "leftArm", true);
         drawEachTick(helper, rigs);
         helper.runAfterDelay(8, () -> {
             try {
@@ -208,14 +212,13 @@ public final class WorldRagdollGameTest {
 
     /** How far a bone drawn is turned off where the animation has it, in degrees. */
     private static float turnOffAnimation(PoseSourcePhysicsGameTest.Rig rig, String bone) {
-        com.lowdragmc.entitystudio.core.skeleton.ModelPose animated =
-                new com.lowdragmc.entitystudio.core.skeleton.ModelPose(rig.skeleton.jointCount());
+        ModelPose animated = new ModelPose(rig.skeleton.jointCount());
         animated.computeFrom(rig.skeleton, rig.animation);
         int joint = rig.skeleton.indexOf(bone);
-        org.joml.Quaternionf drawn = rig.drawn.matrix(joint).getNormalizedRotation(new org.joml.Quaternionf());
-        org.joml.Quaternionf wanted = animated.matrix(joint).getNormalizedRotation(new org.joml.Quaternionf());
-        return (float) Math.toDegrees(
-                drawn.difference(wanted, new org.joml.Quaternionf()).angle());
+        Quaternionf drawn = rig.drawn.matrix(joint).getNormalizedRotation(new Quaternionf());
+        Quaternionf wanted = animated.matrix(joint).getNormalizedRotation(new Quaternionf());
+        return (float)
+                Math.toDegrees(drawn.difference(wanted, new Quaternionf()).angle());
     }
 
     /**
@@ -426,9 +429,7 @@ public final class WorldRagdollGameTest {
                         Math.abs(head.x - before[0].x - 20) < 1.5);
                 PhysicsAssetInstance running = rig.physics.instance();
                 for (int i = 0; i < running.bodyCount(); i++) {
-                    float speed = running.body(i)
-                            .linearVelocity(new org.joml.Vector3f())
-                            .length();
+                    float speed = running.body(i).linearVelocity(new Vector3f()).length();
                     assertTrue(
                             helper, running.bodySource(i).bone + " was not flung: " + speed + " blocks/s", speed < 20);
                 }

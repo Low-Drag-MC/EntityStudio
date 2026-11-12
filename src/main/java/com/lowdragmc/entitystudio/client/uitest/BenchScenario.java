@@ -6,7 +6,9 @@ import com.lowdragmc.entitystudio.client.render.deform.DeformPolicy;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
+import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -20,6 +22,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The performance bench of design doc 08 §6.
@@ -213,12 +216,7 @@ public class BenchScenario implements UIScenario {
      * code, and this project has a scar from exactly that (a distance assertion that went red three
      * times for being run on a busy computer).
      */
-    private record Mode(
-            String name,
-            boolean updateRate,
-            boolean parallel,
-            int workers,
-            @org.jetbrains.annotations.Nullable Boolean deform) {
+    private record Mode(String name, boolean updateRate, boolean parallel, int workers, @Nullable Boolean deform) {
         Mode(String name, boolean updateRate, boolean parallel) {
             this(name, updateRate, parallel, 0, null);
         }
@@ -228,9 +226,9 @@ public class BenchScenario implements UIScenario {
         }
 
         void apply() {
-            com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate.setEnabled(updateRate);
-            com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.setWorkerCount(workers);
-            com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.setEnabled(parallel);
+            ESUpdateRate.setEnabled(updateRate);
+            ESAnimParallel.setWorkerCount(workers);
+            ESAnimParallel.setEnabled(parallel);
             // null puts the ordinary rule back, which is what every mode above this axis wants
             DeformPolicy.forceDeform(deform);
         }

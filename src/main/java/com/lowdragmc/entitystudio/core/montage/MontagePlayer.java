@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.montage;
 
+import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.animgraph.ClipResolver;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
@@ -17,6 +18,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The montage half of Unreal's {@code UAnimInstance} (doc 24 §4.2, §4.9.2): the list of playing
@@ -200,7 +203,7 @@ public final class MontagePlayer {
      * script predicted and one an ability predicted can never be filed under the same number.
      */
     public static int nextPredictionKey() {
-        return com.lowdragmc.entitystudio.core.ability.PredictionKey.nextClientKey();
+        return PredictionKey.nextClientKey();
     }
 
     /**
@@ -811,7 +814,7 @@ public final class MontagePlayer {
         }
     }
 
-    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(MontagePlayer.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(MontagePlayer.class);
 
     void queueBlendingOut(MontageInstance instance, boolean interrupted) {
         blendingOut.add(new Object[] {instance, interrupted});

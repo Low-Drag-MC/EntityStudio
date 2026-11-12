@@ -5,15 +5,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
-import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
-import com.lowdragmc.entitystudio.core.effects.CalculationDef;
-import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
-import com.lowdragmc.entitystudio.core.effects.ConditionalEffect;
-import com.lowdragmc.entitystudio.core.effects.EffectComponents;
-import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.effects.ExecutionContext;
-import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
-import com.lowdragmc.entitystudio.core.effects.ExecutionOutput;
+import com.lowdragmc.entitystudio.core.effects.*;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -25,7 +17,10 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.SubtractNode;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.List;
@@ -33,6 +28,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
@@ -96,8 +93,7 @@ public class CalculationGraphGameTest {
         setInputConstant(armour, "attribute", AttributeSets.ARMOR);
         setInputConstant(armour, "side", AttributeCapture.Side.TARGET);
 
-        NodeModel minus =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.math.SubtractNode.class, new Vector2f(300, 280));
+        NodeModel minus = addNode(model, SubtractNode.class, new Vector2f(300, 280));
         wire(model, power, MemberNodes.RESULT, minus, "a");
         wire(model, armour, MemberNodes.RESULT, minus, "b");
 
@@ -123,8 +119,7 @@ public class CalculationGraphGameTest {
         NodeModel has = addFunction(model, ExecutionContext.class, "hasCapturedTag", new Vector2f(0, 220));
         setInputConstant(has, "tag", PASSED_TAG);
         setInputConstant(has, "side", ExecutionContext.TagSet.PASSED_IN);
-        NodeModel branch =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
+        NodeModel branch = addNode(model, BranchNode.class, new Vector2f(300, 0));
         wire(model, entry, "next", branch, "in");
         wire(model, has, MemberNodes.RESULT, branch, "cond");
         NodeModel out = addFunction(model, ExecutionOutput.class, "addOutputModifier", new Vector2f(600, 0));
@@ -160,16 +155,10 @@ public class CalculationGraphGameTest {
         setOption(
                 event,
                 EventParams.OPTION,
-                EventParams.write(List.of(new EventParams.Param(
-                        "victim",
-                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers.fromType(
-                                net.minecraft.world.entity.Entity.class)))));
+                EventParams.write(List.of(new EventParams.Param("victim", TypeHandleHelpers.fromType(Entity.class)))));
 
-        NodeModel strike = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
-                "applyGameplayEffectToTarget",
-                new Vector2f(300, 0));
+        NodeModel strike =
+                addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToTarget", new Vector2f(300, 0));
         setInputConstant(strike, EFFECT_CLASS_PIN, effectRef);
         wire(model, event, EventParams.portId(0), strike, "targetEntity");
         wire(model, event, "next", strike, "trigger");
@@ -195,8 +184,7 @@ public class CalculationGraphGameTest {
                 .build();
     }
 
-    private record Fixture(
-            net.minecraft.world.entity.Entity pig, ScriptComponent script, AbilitySystemComponent system) {}
+    private record Fixture(Entity pig, ScriptComponent script, AbilitySystemComponent system) {}
 
     private static Fixture attacker(GameTestHelper helper, String formulaRef, boolean withIgnite) {
         buildFloor(helper);
@@ -221,7 +209,7 @@ public class CalculationGraphGameTest {
                     // ⚠️⚠️ And one deliberately squatting on a built-in's name — see
                     // anAssetCannotShadowABuiltInFormula.
                     case String r
-                    when r.equalsIgnoreCase(com.lowdragmc.entitystudio.core.effects.DamageExecution.ID) ->
+                    when r.equalsIgnoreCase(DamageExecution.ID) ->
                         declaring(blockedFormula(), CalculationSettings.NONE);
                     // ⚠️ Declares the TARGET's armour and nothing else, so the source capture the
                     // very same graph performs is one it is not allowed to make.
@@ -268,7 +256,7 @@ public class CalculationGraphGameTest {
         return new Fixture(pig, null, root.getComponent(AbilitySystemComponent.class));
     }
 
-    private static void ticks(net.minecraft.world.entity.Entity pig, int times) {
+    private static void ticks(Entity pig, int times) {
         for (int i = 0; i < times; i++) {
             frameThenTick(pig);
         }
@@ -295,7 +283,7 @@ public class CalculationGraphGameTest {
         attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 7f);
         victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
         ticks(attacker.pig, 2);
-        float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
+        float before = ((LivingEntity) victim.pig).getHealth();
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
 
@@ -303,7 +291,7 @@ public class CalculationGraphGameTest {
                 helper,
                 "the undeclared capture read nothing, so nothing was dealt",
                 0f,
-                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(),
+                before - ((LivingEntity) victim.pig).getHealth(),
                 EPS);
         helper.succeed();
     }
@@ -322,19 +310,19 @@ public class CalculationGraphGameTest {
         Fixture asking = attacker(helper, PASSED_IN_REF, false);
         Fixture victim = victim(helper);
         ticks(asking.pig, 2);
-        float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
+        float before = ((LivingEntity) victim.pig).getHealth();
         assertTrue(helper, "the strike went through", asking.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         assertEq(
                 helper,
                 "the formula that asked saw the row's tag",
                 5f,
-                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(),
+                before - ((LivingEntity) victim.pig).getHealth(),
                 EPS);
 
         Fixture mute = attacker(helper, PASSED_IN_MUTE_REF, false);
         Fixture second = victim(helper);
         ticks(mute.pig, 2);
-        float was = ((net.minecraft.world.entity.LivingEntity) second.pig).getHealth();
+        float was = ((LivingEntity) second.pig).getHealth();
         assertTrue(
                 helper,
                 "and the second strike went through",
@@ -343,7 +331,7 @@ public class CalculationGraphGameTest {
                 helper,
                 "the one that did not ask saw nothing, on the very same row",
                 0f,
-                was - ((net.minecraft.world.entity.LivingEntity) second.pig).getHealth(),
+                was - ((LivingEntity) second.pig).getHealth(),
                 EPS);
         helper.succeed();
     }
@@ -363,7 +351,7 @@ public class CalculationGraphGameTest {
         attacker.system.attributes().setBase(AttributeSets.ARMOR, 99f); // the attacker's is irrelevant
         victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
         ticks(attacker.pig, 2);
-        float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
+        float before = ((LivingEntity) victim.pig).getHealth();
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
 
@@ -371,7 +359,7 @@ public class CalculationGraphGameTest {
                 helper,
                 "the graph's own subtraction reached the health bar",
                 5f,
-                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(),
+                before - ((LivingEntity) victim.pig).getHealth(),
                 EPS);
         helper.succeed();
     }
@@ -393,16 +381,11 @@ public class CalculationGraphGameTest {
         attacker.system.attributes().setBase(AttributeSets.ARMOR, 0f);
         victim.system.attributes().setBase(AttributeSets.ARMOR, 4f);
         ticks(attacker.pig, 2);
-        float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
+        float before = ((LivingEntity) victim.pig).getHealth();
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
 
-        assertEq(
-                helper,
-                "power minus the VICTIM's armour",
-                3f,
-                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(),
-                EPS);
+        assertEq(helper, "power minus the VICTIM's armour", 3f, before - ((LivingEntity) victim.pig).getHealth(), EPS);
         helper.succeed();
     }
 
@@ -417,16 +400,11 @@ public class CalculationGraphGameTest {
         Fixture attacker = attacker(helper, BLOCKED_FORMULA_REF, true);
         Fixture victim = victim(helper);
         ticks(attacker.pig, 2);
-        float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
+        float before = ((LivingEntity) victim.pig).getHealth();
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
 
-        assertEq(
-                helper,
-                "nothing landed",
-                before,
-                ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(),
-                EPS);
+        assertEq(helper, "nothing landed", before, ((LivingEntity) victim.pig).getHealth(), EPS);
         assertTrue(helper, "and nothing caught fire", !victim.system.ownedTags().hasTag(GameplayTag.of(BURNING_TAG)));
         helper.succeed();
     }
@@ -461,12 +439,12 @@ public class CalculationGraphGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anAssetCannotShadowABuiltInFormula(GameTestHelper helper) {
-        Fixture attacker = attacker(helper, com.lowdragmc.entitystudio.core.effects.DamageExecution.ID, false);
+        Fixture attacker = attacker(helper, DamageExecution.ID, false);
         Fixture victim = victim(helper);
         attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 6f);
         victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
         ticks(attacker.pig, 2);
-        float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
+        float before = ((LivingEntity) victim.pig).getHealth();
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
 
@@ -474,7 +452,7 @@ public class CalculationGraphGameTest {
                 helper,
                 "the shipped formula ran, not the impostor",
                 4f,
-                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(),
+                before - ((LivingEntity) victim.pig).getHealth(),
                 EPS);
         helper.succeed();
     }
@@ -491,16 +469,11 @@ public class CalculationGraphGameTest {
         Fixture victim = victim(helper);
         attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 5f);
         ticks(attacker.pig, 2);
-        float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
+        float before = ((LivingEntity) victim.pig).getHealth();
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
 
-        assertEq(
-                helper,
-                "nothing landed",
-                before,
-                ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(),
-                EPS);
+        assertEq(helper, "nothing landed", before, ((LivingEntity) victim.pig).getHealth(), EPS);
         assertTrue(
                 helper,
                 "and nothing caught fire either",

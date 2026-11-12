@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.movement.base;
 
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
@@ -50,7 +51,7 @@ public final class BaseSearch {
         this.up = up;
         this.current = current;
         bestKind = null;
-        worldUp = com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up);
+        worldUp = MovementUtils.isWorldUp(up);
         float ax = Math.abs(up.x()), ay = Math.abs(up.y()), az = Math.abs(up.z());
         axis = ay >= ax && ay >= az ? 1 : ax >= az ? 0 : 2;
         upPositive = (axis == 0 ? up.x() : axis == 1 ? up.y() : up.z()) >= 0;

@@ -8,7 +8,9 @@ import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -18,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -48,10 +51,7 @@ public final class MoverSaveGameTest {
 
         // through the mover's own calls, which take a tick to land
         assertTrue(
-                helper,
-                "slowed",
-                mover.queueModifier(ScaledSpeedModifier.of(0.5f, 30f))
-                        != com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier.NO_HANDLE);
+                helper, "slowed", mover.queueModifier(ScaledSpeedModifier.of(0.5f, 30f)) != MovementModifier.NO_HANDLE);
         LinearVelocityMove dash = new LinearVelocityMove();
         dash.velocity.set(0.25f, 0f, 0f);
         dash.duration = 30f;
@@ -70,8 +70,7 @@ public final class MoverSaveGameTest {
         float dashElapsed = onlyLayered(state).elapsed;
         float slowElapsed = state.modifiers.find(ScaledSpeedModifier.class).elapsed;
         // and a montage's travel, which follows a montage a save does not keep: on the wire, never on disk
-        com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove attack =
-                new com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove();
+        MontageRootMotionMove attack = new MontageRootMotionMove();
         attack.montageRef = "estest:attack";
         attack.duration = 30f;
         assertTrue(helper, "attacking", state.layered.add(attack));
@@ -126,7 +125,7 @@ public final class MoverSaveGameTest {
     private static LayeredMove onlyLayered(MoveState state) {
         List<LayeredMove> moves = state.layered.moves();
         if (moves.size() != 1) {
-            throw new net.minecraft.gametest.framework.GameTestAssertException("one layered move, got " + moves);
+            throw new GameTestAssertException("one layered move, got " + moves);
         }
         return moves.getFirst();
     }

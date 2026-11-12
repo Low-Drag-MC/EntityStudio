@@ -8,6 +8,8 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import java.util.ArrayList;
@@ -127,12 +129,7 @@ public class AnimGraphInstanceTest {
         g.var("rate", VarType.FLOAT, 1f);
 
         Clip clip = withNotifies(
-                "walk",
-                "spine",
-                1f,
-                true,
-                com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0f, "start"),
-                com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.5f, "half"));
+                "walk", "spine", 1f, true, TestNotifies.point(0f, "start"), TestNotifies.point(0.5f, "half"));
         AnimGraphInstance inst = instance(g.build(), clip);
         List<String> fired = new ArrayList<>();
         inst.addNotifyListener(fire -> fired.add(fire.name()));
@@ -181,18 +178,14 @@ public class AnimGraphInstanceTest {
                 "base",
                 1f,
                 true,
-                new com.lowdragmc.entitystudio.core.clip.Track[] {
-                    linearXTrack("spine", 5, 5, 1f), linearXTrack("arm", 1, 1, 1f)
-                },
+                new Track[] {linearXTrack("spine", 5, 5, 1f), linearXTrack("arm", 1, 1, 1f)},
                 Clip.NO_NOTIFIES,
                 null);
         Clip waveClip = new Clip(
                 "wave",
                 1f,
                 true,
-                new com.lowdragmc.entitystudio.core.clip.Track[] {
-                    linearXTrack("spine", 99, 99, 1f), linearXTrack("arm", 7, 7, 1f)
-                },
+                new Track[] {linearXTrack("spine", 99, 99, 1f), linearXTrack("arm", 7, 7, 1f)},
                 Clip.NO_NOTIFIES,
                 null);
 

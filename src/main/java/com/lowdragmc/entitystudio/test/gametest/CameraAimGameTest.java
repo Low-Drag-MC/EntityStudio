@@ -4,6 +4,8 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
@@ -13,6 +15,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Matrix4f;
@@ -59,17 +64,14 @@ public final class CameraAimGameTest {
         return mounted(helper, ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2)), objectYaw);
     }
 
-    private static SpringArmComponent mounted(
-            GameTestHelper helper, net.minecraft.world.entity.LivingEntity pig, float objectYaw) {
+    private static SpringArmComponent mounted(GameTestHelper helper, LivingEntity pig, float objectYaw) {
         pig.setYRot(0f);
         pig.yBodyRot = 0f;
         pig.yBodyRotO = 0f;
 
         ESObject root = new ESObject("CameraRig");
         ESObject boom = new ESObject("CameraBoom");
-        boom.transform()
-                .localRotation(com.lowdragmc.entitystudio.core.movement.Orientation.toQuaternion(
-                        objectYaw, 0f, 0f, new Quaternionf()));
+        boom.transform().localRotation(Orientation.toQuaternion(objectYaw, 0f, 0f, new Quaternionf()));
         boom.addComponent(new SpringArmComponent());
         root.addChild(boom);
 
@@ -116,7 +118,7 @@ public final class CameraAimGameTest {
         assertTrue(
                 helper,
                 "the view is not what came back: " + aimed.x,
-                Math.abs(net.minecraft.util.Mth.wrapDegrees(aimed.x - VIEW_YAW)) > 1f);
+                Math.abs(Mth.wrapDegrees(aimed.x - VIEW_YAW)) > 1f);
         assertEq(helper, "pitch comes from the object, which is level", 0f, aimed.y, 0.01f);
         helper.succeed();
     }
@@ -158,7 +160,7 @@ public final class CameraAimGameTest {
         pig.yBodyRotO = 90f;
         float facingEast = arm.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f()).x;
 
-        float turned = Math.abs(net.minecraft.util.Mth.wrapDegrees(facingEast - facingNorth));
+        float turned = Math.abs(Mth.wrapDegrees(facingEast - facingNorth));
         assertEq(helper, "the arm turned with the body (" + facingNorth + " -> " + facingEast + ")", 90f, turned, 0.5f);
         helper.succeed();
     }
@@ -183,7 +185,7 @@ public final class CameraAimGameTest {
                 helper,
                 "the body's yaw, which is 0, not its back (" + aimed.x + ")",
                 0f,
-                net.minecraft.util.Mth.wrapDegrees(aimed.x),
+                Mth.wrapDegrees(aimed.x),
                 0.01f);
         assertEq(helper, "and level", 0f, aimed.y, 0.01f);
         helper.succeed();
@@ -247,7 +249,7 @@ public final class CameraAimGameTest {
 
         CameraView view = restingCamera(helper, root).restView(true, new CameraView());
 
-        float eyes = net.minecraft.world.entity.player.Player.DEFAULT_EYE_HEIGHT;
+        float eyes = Player.DEFAULT_EYE_HEIGHT;
         assertNear(helper, "the arm starts at the eyes", new Vector3f(0f, eyes, 0f), view.pivot);
         assertNear(helper, "and the lens is four blocks behind them", new Vector3f(0f, eyes, 4f), view.position);
         assertNear(helper, "looking the way the rig faces", new Vector3f(0f, 0f, -1f), view.forward(new Vector3f()));
@@ -268,7 +270,7 @@ public final class CameraAimGameTest {
 
         CameraView view = restingCamera(helper, root).restView(true, new CameraView());
 
-        float eyes = net.minecraft.world.entity.player.Player.DEFAULT_EYE_HEIGHT;
+        float eyes = Player.DEFAULT_EYE_HEIGHT;
         assertNear(
                 helper,
                 "the pivot is the arm's object's offset from the eyes",
@@ -306,7 +308,7 @@ public final class CameraAimGameTest {
         assertTrue(helper, "the instantiated tree carries the camera", camera != null);
         CameraView view = camera.restView(true, new CameraView());
 
-        float eyes = net.minecraft.world.entity.player.Player.DEFAULT_EYE_HEIGHT;
+        float eyes = Player.DEFAULT_EYE_HEIGHT;
         // at rest the end of the arm is square to the prefab, so the lens's transform reads as is
         assertNear(
                 helper,
@@ -369,8 +371,7 @@ public final class CameraAimGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aFixedCameraUnderAScaledObjectLooksDownItsZ(GameTestHelper helper) {
-        Quaternionf turned =
-                com.lowdragmc.entitystudio.core.movement.Orientation.toQuaternion(70f, 20f, 0f, new Quaternionf());
+        Quaternionf turned = Orientation.toQuaternion(70f, 20f, 0f, new Quaternionf());
         ESObject root = new ESObject("FixedCamera");
         ESObject scaled = new ESObject("Big");
         scaled.transform().localScale(new Vector3f(2f));
@@ -400,7 +401,7 @@ public final class CameraAimGameTest {
     @PrefixGameTestTemplate(false)
     public static void theBodyShapeSaysWhereTheEyesAre(GameTestHelper helper) {
         ESObject root = new ESObject("TallRig");
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent().standing(0.8f, 2.8f, 2.5f));
+        root.addComponent(new BodyShapeComponent().standing(0.8f, 2.8f, 2.5f));
         root.addComponent(new CameraComponent());
 
         CameraView view = restingCamera(helper, root).restView(true, new CameraView());
@@ -417,8 +418,7 @@ public final class CameraAimGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theRestingCameraPointsWhereTheGameWouldPointIt(GameTestHelper helper) {
-        Quaternionf turned =
-                com.lowdragmc.entitystudio.core.movement.Orientation.toQuaternion(70f, 20f, 0f, new Quaternionf());
+        Quaternionf turned = Orientation.toQuaternion(70f, 20f, 0f, new Quaternionf());
         Vector3f down = turned.transform(new Vector3f(0f, 0f, -1f));
 
         ESObject armRoot = new ESObject("FixedArm");

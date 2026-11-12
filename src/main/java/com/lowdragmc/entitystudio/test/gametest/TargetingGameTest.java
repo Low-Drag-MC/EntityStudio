@@ -5,6 +5,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
@@ -13,17 +14,21 @@ import com.lowdragmc.entitystudio.core.collision.ChannelName;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PerformTargetingTask;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
+import com.lowdragmc.entitystudio.runtime.script.*;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.targeting.PerformTargetingAction;
 import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingRequest;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingResult;
+import com.lowdragmc.entitystudio.runtime.targeting.TargetingResults;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingSourceContext;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingTaskTypes;
 import com.lowdragmc.entitystudio.runtime.targeting.tasks.ActorClassFilter;
@@ -46,6 +51,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
@@ -76,7 +82,7 @@ public class TargetingGameTest {
 
     /** A sheep that stands still — the kind no other test spawns, so a search can be told to keep only these. */
     private static Entity sheep(GameTestHelper helper, BlockPos at) {
-        var sheep = helper.spawn(net.minecraft.world.entity.EntityType.SHEEP, at);
+        var sheep = helper.spawn(EntityType.SHEEP, at);
         sheep.goalSelector.removeAllGoals(goal -> true);
         return sheep;
     }
@@ -440,15 +446,11 @@ public class TargetingGameTest {
      * {@code Custom Script Event(send) → Make Gameplay Event Data(ping, 3) → Send Gameplay Event(payload)}.
      */
     private static CompoundTag searchScript() {
-        com.lowdragmc.entitystudio.runtime.script.EsScriptGraph graph =
-                new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
+        EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         int row = 0;
         for (boolean async : new boolean[] {false, true}) {
-            NodeModel event = addNode(
-                    model,
-                    com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
-                    new Vector2f(0, row));
+            NodeModel event = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, row));
             setOption(event, "name", async ? "search_async" : "search");
             NodeModel search = addFunction(
                     model, PerformTargetingAction.class, "performTargetingAsyncAction", new Vector2f(200, row));
@@ -456,20 +458,14 @@ public class TargetingGameTest {
             setInputConstant(search, "useAsyncTargeting", async);
             wire(model, event, "next", search, "trigger");
             NodeModel strike = addFunction(
-                    model,
-                    com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
-                    "applyGameplayEffectToTargets",
-                    new Vector2f(400, row));
+                    model, AbilitySystemComponent.class, "applyGameplayEffectToTargets", new Vector2f(400, row));
             setInputConstant(strike, EFFECT_CLASS_PIN, MARK);
             wire(model, search, "targeted", strike, "trigger");
             wire(model, search, "targets", strike, "targets");
             row += 300;
         }
         // filter: what the search found, handed to a preset with no selection of its own
-        NodeModel filter = addNode(
-                model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
-                new Vector2f(0, row));
+        NodeModel filter = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, row));
         setOption(filter, "name", "filter");
         NodeModel found =
                 addFunction(model, PerformTargetingAction.class, "performTargetingAsyncAction", new Vector2f(200, row));
@@ -481,62 +477,36 @@ public class TargetingGameTest {
         wire(model, found, "targeted", kept, "trigger");
         wire(model, found, "targets", kept, "inTargets");
         NodeModel strikeKept = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
-                "applyGameplayEffectToTargets",
-                new Vector2f(600, row));
+                model, AbilitySystemComponent.class, "applyGameplayEffectToTargets", new Vector2f(600, row));
         setInputConstant(strikeKept, EFFECT_CLASS_PIN, MARK);
         wire(model, kept, "targeted", strikeKept, "trigger");
         wire(model, kept, "targets", strikeKept, "targets");
         row += 300;
         // immediate: the search as a plain function, for a script that holds no task
-        NodeModel immediate = addNode(
-                model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
-                new Vector2f(0, row));
+        NodeModel immediate = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, row));
         setOption(immediate, "name", "immediate");
         NodeModel executed =
                 addFunction(model, PerformTargetingAction.class, "executeTargetingRequest", new Vector2f(200, row));
         setInputConstant(executed, "targetingPreset", PRESET_REF);
         wire(model, immediate, "next", executed, "trigger");
-        NodeModel results = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak(
-                model,
-                com.lowdragmc.entitystudio.runtime.targeting.TargetingResults.class,
-                new Vector2f(400, row + 100));
-        wire(
-                model,
-                executed,
-                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT,
-                results,
-                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.STRUCT);
+        NodeModel results = GraphAuthoring.addBreak(model, TargetingResults.class, new Vector2f(400, row + 100));
+        wire(model, executed, MemberNodes.RESULT, results, MemberNodes.STRUCT);
         NodeModel strikeNow = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
-                "applyGameplayEffectToTargets",
-                new Vector2f(600, row));
+                model, AbilitySystemComponent.class, "applyGameplayEffectToTargets", new Vector2f(600, row));
         setInputConstant(strikeNow, EFFECT_CLASS_PIN, MARK);
         wire(model, executed, "next", strikeNow, "trigger");
         wire(model, results, "targets", strikeNow, "targets");
         row += 300;
-        NodeModel send = addNode(
-                model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
-                new Vector2f(0, row));
+        NodeModel send = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, row));
         setOption(send, "name", "send");
-        NodeModel payload = addFunction(
-                model,
-                com.lowdragmc.entitystudio.core.ability.GameplayEventData.class,
-                "makeGameplayEventData",
-                new Vector2f(200, row + 100));
+        NodeModel payload =
+                addFunction(model, GameplayEventData.class, "makeGameplayEventData", new Vector2f(200, row + 100));
         setInputConstant(payload, "eventTag", PING);
         setInputConstant(payload, "eventMagnitude", 3f);
-        NodeModel tell = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary.class,
-                "sendGameplayEventToActor",
-                new Vector2f(400, row));
+        NodeModel tell =
+                addFunction(model, AbilitySystemLibrary.class, "sendGameplayEventToActor", new Vector2f(400, row));
         wire(model, send, "next", tell, "trigger");
-        wire(model, payload, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, tell, "payload");
+        wire(model, payload, MemberNodes.RESULT, tell, "payload");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -565,11 +535,11 @@ public class TargetingGameTest {
             AbilitySystemComponent system = new AbilitySystemComponent();
             system.setAttributeSets(List.of(AttributeSets.VITALS, MARK_SET));
             root.addComponent(system);
-            var scripted = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+            var scripted = new ScriptComponent();
             scripted.setScriptRef(SCRIPT_REF);
             root.addComponent(scripted);
         });
-        var script = component.owner().getComponent(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+        var script = component.owner().getComponent(ScriptComponent.class);
         AbilitySystemComponent own = component.owner().getComponent(AbilitySystemComponent.class);
         AbilitySystemComponent struck = withSystem(helper, foe, null);
         frameThenTick(caster);
@@ -598,9 +568,8 @@ public class TargetingGameTest {
                 struck.attribute(MARKS),
                 EPS);
 
-        List<com.lowdragmc.entitystudio.core.ability.GameplayEventData> heard = new ArrayList<>();
-        var listening =
-                own.addEventListener(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(PING), true, heard::add);
+        List<GameplayEventData> heard = new ArrayList<>();
+        var listening = own.addEventListener(GameplayTag.of(PING), true, heard::add);
         assertTrue(helper, "the send ran", script.callCustomScriptEvent("send"));
         own.removeEventListener(listening);
         assertEq(helper, "⭐ the payload arrived under its own tag", 1, heard.size());
@@ -631,11 +600,8 @@ public class TargetingGameTest {
         setInputConstant(search, "inTargetingPreset", PRESET_REF);
         setInputConstant(search, "allowAsync", async);
         wire(model, activate, "next", search, "trigger");
-        NodeModel strike = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.class,
-                "applyGameplayEffectToTarget",
-                new Vector2f(400, 0));
+        NodeModel strike =
+                addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget", new Vector2f(400, 0));
         setInputConstant(strike, EFFECT_CLASS_PIN, MARK);
         wire(model, search, "onTargetReady", strike, "trigger");
         wire(model, search, "targetData", strike, "targetData");

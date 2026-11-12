@@ -30,6 +30,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
@@ -984,8 +985,7 @@ public final class SwordInputExample {
         // ⚠️ The server's alone, with no branch for it: Queue Layered Move is authority-only here (stricter than
         // Unreal's, which any end may call), since a layered move a client started on its own is one the next
         // correction removes — a client hearing its own copy of the hit skips it, and the victim does not twitch.
-        NodeModel hit =
-                addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_HIT, new Vector2f(0, y + 800));
+        NodeModel hit = addEvent(model, Body.ON_HIT, new Vector2f(0, y + 800));
         setFilter(hit, "window", DAMAGE_WINDOW);
         NodeModel height =
                 addFunction(model, CombatLibrary.class, "getHitSetByCallerMagnitude", new Vector2f(320, y + 1000));
@@ -994,10 +994,7 @@ public final class SwordInputExample {
         // and stay silent is NOT the same: a queued move drives the body for its duration, so every
         // mob a light swing touched would be taken away from vanilla — no knockback, no AI — for a
         // second, with nothing on screen to say why.
-        NodeModel launches = addNode(
-                model,
-                com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class,
-                new Vector2f(500, y + 1000));
+        NodeModel launches = addNode(model, GreaterThanNode.class, new Vector2f(500, y + 1000));
         wire(model, height, MemberNodes.RESULT, launches, "a");
         setInputConstant(launches, "b", 0f);
         NodeModel lifts = branch(model, hit, "next", launches, "out", 700, y + 800);

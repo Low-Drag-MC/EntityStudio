@@ -26,6 +26,7 @@ import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import java.io.File;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -460,7 +461,7 @@ public class NavDebugScenario implements UIScenario {
             NavDebugView.reset();
             ResourceLocation prefab = ctx.get(PREFAB);
             if (prefab != null) {
-                java.io.File file = PrefabLoader.fileFor(prefab);
+                File file = PrefabLoader.fileFor(prefab);
                 if (file.isFile() && !file.delete()) {
                     ctx.log("could not delete " + file);
                 }

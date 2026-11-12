@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -124,7 +125,7 @@ public final class OwnerStateGameTest {
 
     /** What the entity tick does with state, without ticking a mock player's connection. */
     private static void publish(Entity entity) {
-        var handle = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+        var handle = ESLevelRuntime.tick(entity);
         if (handle != null) {
             ESStateSync.tick(entity, handle);
         }

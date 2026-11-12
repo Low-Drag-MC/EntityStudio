@@ -1,12 +1,16 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifySource;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.NotifyList;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyDocument;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
@@ -14,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.asset.MontageCodec;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
@@ -40,8 +45,7 @@ import org.jetbrains.annotations.Nullable;
  * select them by identity and drag them without a rebuild — the same reason {@link ClipDocument}'s
  * notifies are.
  */
-public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument
-        implements NotifyDocument {
+public final class MontageDocument extends KeyedDocument implements NotifyDocument {
 
     public static final String EDITOR_TAG = "esEditor";
     // ⚠️ TIME_EPSILON is KeyedDocument's — inherited, not redeclared. Two constants of the same
@@ -169,8 +173,7 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
     private String name;
     private String group = Montage.DEFAULT_GROUP;
     /** What kind of montage this is — see {@link Montage#tags()}. Edited in place by the tags row. */
-    private final com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags =
-            new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+    private final GameplayTagContainer tags = new GameplayTagContainer();
 
     private final List<Slot> slots = new ArrayList<>();
     private final List<Section> sections = new ArrayList<>();
@@ -284,7 +287,7 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
                 syncSlotIndex,
                 events,
                 notifyLanes.toTracks(),
-                buildCurves().toArray(new com.lowdragmc.entitystudio.core.clip.ClipCurve[0]),
+                buildCurves().toArray(new ClipCurve[0]),
                 tags);
         cachedVersion = version();
         return cachedAsset;
@@ -333,14 +336,13 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
 
     /** Takes the row's text; a name that is not a tag is dropped by the parse. */
     public void setTagsText(@Nullable String value) {
-        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer next =
-                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(value);
+        GameplayTagContainer next = GameplayTagContainer.parse(value);
         if (next.equals(tags) && next.explicit().equals(tags.explicit())) return;
         tags.set(next);
         touch();
     }
 
-    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags() {
+    public GameplayTagContainer tags() {
         return tags;
     }
 
@@ -847,8 +849,8 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
     }
 
     @Override
-    public com.lowdragmc.entitystudio.core.notify.NotifySource notifySource() {
-        return com.lowdragmc.entitystudio.core.notify.NotifySource.MONTAGE;
+    public NotifySource notifySource() {
+        return NotifySource.MONTAGE;
     }
 
     // ------------------------------------------------------------------ undo snapshots / disk
@@ -927,7 +929,7 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
             segments += slot.segments.size();
         }
         return String.format(
-                java.util.Locale.ROOT,
+                Locale.ROOT,
                 "%d slots, %d segments, %d sections, %.3fs",
                 slots.size(),
                 segments,

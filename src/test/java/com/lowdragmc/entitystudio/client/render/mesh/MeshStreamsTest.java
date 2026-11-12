@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Arrays;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 
@@ -46,7 +47,7 @@ class MeshStreamsTest {
         }
         String[] joints = skinned ? new String[] {"a", "b", "c", "d", "e", "f", "g", "h", "i"} : new String[0];
         Matrix4f[] binds = new Matrix4f[joints.length];
-        java.util.Arrays.setAll(binds, i -> new Matrix4f());
+        Arrays.setAll(binds, i -> new Matrix4f());
         return new Mesh("m", joints, binds, submeshes);
     }
 
@@ -356,8 +357,8 @@ class MeshStreamsTest {
         assertEquals(6, streams.centroids().length, "two triangles now");
         assertEquals(2, streams.indexCount() / 3);
         assertArrayEquals(
-                java.util.Arrays.copyOfRange(streams.centroids(), 0, 3),
-                java.util.Arrays.copyOfRange(streams.centroids(), 3, 6),
+                Arrays.copyOfRange(streams.centroids(), 0, 3),
+                Arrays.copyOfRange(streams.centroids(), 3, 6),
                 "the two submeshes are identical, so their centroids must be too");
     }
 

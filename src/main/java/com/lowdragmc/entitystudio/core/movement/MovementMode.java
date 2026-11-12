@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One way of moving — walking, falling, swimming, a dragon's glide.
@@ -114,8 +116,8 @@ public interface MovementMode {
      * {@code MoveSolver} turns at {@code CharacterMovementSettings.turningRate} when a mode has no opinion, exactly
      * as Unreal falls back to {@code ComputeAngularVelocityDegrees(..., TurningRate)}.
      */
-    @org.jetbrains.annotations.Nullable
-    default com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator turnGenerator() {
+    @Nullable
+    default TurnGenerator turnGenerator() {
         return null;
     }
 

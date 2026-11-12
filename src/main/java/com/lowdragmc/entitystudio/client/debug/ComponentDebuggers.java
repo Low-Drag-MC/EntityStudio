@@ -1,21 +1,9 @@
 package com.lowdragmc.entitystudio.client.debug;
 
-import com.lowdragmc.entitystudio.client.debug.builtin.AbilitySystemDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.AnimationBlueprintDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.AnimationDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.CameraDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.CharacterMoverDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.ColliderDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.ControllerDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.InputContextDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.MotionWarpingDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.MoverDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.PlayerInputDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.PoseSourceDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.ScriptDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.SpringArmDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.*;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
@@ -25,11 +13,14 @@ import com.lowdragmc.entitystudio.runtime.debug.DebugClassChain;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -106,25 +97,17 @@ public final class ComponentDebuggers {
         register(CharacterMovementComponent.class, CharacterMoverDebugger.INSTANCE);
         register(AbilitySystemComponent.class, AbilitySystemDebugger.INSTANCE);
         register(PoseSourceComponent.class, PoseSourceDebugger.INSTANCE);
-        register(
-                com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.class,
-                com.lowdragmc.entitystudio.client.debug.builtin.RigidBodyDebugger.INSTANCE);
-        register(
-                com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.class,
-                com.lowdragmc.entitystudio.client.debug.builtin.PhysicsConstraintDebugger.INSTANCE);
+        register(RigidBodyComponent.class, RigidBodyDebugger.INSTANCE);
+        register(PhysicsConstraintComponent.class, PhysicsConstraintDebugger.INSTANCE);
         register(AnimationBlueprintComponent.class, AnimationBlueprintDebugger.INSTANCE);
         register(AnimationComponent.class, AnimationDebugger.INSTANCE);
         register(ColliderComponent.class, ColliderDebugger.INSTANCE);
         register(PlayerInputComponent.class, PlayerInputDebugger.INSTANCE);
         register(InputContextComponent.class, InputContextDebugger.INSTANCE);
         register(ControllerComponent.class, ControllerDebugger.INSTANCE);
-        register(
-                com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.class,
-                com.lowdragmc.entitystudio.client.debug.builtin.PerceptionDebugger.INSTANCE);
+        register(AIPerceptionComponent.class, PerceptionDebugger.INSTANCE);
         register(ScriptComponent.class, ScriptDebugger.INSTANCE);
-        register(
-                com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.class,
-                com.lowdragmc.entitystudio.client.debug.builtin.StateTreeDebugger.INSTANCE);
+        register(StateTreeComponent.class, StateTreeDebugger.INSTANCE);
         register(MotionWarpingComponent.class, MotionWarpingDebugger.INSTANCE);
         register(CameraComponent.class, CameraDebugger.INSTANCE);
         register(SpringArmComponent.class, SpringArmDebugger.INSTANCE);

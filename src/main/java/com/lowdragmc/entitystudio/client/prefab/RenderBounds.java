@@ -1,24 +1,32 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
+import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.prefab.BoundedRenderer;
-import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
 /**
@@ -128,7 +136,7 @@ public final class RenderBounds {
             return true;
         }
         // vanilla's rope: drawn by the leashed entity, so in view whenever what holds it is
-        if (entity instanceof net.minecraft.world.entity.Leashable leashed) {
+        if (entity instanceof Leashable leashed) {
             Entity holder = leashed.getLeashHolder();
             return holder != null && frustum.isVisible(holder.getBoundingBoxForCulling());
         }
@@ -159,8 +167,7 @@ public final class RenderBounds {
 
     /** Drawn past its distance for its never-distance-culled renderers alone: its own model is not drawn then. */
     public static boolean drawnBeyondReach(Entity entity) {
-        return BEYOND.contains(entity)
-                && (culled == entity || com.lowdragmc.entitystudio.client.render.iris.IrisCompat.isShadowPass());
+        return BEYOND.contains(entity) && (culled == entity || IrisCompat.isShadowPass());
     }
 
     /**
@@ -175,8 +182,7 @@ public final class RenderBounds {
         }
         Seen seen = COMPONENTS.get(component);
         if (settings != null && settings.cullsByDistance()) {
-            net.minecraft.world.phys.Vec3 eye =
-                    Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
             double distance = -1, radius = 0;
             if (seen != null) {
                 AABB box = seen.box();
@@ -184,7 +190,7 @@ public final class RenderBounds {
                         (box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, (box.minZ + box.maxZ) / 2));
                 radius = seen.radius();
             } else {
-                net.minecraft.world.phys.Vec3 at = PLACES.get(component);
+                Vec3 at = PLACES.get(component);
                 if (at != null) {
                     distance = eye.distanceTo(at);
                 }
@@ -205,7 +211,7 @@ public final class RenderBounds {
     private record Seen(AABB box, double radius) {}
 
     /** {@link #drawn}'s draw distances in an editor view, measured from the view's own eye (its model-view). */
-    public static boolean drawnInEditor(ESComponent component, com.mojang.blaze3d.vertex.PoseStack poseStack) {
+    public static boolean drawnInEditor(ESComponent component, PoseStack poseStack) {
         if (!(component instanceof BoundedRenderer bounded)
                 || !bounded.boundsSettings().cullsByDistance()) {
             return true;
@@ -222,14 +228,12 @@ public final class RenderBounds {
             Vector3f scale = pose.getScale(CORNER);
             radius = Math.sqrt(sx * sx + sy * sy + sz * sz) / 2 * Math.max(scale.x, Math.max(scale.y, scale.z));
         } else if (component.owner() != null) {
-            org.joml.Matrix4fc local = component.owner().transform().localToWorld();
+            Matrix4fc local = component.owner().transform().localToWorld();
             pose.transformPosition(local.m30(), local.m31(), local.m32(), VIEWED_AT);
         } else {
             return true;
         }
-        com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix()
-                .invert(EYE_FROM)
-                .getTranslation(CORNER);
+        RenderSystem.getModelViewMatrix().invert(EYE_FROM).getTranslation(CORNER);
         double distance = VIEWED_AT.distance(CORNER);
         return bounded.boundsSettings()
                 .drawnAt(Math.max(0, distance - radius), distance + radius, Entity.getViewScale());
@@ -272,9 +276,9 @@ public final class RenderBounds {
     private static final Map<Entity, Flags> FLAGS = new IdentityHashMap<>();
     private static boolean neverCulled, neverDistanceCull;
     /** Where a renderer with no bounds sits, for its draw distances. */
-    private static final Map<ESComponent, net.minecraft.world.phys.Vec3> PLACES = new IdentityHashMap<>();
+    private static final Map<ESComponent, Vec3> PLACES = new IdentityHashMap<>();
     /** Entities drawn this frame past their distance, for their never-distance-culled renderers. */
-    private static final java.util.Set<Entity> BEYOND = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final Set<Entity> BEYOND = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /**
      * Whether its renderer draws its prefabs ({@code ESMountRenderer}): for any other, being drawn past its distance would
@@ -283,7 +287,7 @@ public final class RenderBounds {
     private static boolean drawsPrefabs(Entity entity) {
         return entity instanceof StudioEntity
                 || Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity)
-                        instanceof net.minecraft.client.renderer.entity.LivingEntityRenderer<?, ?>;
+                        instanceof LivingEntityRenderer<?, ?>;
     }
 
     private static boolean anyNeverDistanceCulled(Entity entity) {
@@ -335,13 +339,12 @@ public final class RenderBounds {
         boolean grown = hasOwn;
         known = true;
         // ⚠️ before a pose is read, as the draw waits: the frame's animation workers may still be writing them
-        com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.await();
+        ESAnimParallel.await();
         float partialTicks = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
         double ox = entity.getX(), oy = entity.getY(), oz = entity.getZ();
         // where it is drawn: the mover's smoothing of a correction moves it off where it is
         // (EntityRenderDispatcherMixin)
-        net.minecraft.world.phys.Vec3 drawn =
-                com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset.of(entity, partialTicks);
+        Vec3 drawn = MoverVisualOffset.of(entity, partialTicks);
         List<ESMount> mounts = IESEntity.of(entity).esMounts();
         for (ESMount mount : mounts) {
             PrefabInstance instance = handle.instance(mount.id());
@@ -447,10 +450,10 @@ public final class RenderBounds {
     }
 
     /** Its object's space; a skinned mesh's root bone's, as Unity's {@code SkinnedMeshRenderer} bounds are. */
-    private static org.joml.Matrix4fc customSpace(ESComponent component, ESObject owner) {
-        if (component instanceof com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent skinned) {
+    private static Matrix4fc customSpace(ESComponent component, ESObject owner) {
+        if (component instanceof SkinnedMeshRendererComponent skinned) {
             Matrix4f[] bones = skinned.boneMatrices();
-            com.lowdragmc.entitystudio.core.mesh.Mesh mesh = skinned.mesh();
+            Mesh mesh = skinned.mesh();
             if (bones != null && mesh != null) {
                 int joint = SkinBounds.rootJoint(skinned, mesh);
                 if (joint < bones.length) {
@@ -461,10 +464,10 @@ public final class RenderBounds {
         return owner.transform().localToWorld();
     }
 
-    private static net.minecraft.world.phys.Vec3 placeOf(ESObject object, double ox, double oy, double oz) {
-        org.joml.Matrix4fc local = object.transform().localToWorld();
+    private static Vec3 placeOf(ESObject object, double ox, double oy, double oz) {
+        Matrix4fc local = object.transform().localToWorld();
         TO_WORLD.transformPosition(local.m30(), local.m31(), local.m32(), CORNER);
-        return new net.minecraft.world.phys.Vec3(ox + CORNER.x, oy + CORNER.y, oz + CORNER.z);
+        return new Vec3(ox + CORNER.x, oy + CORNER.y, oz + CORNER.z);
     }
 
     private static AABB toWorld(double ox, double oy, double oz) {

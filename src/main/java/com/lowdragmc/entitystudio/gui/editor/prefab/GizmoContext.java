@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.function.Function;
 import net.minecraft.client.renderer.MultiBufferSource;
 import org.jetbrains.annotations.Nullable;
 
@@ -30,7 +33,7 @@ public record GizmoContext(
         float partialTicks,
         boolean selected,
         @Nullable String chainFocus,
-        @Nullable java.util.function.Function<ESComponent, String> inspectorFocus) {
+        @Nullable Function<ESComponent, String> inspectorFocus) {
 
     /** What a gizmo with more than one thing to show should show for {@code component}; see {@code ESObjectInspector.focusOf}. */
     @Nullable
@@ -51,7 +54,7 @@ public record GizmoContext(
      * does the right thing in a pass that has already disabled it —
      * {@code PrefabSceneAdapter.drawGizmos}.
      */
-    public com.mojang.blaze3d.vertex.VertexConsumer lines() {
-        return bufferSource.getBuffer(com.lowdragmc.entitystudio.client.render.ESRenderTypes.gizmoLines());
+    public VertexConsumer lines() {
+        return bufferSource.getBuffer(ESRenderTypes.gizmoLines());
     }
 }

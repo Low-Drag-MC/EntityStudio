@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.warp;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -17,6 +18,7 @@ import com.lowdragmc.entitystudio.core.warp.SwitchOffEffect;
 import com.lowdragmc.entitystudio.core.warp.WarpModifier;
 import com.lowdragmc.entitystudio.core.warp.WarpWindow;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -82,15 +84,13 @@ public final class MotionWarpings {
      * ({@link com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove#warping}). What
      * {@code /es warp} lists and the debugger reads.
      */
-    public static java.util.List<com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove> montageMoves(
-            @Nullable com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover) {
-        java.util.List<com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove> found =
-                new java.util.ArrayList<>(1);
+    public static List<MontageRootMotionMove> montageMoves(@Nullable MovementComponent mover) {
+        List<MontageRootMotionMove> found = new ArrayList<>(1);
         if (mover == null) {
             return found;
         }
         for (var move : mover.state().layered.moves()) {
-            if (move instanceof com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove montage) {
+            if (move instanceof MontageRootMotionMove montage) {
                 found.add(montage);
             }
         }

@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
@@ -909,7 +911,7 @@ class NavRegionsTest {
 
     private static String describe(NavPathQuery query) {
         return String.format(
-                java.util.Locale.ROOT,
+                Locale.ROOT,
                 "%s from %.1f %.1f %.1f to %.1f %.1f %.1f within %.1f",
                 query.agent(),
                 query.startX(),
@@ -988,7 +990,7 @@ class NavRegionsTest {
         }
         int[][] height = new int[32][32];
         for (int[] row : height) {
-            java.util.Arrays.fill(row, 13);
+            Arrays.fill(row, 13);
         }
         for (int i = random.nextInt(10); i >= 0; i--) {
             int x0 = random.nextInt(32);

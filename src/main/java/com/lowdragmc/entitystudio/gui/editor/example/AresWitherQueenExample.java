@@ -39,6 +39,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
@@ -67,6 +68,8 @@ import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveInputField;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
@@ -78,6 +81,8 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
+import com.lowdragmc.entitystudio.core.warp.WarpRotationMethod;
+import com.lowdragmc.entitystudio.core.warp.WarpRotationType;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
@@ -139,12 +144,8 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
-import com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify;
-import com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify;
-import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
-import com.lowdragmc.entitystudio.runtime.notify.SteeredBy;
-import com.lowdragmc.entitystudio.runtime.notify.TurnWindowNotify;
+import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
+import com.lowdragmc.entitystudio.runtime.notify.*;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -192,6 +193,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -203,6 +205,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
@@ -381,8 +384,7 @@ public final class AresWitherQueenExample {
      * not the walk (see {@code ComboGraphs.lockWindow}). For whoever wears her only: the boss's brain decides where
      * she goes and when a move is over ({@link SteeredBy#PLAYER}).
      */
-    static final List<com.lowdragmc.entitystudio.core.movement.MoveInputField> LOCKED_WHILE_SWINGING =
-            List.of(com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.JUMP);
+    static final List<MoveInputField> LOCKED_WHILE_SWINGING = List.of(CharacterIntentBlock.JUMP);
     /**
      * And the two a move has only when there is something on them: its FX, and what its ability answers.
      * The FX track is named as the author named it on six of them in the editor.
@@ -1068,10 +1070,7 @@ public final class AresWitherQueenExample {
         NodeModel speed = CharacterExample.read(event, mover, MovementComponent.class, "getGroundSpeed", -1100, -240);
         NodeModel asked =
                 CharacterExample.read(event, mover, MovementComponent.class, "getMovementIntent", -1100, -320);
-        NodeModel amount = addNode(
-                event,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
-                new Vector2f(-1030, -320));
+        NodeModel amount = addNode(event, VectorNodes.Length.class, new Vector2f(-1030, -320));
         wire(event, asked, MemberNodes.RESULT, amount, "in");
         NodeModel askedSpeed = addNode(event, MultiplyNode.class, new Vector2f(-960, -300));
         wire(event, amount, "out", askedSpeed, "in1");
@@ -1325,11 +1324,7 @@ public final class AresWitherQueenExample {
     }
 
     private static NodeModel atLeast(
-            CustomGraphModelImpl rule,
-            Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> reader,
-            float value,
-            float x,
-            float y) {
+            CustomGraphModelImpl rule, Class<? extends Node> reader, float value, float x, float y) {
         NodeModel read = addNode(rule, reader, new Vector2f(x, y));
         NodeModel ge = addNode(rule, ExprEditorNodes.Ge.class, new Vector2f(x + 200, y));
         wire(rule, read, "out", ge, "a");
@@ -1529,13 +1524,12 @@ public final class AresWitherQueenExample {
      * the row says so. ⚠️ Not across the ground alone: see {@link AresMoves.Warp}.
      */
     private static NotifyEvent warpWindow(AresMoves.Warp warp, float duration, int track) {
-        com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify window =
-                new com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify(
-                        warp.above() ? AresMoves.WARP_TARGET_ABOVE : AresMoves.WARP_TARGET);
+        MotionWarpNotify window =
+                new MotionWarpNotify(warp.above() ? AresMoves.WARP_TARGET_ABOVE : AresMoves.WARP_TARGET);
         window.setWarpTranslation(warp.carries());
         window.setIgnoreVertical(false);
         window.setWarpRotation(warp.turns());
-        window.setRotationType(com.lowdragmc.entitystudio.core.warp.WarpRotationType.FACING);
+        window.setRotationType(WarpRotationType.FACING);
         float from = Math.min(warp.from(), duration);
         return NotifyEvent.state(0, from, Math.max(0.05f, Math.min(warp.to(), duration) - from), track, window);
     }
@@ -1547,12 +1541,11 @@ public final class AresWitherQueenExample {
      * body, so she keeps turning after it as it moves — see {@link AresMoves.Track}.
      */
     private static NotifyEvent trackWindow(AresMoves.Track track, float duration, int notifyTrack) {
-        com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify window =
-                new com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify(AresMoves.TRACK_TARGET);
+        MotionWarpNotify window = new MotionWarpNotify(AresMoves.TRACK_TARGET);
         window.setWarpTranslation(false);
         window.setWarpRotation(true);
-        window.setRotationType(com.lowdragmc.entitystudio.core.warp.WarpRotationType.FACING);
-        window.setRotationMethod(com.lowdragmc.entitystudio.core.warp.WarpRotationMethod.CONSTANT_RATE);
+        window.setRotationType(WarpRotationType.FACING);
+        window.setRotationMethod(WarpRotationMethod.CONSTANT_RATE);
         window.setWarpMaxRotationRate(track.rate());
         float from = Math.min(track.from(), duration);
         return NotifyEvent.state(0, from, Math.max(0.05f, Math.min(track.to(), duration) - from), notifyTrack, window);
@@ -2643,12 +2636,12 @@ public final class AresWitherQueenExample {
      */
     static ESObject vortex(AresMoves.Vortex vortex, String scriptRef) {
         ESObject root = new ESObject("Vortex");
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent()
+        root.addComponent(new RadialForceComponent()
                 .setRadius(vortex.radius())
                 .setInnerRadius(vortex.eye())
                 .setForceStrength(vortex.pull())
                 .setImpulseStrength(vortex.blastImpulse()));
-        var look = new com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent();
+        var look = new PhotonFxPlayerComponent();
         look.setFx(vortex.fx());
         root.addComponent(look);
         ScriptComponent script = new ScriptComponent();
@@ -2695,14 +2688,10 @@ public final class AresWitherQueenExample {
         wire(model, raisedFor, MemberNodes.RESULT, burst, "instigatedBy");
         wire(model, ripen, "completed", burst, "trigger");
 
-        NodeModel shove = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.class,
-                "fireImpulse",
-                new Vector2f(1200, 0));
+        NodeModel shove = addFunction(model, RadialForceComponent.class, "fireImpulse", new Vector2f(1200, 0));
         wire(model, burst, "next", shove, "trigger");
         NodeModel pull = addFunction(model, ESObject.class, "getComponent", new Vector2f(1200, 240));
-        setInputConstant(pull, "type", com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.TYPE);
+        setInputConstant(pull, "type", RadialForceComponent.TYPE);
         NodeModel still = addFunction(model, ESComponent.class, "setComponentEnabled", new Vector2f(1440, 0));
         setInputConstant(still, "enabled", false);
         wire(model, pull, MemberNodes.RESULT, still, ScriptTargets.PORT);
@@ -3141,7 +3130,7 @@ public final class AresWitherQueenExample {
             Looks looks,
             boolean marks,
             float size,
-            java.util.function.Consumer<ESObject> steering) {
+            Consumer<ESObject> steering) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -3195,7 +3184,7 @@ public final class AresWitherQueenExample {
             root.addComponent(marking);
         }
         // the warp targets an aimed move carries her to — and where its circle's aim starts from, at her chest
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent());
+        root.addComponent(new MotionWarpingComponent());
         ESObject aimFrom = new ESObject(AIM_ORIGIN);
         aimFrom.transform().localPosition(0f, 1.3f * size, 0f);
         root.addChild(aimFrom);

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.warp;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.UnaryOperator;
 import org.jetbrains.annotations.Nullable;
@@ -101,7 +102,7 @@ public final class WarpTargetSet {
 
     /** The targets in insertion order; read-only. */
     public List<WarpTarget> all() {
-        return java.util.Collections.unmodifiableList(targets);
+        return Collections.unmodifiableList(targets);
     }
 
     public void copyFrom(WarpTargetSet other) {

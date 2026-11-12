@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.camera;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.mixin.client.CameraAccessor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraViewer;
@@ -89,7 +90,7 @@ public final class ESCameraDriver {
         // ⚠️ The rig reads the tree's transforms, and an arm or a lens on a bone reads a pose — which
         // the animation workers submitted at the top of this frame may still be writing: Camera.setup
         // runs before the first mount is drawn, and that is where they are otherwise joined
-        com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.await();
+        ESAnimParallel.await();
         Camera vanilla = event.getCamera();
         Entity entity = vanilla.getEntity();
         float partialTicks = (float) event.getPartialTick();

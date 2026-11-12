@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.ability;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
 import java.util.ArrayList;
@@ -251,8 +252,7 @@ public final class TargetDataTypes {
                 in.getBoolean("startPenetrating"),
                 null,
                 in.contains("physicsBody", Tag.TAG_INT)
-                        ? com.lowdragmc.entitystudio.runtime.physics.PhysicsBody.byNetworkId(
-                                level, in.getInt("physicsBody"))
+                        ? PhysicsBody.byNetworkId(level, in.getInt("physicsBody"))
                         : null);
     }
 

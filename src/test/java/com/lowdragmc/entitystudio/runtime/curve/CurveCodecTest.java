@@ -11,6 +11,10 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
@@ -104,16 +108,15 @@ class CurveCodecTest {
             curve.addKey(i / 60f, (float) Math.sin(i / 60f));
         }
         CompoundTag tag = RichCurveCodec.writeCurve(curve);
-        assertEquals(
-                java.util.Set.of("t", "v"), tag.getAllKeys(), tag.getAllKeys().toString());
+        assertEquals(Set.of("t", "v"), tag.getAllKeys(), tag.getAllKeys().toString());
         RichCurve read = new RichCurve();
         RichCurveCodec.readCurve(tag, read);
         assertEquals(curve, read);
         // a key is two ints, where a compound a key was over forty bytes
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
-        try (java.io.DataOutputStream out = new java.io.DataOutputStream(bytes)) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
             tag.write(out);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             throw new AssertionError(e);
         }
         assertTrue(bytes.size() < 600 * 8 + 64, bytes.size() + " bytes");

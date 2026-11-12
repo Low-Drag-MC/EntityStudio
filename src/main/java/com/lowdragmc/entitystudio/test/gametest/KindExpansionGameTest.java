@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.runtime.script.KindExpansion;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.PinExpansion;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -109,17 +110,13 @@ public final class KindExpansionGameTest {
                 "its own fields first, then the base's",
                 List.of("tint", "letter", "small", "direction", "shared"),
                 pins.stream().map(PinExpansion.Pin::name).toList());
-        assertEq(
-                helper,
-                "a colour opens on its colour",
-                new com.lowdragmc.lowdraglib2.math.HDRColor(0f, 1f, 0f, 1f, 1f),
-                defaults.get("tint"));
+        assertEq(helper, "a colour opens on its colour", new HDRColor(0f, 1f, 0f, 1f, 1f), defaults.get("tint"));
         assertEq(helper, "a char on its letter", 'q', defaults.get("letter"));
         assertEq(helper, "a short on its number", (short) 7, defaults.get("small"));
         assertEq(helper, "the base's field on its own", 3, defaults.get("shared"));
 
         Map<String, Object> given = new HashMap<>();
-        given.put("tint", new com.lowdragmc.lowdraglib2.math.HDRColor(1f, 0f, 0f, 1f, 1f));
+        given.put("tint", new HDRColor(1f, 0f, 0f, 1f, 1f));
         given.put("letter", 'z');
         given.put("small", (short) 9);
         given.put("direction", new Vector3f(0f, 0f, 5f));

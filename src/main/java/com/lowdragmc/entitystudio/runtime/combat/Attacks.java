@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.ArrayList;
 import java.util.List;
@@ -150,9 +151,7 @@ public final class Attacks {
                     volume,
                     name,
                     placement.bone(),
-                    bones instanceof com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator located
-                            ? located.source()
-                            : null));
+                    bones instanceof PoseBoneLocator located ? located.source() : null));
             return this;
         }
 

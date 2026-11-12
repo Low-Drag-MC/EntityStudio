@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import org.jetbrains.annotations.Nullable;
+
 /**
  * The signals a client and a server pass about one run of an ability — Unreal's
  * {@code EAbilityGenericReplicatedEvent} ({@code GameplayAbilityTargetTypes.h:662–687}), in its order.
@@ -27,7 +29,7 @@ public enum GenericReplicatedEvent {
     private static final GenericReplicatedEvent[] VALUES = values();
 
     /** The event with this ordinal, or null for one past the end — Unreal's {@code _Validate} refuses those. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public static GenericReplicatedEvent byOrdinal(int ordinal) {
         return ordinal >= 0 && ordinal < VALUES.length ? VALUES[ordinal] : null;
     }

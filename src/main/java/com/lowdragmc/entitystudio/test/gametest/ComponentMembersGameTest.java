@@ -6,17 +6,21 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setFrom
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
 import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot;
@@ -36,6 +40,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -183,18 +189,16 @@ public final class ComponentMembersGameTest {
     @PrefixGameTestTemplate(false)
     public static void aGraphResizesTheBodyItWalksIn(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        net.minecraft.world.entity.animal.Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         MoverPrefabs.giveBody(pig, () -> {
             ESObject root = new ESObject("Body");
-            root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
+            root.addComponent(new CharacterMovementComponent());
             root.addComponent(new BodyShapeComponent());
             return root;
         });
-        BodyShapeComponent shape =
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(pig, BodyShapeComponent.class);
+        BodyShapeComponent shape = ESEntityRuntime.find(pig, BodyShapeComponent.class);
         assertTrue(helper, "the pig wears the body", shape != null);
-        pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.SCALE)
-                .setBaseValue(2.0);
+        pig.getAttribute(Attributes.SCALE).setBaseValue(2.0);
 
         run(
                 helper,
@@ -207,8 +211,7 @@ public final class ComponentMembersGameTest {
                     GraphAuthoring.setInputConstant(size, "height", 1.1f);
                     GraphAuthoring.setInputConstant(size, "eyeHeight", 0.9f);
                     NodeModel crouch = call(model, size, BodyShapeComponent.class, "setBodyHeight", 400);
-                    GraphAuthoring.setInputConstant(
-                            crouch, "tag", com.lowdragmc.entitystudio.core.movement.MoverTags.IS_CROUCHING.name());
+                    GraphAuthoring.setInputConstant(crouch, "tag", MoverTags.IS_CROUCHING.name());
                     GraphAuthoring.setInputConstant(crouch, "height", 0.7f);
                     NodeModel override = set(model, crouch, BodyShapeComponent.class, "overrideStepHeight", true, 600);
                     NodeModel step = set(model, override, BodyShapeComponent.class, "stepHeight", 1.5f, 800);
@@ -224,14 +227,9 @@ public final class ComponentMembersGameTest {
                 helper,
                 "the crouch box changed and left its width alone",
                 0.6f,
-                shape.getBodyWidth(com.lowdragmc.entitystudio.core.movement.MoverTags.IS_CROUCHING),
+                shape.getBodyWidth(MoverTags.IS_CROUCHING),
                 EPS);
-        assertEq(
-                helper,
-                "to the height it was given",
-                0.7f,
-                shape.getBodyHeight(com.lowdragmc.entitystudio.core.movement.MoverTags.IS_CROUCHING),
-                EPS);
+        assertEq(helper, "to the height it was given", 0.7f, shape.getBodyHeight(MoverTags.IS_CROUCHING), EPS);
         assertEq(
                 helper,
                 "the scaled height has the body's scale in it",
@@ -242,13 +240,13 @@ public final class ComponentMembersGameTest {
                 helper,
                 "the body steps the height it was given",
                 1.5,
-                pig.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT),
+                pig.getAttributeValue(Attributes.STEP_HEIGHT),
                 EPS);
         assertEq(
                 helper,
                 "and answers queries on the profile it was put on",
                 CollisionProfiles.NO_COLLISION,
-                com.lowdragmc.entitystudio.runtime.collision.Body.profileOf(pig).id());
+                Body.profileOf(pig).id());
 
         CompoundTag reading = beginPlay((model, begin) -> {
             NodeModel height = GraphAuthoring.addFunction(

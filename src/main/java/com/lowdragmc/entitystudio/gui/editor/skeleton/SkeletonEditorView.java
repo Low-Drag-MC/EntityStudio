@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -12,18 +13,24 @@ import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
 import java.util.function.Predicate;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * The <b>Skeleton</b> editor — Unreal's, and the per-bone blend profile authoring it does inside it.
@@ -164,8 +171,8 @@ public class SkeletonEditorView extends View {
         row.layout(l -> {
             l.widthPercent(100);
             l.height(18);
-            l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
-            l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
+            l.flexDirection(FlexDirection.ROW);
+            l.alignItems(AlignItems.CENTER);
             l.gapAll(3);
             l.paddingHorizontal(3);
         });
@@ -193,7 +200,7 @@ public class SkeletonEditorView extends View {
                         : "es.skeleton.status.read_only")));
         status.textStyle(
                 style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
-                        .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
+                        .textAlignVertical(Vertical.CENTER));
         status.layout(l -> l.flex(1).heightPercent(100));
 
         row.addChildren(saveButton, copy, status);
@@ -202,9 +209,8 @@ public class SkeletonEditorView extends View {
     }
 
     /** Ctrl+S saves, matching every other document editor here. */
-    private void onKeyDown(com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent event) {
-        if (event.keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_S
-                && net.minecraft.client.gui.screens.Screen.hasControlDown()) {
+    private void onKeyDown(UIEvent event) {
+        if (event.keyCode == GLFW.GLFW_KEY_S && Screen.hasControlDown()) {
             saveDocument();
             event.stopPropagation();
         }
@@ -238,9 +244,8 @@ public class SkeletonEditorView extends View {
     }
 
     private Component tabName() {
-        String name = assetPath == null
-                ? Component.translatable(VIEW_NAME).getString()
-                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
+        String name =
+                assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
         if (!state.writable) {
             return Component.literal(name);
         }

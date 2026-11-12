@@ -18,6 +18,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -82,8 +85,8 @@ public class AbpOutlinerPanel extends UIElement {
     }
 
     /** Row elements in display order — used by the client autotest harness to click real rows. */
-    public java.util.List<UIElement> rowElements() {
-        return java.util.List.copyOf(treeList.getChildren());
+    public List<UIElement> rowElements() {
+        return List.copyOf(treeList.getChildren());
     }
 
     /**
@@ -93,7 +96,7 @@ public class AbpOutlinerPanel extends UIElement {
      */
     public void clearSelection() {
         if (!treeList.getSelected().isEmpty()) {
-            treeList.setSelected(java.util.List.of(), false);
+            treeList.setSelected(List.of(), false);
         }
     }
 
@@ -232,7 +235,7 @@ public class AbpOutlinerPanel extends UIElement {
     }
 
     private static String rowIdFor(AbpTreeNode.Kind kind) {
-        return "es_row_" + kind.name().toLowerCase(java.util.Locale.ROOT);
+        return "es_row_" + kind.name().toLowerCase(Locale.ROOT);
     }
 
     private void decorateRow(AbpTreeNode node, UIElement rowUI) {
@@ -264,7 +267,7 @@ public class AbpOutlinerPanel extends UIElement {
         return rowIdFor(kind) + "_add";
     }
 
-    private UIElement addButton(java.util.function.Consumer<UIEvent> onClick) {
+    private UIElement addButton(Consumer<UIEvent> onClick) {
         UIElement add = new Button()
                 .noText()
                 .setOnClick(onClick::accept)

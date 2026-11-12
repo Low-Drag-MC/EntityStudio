@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptEventBindings;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
+import com.lowdragmc.kilagraph.graph.exec.PreparedGraph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
@@ -365,7 +366,7 @@ public final class EventGraphExecution implements EventGraphRunner {
 
     /** The prepared structure this runner sealed, so the breach check does not re-resolve it. */
     @Nullable
-    private com.lowdragmc.kilagraph.graph.exec.PreparedGraph prepared;
+    private PreparedGraph prepared;
 
     /**
      * One attempt to move from "has run at least once" to "sealed". Returns false while there is

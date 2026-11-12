@@ -5,6 +5,7 @@ import com.mojang.serialization.DataResult;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -507,7 +508,7 @@ public final class GameplayTagQuery {
 
     @Override
     public boolean equals(Object obj) {
-        return obj instanceof GameplayTagQuery other && java.util.Objects.equals(other.root, root);
+        return obj instanceof GameplayTagQuery other && Objects.equals(other.root, root);
     }
 
     @Override

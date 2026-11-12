@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineState;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -155,7 +156,7 @@ public final class MontageEditorState extends TimelineState {
     }
 
     public void setFocusedBone(@Nullable String bone) {
-        if (java.util.Objects.equals(bone, focusedBone)) {
+        if (Objects.equals(bone, focusedBone)) {
             return;
         }
         focusedBone = bone;

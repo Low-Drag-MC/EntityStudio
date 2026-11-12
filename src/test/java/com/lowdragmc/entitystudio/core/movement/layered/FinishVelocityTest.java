@@ -3,16 +3,7 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.ModeTable;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSolver;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
@@ -42,8 +33,7 @@ class FinishVelocityTest {
 
     private static final float TICK = 1f / 20f;
 
-    private static final com.lowdragmc.entitystudio.core.movement.MovementMixer MIXER =
-            new com.lowdragmc.entitystudio.core.movement.MovementMixer();
+    private static final MovementMixer MIXER = new MovementMixer();
 
     /** One tick of the group, with {@code out} carrying whatever a mode is pretending to propose. */
     private void tick(LayeredMoveGroup group, Vector3f modeProposal) {

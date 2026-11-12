@@ -20,6 +20,7 @@ import java.util.List;
 import net.minecraft.client.CameraType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
  * <b>Her physics twin down as a ragdoll lies still</b> (doc 61 §3.14): worn with the physics backend, G lays her down,
@@ -71,8 +72,7 @@ public class YunlingTwinRagdollScenario implements UIScenario {
                     double x = player.getX() + 200, z = player.getZ() - 200;
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level()
-                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 35f);
                     player.setDeltaMovement(0, 0, 0);
                 })

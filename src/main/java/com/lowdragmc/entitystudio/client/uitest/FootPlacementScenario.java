@@ -2,7 +2,11 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.FootPlacementNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.LegIKNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordInputExample;
@@ -11,6 +15,10 @@ import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
 import com.lowdragmc.entitystudio.gui.editor.prefab.FootPlacementGizmo;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewFloor;
+import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -18,10 +26,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
-import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
-import com.lowdragmc.lowdraglib2.uitest.TestContext;
-import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import net.minecraft.client.CameraType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
@@ -60,8 +71,7 @@ public class FootPlacementScenario implements UIScenario {
     /** Where the editor half lifts the preview floor to, so the feet have somewhere to follow it to. */
     private static final float RAISED_FLOOR_Y = 0.25f;
 
-    private static final com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe RAISED_FLOOR =
-            com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe.flat(RAISED_FLOOR_Y);
+    private static final GroundProbe RAISED_FLOOR = GroundProbe.flat(RAISED_FLOOR_Y);
     private static final String GIZMO_WAS_ON = "es.feet.gizmo_was_on";
     private static final String FLOOR_WAS_ON = "es.feet.floor_was_on";
     private static final String START_Y = "es.feet.start_y";
@@ -157,7 +167,7 @@ public class FootPlacementScenario implements UIScenario {
         final int[] kneeForward = new int[2];
 
         final int[] kneeBack = new int[2];
-        final java.util.List<String> backKnees = new java.util.ArrayList<>();
+        final List<String> backKnees = new ArrayList<>();
         int tornReads;
         /** Each foot's speed as the node measured it, and the body's own, blocks per second. */
         final float[] speedMin = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY};
@@ -169,7 +179,7 @@ public class FootPlacementScenario implements UIScenario {
         /** Frames the pelvis was past MaxOffset — a capsule jump being absorbed — and so left out of the sink reading. */
         int absorbingFrames;
 
-        final java.util.ArrayDeque<String> trail = new java.util.ArrayDeque<>();
+        final ArrayDeque<String> trail = new ArrayDeque<>();
         float deepestPelvis;
         String pelvisTrail = "";
 
@@ -357,7 +367,7 @@ public class FootPlacementScenario implements UIScenario {
                         Vector3f fk = instance.rigToWorld().transformPosition(leg.fkFoot(new Vector3f()));
                         Vector3f in = instance.rigToWorld().transformPosition(leg.ikFootIn(new Vector3f()));
                         String legIk = "";
-                        var ikNodes = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.LegIKNode.class);
+                        var ikNodes = instance.nodesOf(LegIKNode.class);
                         if (!ikNodes.isEmpty()) {
                             var ik = ikNodes.getFirst().bound(instance).leg(i);
                             legIk = " legIK modified " + ik.wasModified()
@@ -378,25 +388,25 @@ public class FootPlacementScenario implements UIScenario {
         @Override
         public String toString() {
             return "frames=" + frames + " airborne=" + airborneFrames + " (flat: " + groundedFlat + " grounded, "
-                    + airborneFlat + " airborne) minOver=" + java.util.Arrays.toString(minOver)
-                    + " minOverAny=" + java.util.Arrays.toString(minOverAny)
-                    + " deepFrames=" + java.util.Arrays.toString(deepFrames)
-                    + " deepest=" + java.util.Arrays.toString(deepest)
-                    + " planted=" + java.util.Arrays.toString(plantedFrames)
-                    + " groundFound=" + java.util.Arrays.toString(groundFoundFrames)
-                    + " bestPlantedError=" + java.util.Arrays.toString(bestPlantedError)
-                    + " worstPlantedError=" + java.util.Arrays.toString(worstPlantedError)
-                    + " settledPlanted=" + java.util.Arrays.toString(settledPlantedFrames)
+                    + airborneFlat + " airborne) minOver=" + Arrays.toString(minOver)
+                    + " minOverAny=" + Arrays.toString(minOverAny)
+                    + " deepFrames=" + Arrays.toString(deepFrames)
+                    + " deepest=" + Arrays.toString(deepest)
+                    + " planted=" + Arrays.toString(plantedFrames)
+                    + " groundFound=" + Arrays.toString(groundFoundFrames)
+                    + " bestPlantedError=" + Arrays.toString(bestPlantedError)
+                    + " worstPlantedError=" + Arrays.toString(worstPlantedError)
+                    + " settledPlanted=" + Arrays.toString(settledPlantedFrames)
                     + " pelvisMovedMax=" + pelvisMovedMax + " bodySpeedMax=" + bodySpeedMax
                     + " stride=" + strideScaleMin + ".." + strideScaleMax
                     + " (" + strideWarpedFrames + "/" + strideFrames + " warped)"
                     + " mostApart=" + mostApart + " (climbed " + climbedWhenApart + ", pelvis " + pelvisDropWhenApart
                     + ")"
                     + " flatPelvisMin=" + flatPelvisMin
-                    + " kneeForward=" + java.util.Arrays.toString(kneeForward) + " kneeBack="
-                    + java.util.Arrays.toString(kneeBack)
+                    + " kneeForward=" + Arrays.toString(kneeForward) + " kneeBack="
+                    + Arrays.toString(kneeBack)
                     + " rigForwardDot=" + rigForwardDot
-                    + " footSpeedMin=" + java.util.Arrays.toString(speedMin)
+                    + " footSpeedMin=" + Arrays.toString(speedMin)
                     + " footSpeedMean=[" + speedSum[0] / Math.max(frames, 1) + ", " + speedSum[1] / Math.max(frames, 1)
                     + "]"
                     + " bodySpeedMean=" + bodySpeedSum / Math.max(frames, 1)
@@ -646,8 +656,7 @@ public class FootPlacementScenario implements UIScenario {
         // an exception rather than a check, and therefore not a sentence about the code at all.
         s.timeoutMs(20_000).waitUntilServer("the server has built its tree, mover and all", sc -> {
             for (var entity : sc.level().getEntities().getAll()) {
-                if (entity instanceof StudioEntity
-                        && com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(entity) != null) {
+                if (entity instanceof StudioEntity && ESEntityRuntime.mover(entity) != null) {
                     return true;
                 }
             }
@@ -658,7 +667,7 @@ public class FootPlacementScenario implements UIScenario {
             if (found.owner() == null) {
                 throw new IllegalStateException("the mover is not on a tree");
             }
-            found.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+            found.owner().addComponent(new WalkForwardComponent());
         });
         EsUiTest.frameSubject(s);
         s.group("walking up the stairs", g -> {
@@ -813,9 +822,7 @@ public class FootPlacementScenario implements UIScenario {
                 .performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es mount @s body " + built(sc).prefabRef() + " replace"));
-        s.step(
-                "look at it from behind",
-                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        s.step("look at it from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.group("worn and walking on flat ground", g -> {
             g.timeoutMs(20_000).waitUntil("the graph resolves on the player, feet and all", ctx -> {
                 FootPlacementNode.Bound bound = bound(EsUiTest.blueprintOf(ctx.mc().player));
@@ -974,9 +981,7 @@ public class FootPlacementScenario implements UIScenario {
                 .performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es unmount @s body"));
-        s.step(
-                "first person again",
-                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+        s.step("first person again", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
     }
 
     /**
@@ -995,7 +1000,7 @@ public class FootPlacementScenario implements UIScenario {
      * add what only they can see: watchers on the server, tick count and runtime on the client.
      */
     private static StringBuilder appendMounts(StringBuilder to, StudioEntity studio) {
-        var mounts = studio.getExistingDataOrNull(com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
+        var mounts = studio.getExistingDataOrNull(ESAttachments.MOUNTS.get());
         return to.append(to.isEmpty() ? "" : " | ")
                 .append("#")
                 .append(studio.getId())
@@ -1026,18 +1031,17 @@ public class FootPlacementScenario implements UIScenario {
                             .append(" tick=")
                             .append(studio.tickCount)
                             .append(" runtime=")
-                            .append(com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(studio) != null);
+                            .append(ESEntityRuntime.of(studio) != null);
                 }
             }
         }
-        var runtime = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity);
+        var runtime = ESEntityRuntime.of(entity);
         if (runtime == null) {
             // ⚠️ A runtime is made by ESLevelRuntime.tick from the MOUNTS attachment, so "no
             // runtime" is two different faults: the attachment never reached this side (a
             // replication fault), or it did and the entity is not ticking (a tracking fault).
             // tickCount tells them apart — a client entity that is not ticking never advances it.
-            var mounts =
-                    entity.getExistingDataOrNull(com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
+            var mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS.get());
             return "entity " + entity.getId() + " but no runtime"
                     + "; mounts "
                     + (mounts == null
@@ -1048,8 +1052,7 @@ public class FootPlacementScenario implements UIScenario {
                     + ", pos " + String.format("%.1f,%.1f,%.1f", entity.getX(), entity.getY(), entity.getZ())
                     + "; all studio entities: " + all;
         }
-        var tree = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
-                entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+        var tree = ESEntityRuntime.instance(entity, ESMount.BODY);
         if (tree == null) {
             return "entity " + entity.getId() + ", runtime, but no BODY tree (the prefab did not resolve)";
         }
@@ -1083,7 +1086,7 @@ public class FootPlacementScenario implements UIScenario {
 
         int conflictFrames;
         float curveMax;
-        final java.util.LinkedHashSet<String> offenders = new java.util.LinkedHashSet<>();
+        final LinkedHashSet<String> offenders = new LinkedHashSet<>();
 
         @Override
         public String toString() {
@@ -1116,7 +1119,7 @@ public class FootPlacementScenario implements UIScenario {
         }
         stats.curveUpFrames++;
         boolean any = false;
-        for (var node : instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode.class)) {
+        for (var node : instance.nodesOf(SkeletalControlNode.class)) {
             if (node.hasEvaluated(instance)) {
                 stats.offenders.add(node.getClass().getSimpleName() + "(alpha "
                         + String.format("%.2f", node.actualAlpha(instance)) + ")");
@@ -1196,7 +1199,7 @@ public class FootPlacementScenario implements UIScenario {
     private static void frameFromBehind(ScenarioBuilder g, double back, double side, double up, float pitch) {
         g.server("stand behind and above the subject, where its feet can be seen", sc -> {
             for (var entity : sc.level().getEntities().getAll()) {
-                if (entity instanceof com.lowdragmc.entitystudio.runtime.entity.StudioEntity studio) {
+                if (entity instanceof StudioEntity studio) {
                     double yaw = Math.toRadians(studio.getYRot());
                     // a body at yaw faces (-sin yaw, 0, cos yaw), and its right is (cos yaw, 0, sin yaw)
                     double fx = -Math.sin(yaw);
@@ -1271,7 +1274,7 @@ public class FootPlacementScenario implements UIScenario {
         return ctx.get(BUILT);
     }
 
-    private static SwordCharacterExample.Installed built(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
+    private static SwordCharacterExample.Installed built(ServerContext sc) {
         return sc.get(BUILT);
     }
 
@@ -1287,13 +1290,12 @@ public class FootPlacementScenario implements UIScenario {
 
     /** The Stride Warping ahead of the placement, when the graph has one. */
     @Nullable
-    private static com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode.Bound strideBound(
-            @Nullable AnimationBlueprintComponent graph) {
+    private static StrideWarpingNode.Bound strideBound(@Nullable AnimationBlueprintComponent graph) {
         AnimGraphInstance instance = graph == null ? null : graph.instance();
         if (instance == null) {
             return null;
         }
-        var nodes = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode.class);
+        var nodes = instance.nodesOf(StrideWarpingNode.class);
         return nodes.isEmpty() ? null : nodes.getFirst().bound(instance);
     }
 

@@ -23,6 +23,7 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3d;
 
 /**
  * <b>A collider with physics on</b> (doc 56 §21.7 #3–#4): with no rigid body over it, a solid that follows its object —
@@ -227,17 +228,17 @@ public final class SolidColliderGameTest {
             int step = t;
             helper.runAfterDelay(t, () -> pig.setPos(start.add(0.3 * step, 0, 0)));
         }
-        org.joml.Vector3d[] stoppedAt = new org.joml.Vector3d[1];
+        Vector3d[] stoppedAt = new Vector3d[1];
         helper.runAfterDelay(7, () -> {
             assertTrue(
                     helper,
                     "it was carried along",
-                    collider.hasSolid() && collider.solidPosition(new org.joml.Vector3d()).x > start.x + 1);
+                    collider.hasSolid() && collider.solidPosition(new Vector3d()).x > start.x + 1);
             collider.setTickEnabled(false);
         });
-        helper.runAfterDelay(9, () -> stoppedAt[0] = collider.solidPosition(new org.joml.Vector3d()));
+        helper.runAfterDelay(9, () -> stoppedAt[0] = collider.solidPosition(new Vector3d()));
         helper.runAfterDelay(19, () -> {
-            org.joml.Vector3d now = collider.solidPosition(new org.joml.Vector3d());
+            Vector3d now = collider.solidPosition(new Vector3d());
             assertTrue(
                     helper,
                     "ten ticks undriven, it has not moved: " + stoppedAt[0] + " → " + now,

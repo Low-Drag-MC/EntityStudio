@@ -1,6 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
+import com.lowdragmc.entitystudio.gui.editor.DocumentFocus;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineView;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -8,13 +12,17 @@ import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
@@ -51,7 +59,7 @@ import org.jetbrains.annotations.Nullable;
  * how an undo stack comes to disagree with the document it is undoing. The pair also lets one drag
  * be one history entry rather than one per mouse-move frame.
  */
-public class ClipEditorView extends View implements com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost {
+public class ClipEditorView extends View implements TimelineHost {
 
     private static final String VIEW_NAME = "es.clip.view";
 
@@ -62,7 +70,7 @@ public class ClipEditorView extends View implements com.lowdragmc.entitystudio.g
     private final Runnable onCreateCopy;
 
     private final ClipPreviewPanel preview;
-    private final com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineView timeline;
+    private final ClipTimelineView timeline;
     private final ClipBasicSettingsPanel basicSettings;
     private final ClipSkeletonTreePanel skeletonTree;
     private final ClipDetailsPanel details;
@@ -91,7 +99,7 @@ public class ClipEditorView extends View implements com.lowdragmc.entitystudio.g
         this.savedVersion = state.document.version();
 
         this.preview = new ClipPreviewPanel(state);
-        this.timeline = new com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineView(state, this);
+        this.timeline = new ClipTimelineView(state, this);
         this.basicSettings = new ClipBasicSettingsPanel(state, this);
         this.skeletonTree = new ClipSkeletonTreePanel(state, this, preview);
         this.details = new ClipDetailsPanel(state, this);
@@ -165,7 +173,7 @@ public class ClipEditorView extends View implements com.lowdragmc.entitystudio.g
         });
 
         // So the editor's transport shortcuts can tell this tab is the one being worked in.
-        com.lowdragmc.entitystudio.gui.editor.DocumentFocus.claimFor(this);
+        DocumentFocus.claimFor(this);
 
         setDynamicName(this::tabName);
         state.addListener(this::onStateChanged);
@@ -194,8 +202,8 @@ public class ClipEditorView extends View implements com.lowdragmc.entitystudio.g
         row.layout(l -> {
             l.widthPercent(100);
             l.height(18);
-            l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
-            l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
+            l.flexDirection(FlexDirection.ROW);
+            l.alignItems(AlignItems.CENTER);
             l.gapAll(3);
             l.paddingHorizontal(3);
         });
@@ -219,14 +227,13 @@ public class ClipEditorView extends View implements com.lowdragmc.entitystudio.g
 
         Label status = new Label();
         status.setId("es_clip_status");
-        status.bindDataSource(
-                com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(() -> Component.translatable(
-                        state.writable
-                                ? (isDirty() ? "es.clip.status.unsaved" : "es.clip.status.saved")
-                                : "es.clip.status.read_only")));
+        status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(
+                state.writable
+                        ? (isDirty() ? "es.clip.status.unsaved" : "es.clip.status.saved")
+                        : "es.clip.status.read_only")));
         status.textStyle(
                 style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
-                        .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
+                        .textAlignVertical(Vertical.CENTER));
         status.layout(l -> l.flex(1).heightPercent(100));
 
         row.addChildren(save, copy, status);
@@ -254,9 +261,8 @@ public class ClipEditorView extends View implements com.lowdragmc.entitystudio.g
     }
 
     private Component tabName() {
-        String name = assetPath == null
-                ? Component.translatable(VIEW_NAME).getString()
-                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
+        String name =
+                assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
         if (!state.writable) {
             return Component.literal(name);
         }
@@ -453,7 +459,7 @@ public class ClipEditorView extends View implements com.lowdragmc.entitystudio.g
     }
 
     /** The timeline — used by the client autotest harness. */
-    public com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineView timeline() {
+    public ClipTimelineView timeline() {
         return timeline;
     }
 

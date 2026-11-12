@@ -8,6 +8,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -833,7 +834,7 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
         pose.translate(x, y, 0);
         pose.scale(scale, scale, 1f);
         // ⚠️ the marker textures leave their colour in the shader: untinted, or the text comes out grey
-        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
         // shadowed, as the boxes' titles are: it sits on the dark grid, not on a plate
         graphics.drawString(font, text, 0, 0, color, true);
         pose.popPose();

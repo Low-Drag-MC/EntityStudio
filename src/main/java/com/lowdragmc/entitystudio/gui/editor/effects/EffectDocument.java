@@ -2,18 +2,11 @@ package com.lowdragmc.entitystudio.gui.editor.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
-import com.lowdragmc.entitystudio.core.effects.EffectComponent;
-import com.lowdragmc.entitystudio.core.effects.EffectCue;
-import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.effects.EffectDuration;
-import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
-import com.lowdragmc.entitystudio.core.effects.EffectModifier;
-import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
-import com.lowdragmc.entitystudio.core.effects.PeriodInhibitionPolicy;
-import com.lowdragmc.entitystudio.core.effects.Stacking;
+import com.lowdragmc.entitystudio.core.effects.*;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConditionalRowsConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
@@ -157,7 +150,7 @@ public class EffectDocument implements IConfigurable {
         for (EffectComponent component : def.components()) {
             document.componentRows.add(EffectComponentRow.of(component));
         }
-        for (com.lowdragmc.entitystudio.core.effects.ExecutionDef execution : def.executions()) {
+        for (ExecutionDef execution : def.executions()) {
             document.executionRows.add(EffectExecutionRow.of(execution));
         }
         document.stacking = def.stacking();
@@ -547,7 +540,7 @@ public class EffectDocument implements IConfigurable {
     /** One cue's row: its tags, the attribute its raw magnitude reads, and the level range. */
     private Configurator cueRow(Supplier<CueRow> get, Consumer<CueRow> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        row.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator.of(
+        row.addConfigurators(GameplayTagContainerConfigurator.of(
                         "es.effect.cue_tags", () -> get.get().tags, value -> set.accept(get.get()), true)
                 .setTips("es.effect.cue_tags.tips"));
         row.addConfigurators(new AttributeConfigurator(
@@ -619,10 +612,10 @@ public class EffectDocument implements IConfigurable {
                 "es_effect_modifier"));
 
         ConfiguratorGroup filters = tipped("es.effect.filters.tips", new ConfiguratorGroup("es.effect.filters", true));
-        filters.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator.of(
+        filters.addConfigurators(GameplayTagContainerConfigurator.of(
                         "es.effect.source_tags", () -> get.get().sourceTags, value -> set.accept(get.get()), true)
                 .setTips("es.effect.source_tags.tips"));
-        filters.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator.of(
+        filters.addConfigurators(GameplayTagContainerConfigurator.of(
                         "es.effect.target_tags", () -> get.get().targetTags, value -> set.accept(get.get()), true)
                 .setTips("es.effect.target_tags.tips"));
         row.addConfigurators(filters);

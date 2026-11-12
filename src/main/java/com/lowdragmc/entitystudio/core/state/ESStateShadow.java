@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.state;
 
+import java.util.Arrays;
+
 /**
  * The last value of every replicated field, as it was when it was last published.
  *
@@ -35,7 +37,7 @@ public final class ESStateShadow {
     /** Forgets everything, so the next publish is a full one. */
     public void invalidate() {
         known = 0L;
-        java.util.Arrays.fill(references, null);
+        Arrays.fill(references, null);
     }
 
     /**

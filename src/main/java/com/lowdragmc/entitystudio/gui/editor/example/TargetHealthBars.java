@@ -7,6 +7,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
@@ -69,8 +70,7 @@ public final class TargetHealthBars {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel dealt = GraphAuthoring.addEvent(model, Body.ON_INSTIGATED_ANY_DAMAGE, new Vector2f(0, 0));
-        NodeModel mark = addFunction(
-                model, com.lowdragmc.entitystudio.runtime.entity.ESMount.class, "mountPrefab", new Vector2f(300, 0));
+        NodeModel mark = addFunction(model, ESMount.class, "mountPrefab", new Vector2f(300, 0));
         wire(model, dealt, "next", mark, "trigger");
         wire(model, dealt, "victim", mark, "wearer");
         setInputConstant(mark, "mountId", MOUNT);

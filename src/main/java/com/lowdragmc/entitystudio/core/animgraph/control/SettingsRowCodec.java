@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.List;
 import org.joml.Vector3f;
 
 /**
@@ -130,8 +132,8 @@ public final class SettingsRowCodec {
         }
     }
 
-    private static java.util.List<Field> fields(Class<?> table) {
-        java.util.List<Field> fields = new java.util.ArrayList<>();
+    private static List<Field> fields(Class<?> table) {
+        List<Field> fields = new ArrayList<>();
         for (Field field : table.getFields()) {
             if (!Modifier.isStatic(field.getModifiers()) && field.getAnnotation(Configurable.class) != null) {
                 fields.add(field);

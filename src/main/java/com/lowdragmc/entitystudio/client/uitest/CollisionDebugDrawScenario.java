@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionDebug;
+import com.lowdragmc.entitystudio.runtime.collision.TraceQuery;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -257,7 +258,7 @@ public class CollisionDebugDrawScenario implements UIScenario {
      * player faces north, so across is along X. Asked of the client's level; world off, so the wall
      * does not end it before it gets behind the wall.
      */
-    private static com.lowdragmc.entitystudio.runtime.collision.TraceQuery across(TestContext ctx, double ahead) {
+    private static TraceQuery across(TestContext ctx, double ahead) {
         Vec3 eye = ctx.mc().player.getEyePosition();
         return Collision.trace(ctx.mc().level, eye.add(1.2, -0.2, -ahead), eye.add(-1.2, -0.2, -ahead))
                 .byChannel(CollisionChannels.VISIBILITY_ID)

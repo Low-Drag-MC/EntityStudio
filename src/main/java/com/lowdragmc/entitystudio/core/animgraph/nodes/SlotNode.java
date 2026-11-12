@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -71,7 +72,7 @@ public final class SlotNode extends AnimNode {
         MontageCurves(int count) {
             slots = new int[count];
             cursors = new int[count];
-            java.util.Arrays.fill(cursors, -1);
+            Arrays.fill(cursors, -1);
         }
     }
 

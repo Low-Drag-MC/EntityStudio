@@ -28,6 +28,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
@@ -449,7 +450,7 @@ class SkeletalControlNodeTest {
      */
     @Test
     void aFrameOfControlsAllocatesNothing() {
-        com.sun.management.ThreadMXBean threads = threadBean();
+        ThreadMXBean threads = threadBean();
         Assumptions.assumeTrue(
                 threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
@@ -472,7 +473,7 @@ class SkeletalControlNodeTest {
         assertTrue(extra < 8_000, "a thousand frames allocated " + extra + " bytes over the baseline");
     }
 
-    private static long measure(com.sun.management.ThreadMXBean threads, long thread, Harness h) {
+    private static long measure(ThreadMXBean threads, long thread, Harness h) {
         for (int i = 0; i < 500; i++) {
             h.frame();
         }
@@ -483,9 +484,9 @@ class SkeletalControlNodeTest {
         return threads.getThreadAllocatedBytes(thread) - before;
     }
 
-    private static com.sun.management.ThreadMXBean threadBean() {
+    private static ThreadMXBean threadBean() {
         java.lang.management.ThreadMXBean bean = ManagementFactory.getThreadMXBean();
-        return bean instanceof com.sun.management.ThreadMXBean sun ? sun : null;
+        return bean instanceof ThreadMXBean sun ? sun : null;
     }
 
     // ------------------------------------------------------------------ fixtures: through the compiler

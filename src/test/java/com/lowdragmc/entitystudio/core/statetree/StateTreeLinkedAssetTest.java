@@ -21,6 +21,8 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -1702,8 +1704,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
                 exec,
                 exec.expect("Tree2Stand", "EnterState=Changed").then("Tree2Stand", "ExitStopped"),
                 "started for the selection, stopped as its root could not be entered");
-        assertEquals(
-                java.util.List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "their data let go with the selection");
+        assertEquals(List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "their data let go with the selection");
         exec.stop();
     }
 
@@ -1719,8 +1720,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
                 exec,
                 exec.expect("Tree2Stand", "EnterState=Changed").then("Tree2Stand", "ExitStopped"),
                 "started for the selection, stopped as its root could not be entered");
-        assertEquals(
-                java.util.List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "their data let go with the selection");
+        assertEquals(List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "their data let go with the selection");
         exec.stop();
     }
 
@@ -1738,14 +1738,14 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
 
         TestContext exec = new TestContext(tree1, new StateTreeInstanceData());
         assertEquals(RUNNING, exec.start());
-        assertEquals(java.util.List.of(), StateTreeOtherRootTest.Marked.DROPPED);
+        assertEquals(List.of(), StateTreeOtherRootTest.Marked.DROPPED);
         exec.sendEvent(StateTreeTestSupport.TAG1);
         assertEquals(RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "Other");
         assertLog(exec, exec.expect("Tree2Stand", "ExitState=Changed"), "the asset's globals stopped");
-        assertEquals(java.util.List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "and their data let go");
+        assertEquals(List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "and their data let go");
         exec.stop();
-        assertEquals(java.util.List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "once");
+        assertEquals(List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "once");
     }
 
     @Test
@@ -1772,7 +1772,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
                 exec,
                 exec.expect("Tree2Stand", "EnterState=Changed").then("Tree2Stand", "ExitStopped"),
                 "started for the selection, stopped as another took its place");
-        assertEquals(java.util.List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "their data let go");
+        assertEquals(List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "their data let go");
         exec.stop();
     }
 
@@ -1798,7 +1798,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         assertActive(exec, "Root", "State1");
         assertLog(exec, exec.expect("Tree2Stand", "EnterState=Changed"), "started for the selection");
         assertNoLog(exec, exec.expect("Tree2Stand", "ExitState"), "never stopped, as Unreal's (L.9)");
-        assertEquals(java.util.List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "but their data let go");
+        assertEquals(List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "but their data let go");
         exec.stop();
     }
 
@@ -2209,8 +2209,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     /** A schema whose trees need a context item — one this tree's schema does not hand them. */
     private static final class ContextSchema extends StateTreeSchema {
         @Override
-        public java.util.List<ContextDataDesc> contextData() {
-            return java.util.List.of(new ContextDataDesc("Actor", Object.class));
+        public List<ContextDataDesc> contextData() {
+            return List.of(new ContextDataDesc("Actor", Object.class));
         }
     }
 
@@ -2228,7 +2228,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         needsContext.addSubTree("ContextRoot");
         StateTree contextTree = assets.compile("context", needsContext);
 
-        java.util.List<StateTreeReferenceOverrides> told = new java.util.ArrayList<>();
+        List<StateTreeReferenceOverrides> told = new ArrayList<>();
         StateTreeExecutionExtension extension = new StateTreeExecutionExtension() {
             @Override
             public void scheduleNextTick(StateTreeScheduledTick.Reason reason) {}
@@ -2246,7 +2246,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         expectError("trying to set override 'empty' but the tree is not initialized properly.", 1);
         exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, empty));
         assertEquals(2, told.size(), "told they were taken off");
-        assertEquals(java.util.List.of(), told.get(1).getOverrideItems());
+        assertEquals(List.of(), told.get(1).getOverrideItems());
         expectError("trying to set override 'context' but the tree context data is not compatible.", 1);
         exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, contextTree));
         assertEquals(2, told.size(), "none set, none taken off: nothing told");
@@ -2294,8 +2294,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         }
 
         @Override
-        public java.util.List<ContextDataDesc> contextData() {
-            return java.util.List.of(new ContextDataDesc("Actor", type));
+        public List<ContextDataDesc> contextData() {
+            return List.of(new ContextDataDesc("Actor", type));
         }
     }
 

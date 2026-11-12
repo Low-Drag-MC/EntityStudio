@@ -1,17 +1,37 @@
 package com.lowdragmc.entitystudio.client.uitest.mp;
 
+import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.client.runtime.ClientLocalPrefabs;
 import com.lowdragmc.entitystudio.client.uitest.EsUiTest;
 import com.lowdragmc.entitystudio.client.uitest.HeldKeys;
+import com.lowdragmc.entitystudio.client.uitest.WorldUIPixels;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.target.TraceTargetActor;
+import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.minebox3d.mc.LevelPhysics;
+import com.lowdragmc.minebox3d.physics.Body;
+import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 
 /**
  * <b>Everything a multi-process scenario needs from a client, behind one class name.</b>
@@ -57,11 +77,9 @@ public final class EsMpClient {
 
     /** The script component on this client's copy of a player's tree, or null. */
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.script.ScriptComponent scriptOf(TestContext ctx, String username) {
+    public static ScriptComponent scriptOf(TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
-        return player == null
-                ? null
-                : ESEntityRuntime.find(player, com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+        return player == null ? null : ESEntityRuntime.find(player, ScriptComponent.class);
     }
 
     /** A variable of that script, or null before its runner resolved or its entries ran. */
@@ -82,30 +100,28 @@ public final class EsMpClient {
     }
 
     /** Where this client has its own player. */
-    public static org.joml.Vector3d ownPosition(TestContext ctx) {
+    public static Vector3d ownPosition(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
-        return player == null
-                ? new org.joml.Vector3d(Double.NaN)
-                : new org.joml.Vector3d(player.getX(), player.getY(), player.getZ());
+        return player == null ? new Vector3d(Double.NaN) : new Vector3d(player.getX(), player.getY(), player.getZ());
     }
 
     /** Where this client has its replica of the synced body named {@code name}, or {@code null} for none. */
     @Nullable
-    public static org.joml.Vector3d replicaPosition(TestContext ctx, String name) {
+    public static Vector3d replicaPosition(TestContext ctx, String name) {
         var replica = replicaNamed(ctx, name);
-        return replica == null ? null : replica.position(new org.joml.Vector3d());
+        return replica == null ? null : replica.position(new Vector3d());
     }
 
     /** How often this client's physics has run again from the server's word (doc 61 §3.9); -1 with no physics. */
     public static int physicsRunsAgain(TestContext ctx) {
-        var physics = ctx.mc().level == null ? null : com.lowdragmc.minebox3d.mc.LevelPhysics.existing(ctx.mc().level);
+        var physics = ctx.mc().level == null ? null : LevelPhysics.existing(ctx.mc().level);
         return physics == null ? -1 : physics.rewind().resimulations();
     }
 
     /** This client's replica of the synced body named {@code name}, or {@code null} for none. */
     @Nullable
-    public static com.lowdragmc.minebox3d.physics.Body replicaNamed(TestContext ctx, String name) {
-        var physics = ctx.mc().level == null ? null : com.lowdragmc.minebox3d.mc.LevelPhysics.existing(ctx.mc().level);
+    public static Body replicaNamed(TestContext ctx, String name) {
+        var physics = ctx.mc().level == null ? null : LevelPhysics.existing(ctx.mc().level);
         return physics == null
                 ? null
                 : physics.sync().replicas().stream()
@@ -123,15 +139,14 @@ public final class EsMpClient {
 
     /** This client's own player's controller — the one whose locks gate what this machine sends. */
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent ownController(TestContext ctx) {
+    public static ControllerComponent ownController(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
         return player == null ? null : ESEntityRuntime.drivingController(player);
     }
 
     /** The controller on this client's copy of somebody else. */
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent controllerOf(
-            TestContext ctx, String username) {
+    public static ControllerComponent controllerOf(TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
         return player == null ? null : ESEntityRuntime.drivingController(player);
     }
@@ -168,11 +183,7 @@ public final class EsMpClient {
 
     /** Whether W is held as the actions read it — so a body standing still was asked to walk. */
     public static boolean forwardHeld(TestContext ctx) {
-        return com.lowdragmc.entitystudio.client.input.ClientKeys.sample(
-                                com.lowdragmc.entitystudio.runtime.input.KeySpec.vanilla("key.forward"))
-                        .value()
-                        .magnitude()
-                > 0.5f;
+        return ClientKeys.sample(KeySpec.vanilla("key.forward")).value().magnitude() > 0.5f;
     }
 
     /** Holds W and a raw key together — the example's roll is V tapped while walking. */
@@ -282,7 +293,7 @@ public final class EsMpClient {
     @Nullable
     public static Entity crosshairEntity(TestContext ctx) {
         var hit = ctx.mc().hitResult;
-        return hit instanceof net.minecraft.world.phys.EntityHitResult entityHit ? entityHit.getEntity() : null;
+        return hit instanceof EntityHitResult entityHit ? entityHit.getEntity() : null;
     }
 
     /**
@@ -296,7 +307,7 @@ public final class EsMpClient {
         Entity target = crosshairEntity(ctx);
         if (target != null) {
             ctx.mc().gameMode.attack(ctx.mc().player, target);
-            ctx.mc().player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+            ctx.mc().player.swing(InteractionHand.MAIN_HAND);
         }
         return target;
     }
@@ -313,7 +324,7 @@ public final class EsMpClient {
         if (player == null) {
             return "no player";
         }
-        var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        var hand = InteractionHand.MAIN_HAND;
         var held = player.getItemInHand(hand);
         var result = ctx.mc().gameMode.useItem(player, hand);
         return "held=" + held + " slot=" + player.getInventory().selected + " result=" + result + " mode="
@@ -329,20 +340,18 @@ public final class EsMpClient {
      * and if they do, a player aims at a volume the server does not have there.
      */
     @Nullable
-    public static net.minecraft.world.phys.Vec3 colliderPosition(TestContext ctx, String username) {
+    public static Vec3 colliderPosition(TestContext ctx, String username) {
         Player who = playerNamed(ctx, username);
         if (who == null) {
             return null;
         }
-        var runtime = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(who);
+        var runtime = ESEntityRuntime.of(who);
         if (runtime == null) {
             return null;
         }
-        List<com.lowdragmc.entitystudio.runtime.collision.ColliderComponent> found = new java.util.ArrayList<>();
+        List<ColliderComponent> found = new ArrayList<>();
         for (var tree : runtime.all()) {
-            tree.root()
-                    .getComponentsInChildren(
-                            com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class, found);
+            tree.root().getComponentsInChildren(ColliderComponent.class, found);
         }
         return found.isEmpty() ? null : found.get(0).worldPositionAbsolute();
     }
@@ -357,11 +366,11 @@ public final class EsMpClient {
      * it goes into the report looking like evidence.
      */
     public static void thirdPerson(TestContext ctx) {
-        ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+        ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK);
     }
 
     public static void firstPerson(TestContext ctx) {
-        ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+        ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
     }
 
     // ---- the mount, separately from the tree built out of it ----
@@ -386,18 +395,15 @@ public final class EsMpClient {
      * {@code ESEntityRuntime}'s client half, which is only reached from here.
      */
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent worldUiOf(
-            TestContext ctx, String username, String mountId) {
+    public static WorldUIComponent worldUiOf(TestContext ctx, String username, String mountId) {
         Player player = playerNamed(ctx, username);
         var tree = player == null ? null : ESEntityRuntime.instance(player, mountId);
-        return tree == null
-                ? null
-                : tree.root().getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.class);
+        return tree == null ? null : tree.root().getComponentInChildren(WorldUIComponent.class);
     }
 
     /** The world-UI scenarios' own bar-red counter, on this client's last frame. */
     public static int barRedOnScreen(TestContext ctx) {
-        return com.lowdragmc.entitystudio.client.uitest.WorldUIPixels.countBarRed(ctx);
+        return WorldUIPixels.countBarRed(ctx);
     }
 
     /** Whether this client actually built a tree for one of {@code username}'s mounts. */
@@ -472,15 +478,14 @@ public final class EsMpClient {
      * ability system, where its actor is listed. Only the aiming player's own client ever has one.
      */
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent reticleOf(
-            TestContext ctx, String username) {
+    public static WorldReticleComponent reticleOf(TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
-        var system = player == null ? null : com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(player);
+        var system = player == null ? null : AbilitySystems.of(player);
         if (system == null) {
             return null;
         }
         for (var actor : system.spawnedTargetActors()) {
-            if (actor instanceof com.lowdragmc.entitystudio.runtime.ability.target.TraceTargetActor trace
+            if (actor instanceof TraceTargetActor trace
                     && trace.reticle() != null
                     && !trace.reticle().isDestroyed()) {
                 return trace.reticle();
@@ -491,13 +496,12 @@ public final class EsMpClient {
 
     /** How many prefabs stand in this client's world with no entity under them — a reticle is one. */
     public static int localPrefabs() {
-        return com.lowdragmc.entitystudio.client.runtime.ClientLocalPrefabs.live();
+        return ClientLocalPrefabs.live();
     }
 
     /** The blueprint component on a named player's tree, for anything that wants more than one value. */
-    @org.jetbrains.annotations.Nullable
-    public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent blueprintOf(
-            TestContext ctx, String username) {
+    @Nullable
+    public static AnimationBlueprintComponent blueprintOf(TestContext ctx, String username) {
         var player = playerNamed(ctx, username);
         return player == null ? null : EsUiTest.blueprintOf(player);
     }

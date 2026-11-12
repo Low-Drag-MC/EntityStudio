@@ -12,20 +12,20 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.event.ESEvents;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
@@ -66,10 +66,7 @@ public final class MovementImpactGameTest {
     private static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel entry = GraphAuthoring.addEvent(
-                model,
-                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.ON_MOVEMENT_IMPACT,
-                new Vector2f(0, 0));
+        NodeModel entry = GraphAuthoring.addEvent(model, MovementComponent.ON_MOVEMENT_IMPACT, new Vector2f(0, 0));
         NodeModel lost = setFrom(model, "lostSpeed", entry, "lostSpeed", 300, 0);
         GraphAuthoring.wire(model, entry, "next", lost, "trigger");
         NodeModel landing = setFrom(model, "landing", entry, "landing", 600, 0);
@@ -81,8 +78,7 @@ public final class MovementImpactGameTest {
 
         // ⭐ count = count + 1. A variable holding the LAST impact cannot say whether a second one
         // happened, and "did this fire again" is the whole of the standing-still claim.
-        var count = (VariableDeclarationModelBase) model.createVariable(
-                "count", float.class, 0f, com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var count = (VariableDeclarationModelBase) model.createVariable("count", float.class, 0f, VariableKind.LOCAL);
         var readCount = model.createVariableNode(count, new Vector2f(1200, -200), null, null);
         NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(1400, -200));
         model.createWire(GraphAuthoring.port(add, PortIds.in(1), true), readCount.getOutputPort());
@@ -154,14 +150,10 @@ public final class MovementImpactGameTest {
         assertTrue(
                 helper,
                 "the Event node is in the script graph's menu",
-                EsScriptGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes.OnEvent.class));
-        var impact = com.lowdragmc.entitystudio.runtime.movement.MovementComponent.ON_MOVEMENT_IMPACT;
+                EsScriptGraph.NODE_REGISTRY.getNodeClasses().contains(EsDelegateNodes.OnEvent.class));
+        var impact = MovementComponent.ON_MOVEMENT_IMPACT;
         assertTrue(
-                helper,
-                "and On Movement Impact is one of the events it offers",
-                com.lowdragmc.entitystudio.runtime.event.ESEvents.byId(impact.id()) == impact);
+                helper, "and On Movement Impact is one of the events it offers", ESEvents.byId(impact.id()) == impact);
         helper.succeed();
     }
 

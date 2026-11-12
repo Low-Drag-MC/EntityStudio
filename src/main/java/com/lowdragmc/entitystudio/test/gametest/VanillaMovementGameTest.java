@@ -4,28 +4,30 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
+import java.util.function.DoubleSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -100,7 +102,7 @@ public final class VanillaMovementGameTest {
      * right and the position never changes — which is exactly what this looks like from a failing
      * assertion, and nothing anywhere says "you are inside a block".
      */
-    private static void standOnTheLadder(GameTestHelper helper, net.minecraft.world.entity.Entity entity, BlockPos at) {
+    private static void standOnTheLadder(GameTestHelper helper, Entity entity, BlockPos at) {
         var centre = helper.absolutePos(at).getCenter();
         entity.setPos(centre.x - 0.12, helper.absolutePos(at).getY(), centre.z);
     }
@@ -121,16 +123,16 @@ public final class VanillaMovementGameTest {
                 new BlockPos(1, 5, 1),
                 Blocks.OAK_TRAPDOOR
                         .defaultBlockState()
-                        .setValue(net.minecraft.world.level.block.TrapDoorBlock.FACING, Direction.WEST)
-                        .setValue(net.minecraft.world.level.block.TrapDoorBlock.OPEN, true));
+                        .setValue(TrapDoorBlock.FACING, Direction.WEST)
+                        .setValue(TrapDoorBlock.OPEN, true));
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 5, 1));
         CharacterMovementComponent mover = MoverPrefabs.give(entity);
         standOnTheLadder(helper, entity, new BlockPos(1, 5, 1));
 
         // ⚠️ the sampler itself, with the feet in the hatch: a body that slips out of it is in the ladder below in a
         // tick or two, climbing by the tag — which the old sampler said too, so the mode alone proves nothing here
-        com.lowdragmc.entitystudio.core.movement.MoveEnv env = new com.lowdragmc.entitystudio.core.movement.MoveEnv();
-        com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler.sample(entity, env, mover.settings());
+        MoveEnv env = new MoveEnv();
+        MoveEnvSampler.sample(entity, env, mover.settings());
         assertTrue(helper, "a body standing in a hatch over a ladder is on something it can climb", env.climbable);
         ESGameTestHelpers.tick(entity);
         assertEq(helper, "and climbs it", MovementModes.CLIMBING, mover.modeId());
@@ -291,7 +293,7 @@ public final class VanillaMovementGameTest {
             mover.setIntentFlag(MoveFlags.TOGGLE_FLY, true);
             mover.tickMovement();
             mover.setIntentFlag(MoveFlags.TOGGLE_FLY, false); // and let go, or it is a hold
-            var legs = mover.state().peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+            var legs = mover.state().peek(CharacterMoveBlock.TYPE);
             assertTrue(
                     helper,
                     "the ask reached the state (legs=" + (legs == null ? "unallocated" : String.valueOf(legs.flying))
@@ -559,7 +561,7 @@ public final class VanillaMovementGameTest {
         helper.setBlock(new BlockPos(5, 1, 5), Blocks.SLIME_BLOCK);
         // ⚠️ Not ESGameTestHelpers.pig: that one puts ground under a body spawned over air, which here
         // is a stone four blocks above the slime for the pig to stand on for ever
-        Pig pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(5, 6, 5));
+        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(5, 6, 5));
         pig.goalSelector.removeAllGoals(goal -> true);
         MoverPrefabs.give(pig);
         double slime = helper.absolutePos(new BlockPos(5, 2, 5)).getY();
@@ -586,8 +588,7 @@ public final class VanillaMovementGameTest {
         // fifteen of the PIG's ticks, not of the test's: the level ticks it on its own schedule
         helper.succeedWhen(() -> {
             if (pig.tickCount < 15) {
-                throw new net.minecraft.gametest.framework.GameTestAssertException(
-                        "the level has ticked the pig " + pig.tickCount + " times");
+                throw new GameTestAssertException("the level has ticked the pig " + pig.tickCount + " times");
             }
             float speed = pig.walkAnimation.speed();
             assertTrue(helper, "it walked, " + (pig.getZ() - startZ), pig.getZ() - startZ > 1.0);
@@ -604,7 +605,7 @@ public final class VanillaMovementGameTest {
      * How far {@code height} climbs again once it has come down to the ground — the ground being
      * where it first stops falling, within a few hundredths.
      */
-    static double riseAfterLanding(net.minecraft.world.entity.Entity body, java.util.function.DoubleSupplier height) {
+    static double riseAfterLanding(Entity body, DoubleSupplier height) {
         boolean landed = false;
         double highest = 0.0;
         for (int i = 0; i < 100; i++) {

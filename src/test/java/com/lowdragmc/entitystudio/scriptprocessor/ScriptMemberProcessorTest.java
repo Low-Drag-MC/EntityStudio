@@ -4,12 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.script.ScriptCall;
-import com.lowdragmc.entitystudio.core.script.ScriptGetter;
-import com.lowdragmc.entitystudio.core.script.ScriptInvoker;
-import com.lowdragmc.entitystudio.core.script.ScriptMemberSink;
-import com.lowdragmc.entitystudio.core.script.ScriptMemberTable;
-import com.lowdragmc.entitystudio.core.script.ScriptSetter;
+import com.lowdragmc.entitystudio.core.script.*;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberDocs;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.net.URI;
@@ -24,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -149,18 +147,13 @@ class ScriptMemberProcessorTest {
             Map<String, ScriptGetter> getters,
             Map<String, ScriptSetter> setters,
             Map<String, Class<?>> payloads,
-            Map<String, com.lowdragmc.entitystudio.core.script.ScriptDelegateBinder> binders,
+            Map<String, ScriptDelegateBinder> binders,
             List<String> hidden) {}
 
     /** Runs the table of {@code owner} (a binary name) into a sink that keeps how each member is reached. */
     private static Declared declare(ClassLoader loader, String owner) {
         Declared declared = new Declared(
-                new HashMap<>(),
-                new HashMap<>(),
-                new HashMap<>(),
-                new HashMap<>(),
-                new HashMap<>(),
-                new java.util.ArrayList<>());
+                new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new ArrayList<>());
         String[] current = new String[1];
         String[] lastParam = new String[1];
         java.lang.reflect.InvocationHandler fluent = (proxy, method, args) -> {
@@ -168,9 +161,7 @@ class ScriptMemberProcessorTest {
                 case "invoker" -> declared.invokers().put(current[0], (ScriptInvoker) args[0]);
                 case "getter" -> declared.getters().put(current[0], (ScriptGetter) args[0]);
                 case "setter", "fieldSetter" -> declared.setters().put(current[0], (ScriptSetter) args[0]);
-                case "binder" ->
-                    declared.binders()
-                            .put(current[0], (com.lowdragmc.entitystudio.core.script.ScriptDelegateBinder) args[0]);
+                case "binder" -> declared.binders().put(current[0], (ScriptDelegateBinder) args[0]);
                 case "param" -> lastParam[0] = (String) args[0];
                 case "paramHidden" -> declared.hidden().add(current[0] + "." + lastParam[0]);
                 default -> {}
@@ -1109,12 +1100,10 @@ class ScriptMemberProcessorTest {
             Declared declared = declare(loader, "demo.Wait");
             assertEquals("demo.Wait$Told", declared.payloads().get("onTold").getName());
             assertEquals(
-                    java.util.Set.of("onTold", "failed"),
-                    declared.binders().keySet(),
-                    "named by the annotation where it says");
+                    Set.of("onTold", "failed"), declared.binders().keySet(), "named by the annotation where it says");
             assertEquals(List.of("waitFor.owner"), declared.hidden(), "the owner has no pin");
             Object wait = instance(loader, "demo.Wait");
-            java.util.List<Object> heard = new java.util.ArrayList<>();
+            List<Object> heard = new ArrayList<>();
             declared.binders().get("onTold").bind(wait, heard::add);
             Object told;
             try {
@@ -1125,8 +1114,7 @@ class ScriptMemberProcessorTest {
                 throw new AssertionError(e);
             }
             @SuppressWarnings("unchecked")
-            com.lowdragmc.entitystudio.core.util.MulticastDelegate<Object> onTold =
-                    (com.lowdragmc.entitystudio.core.util.MulticastDelegate<Object>) field(wait, "onTold");
+            MulticastDelegate<Object> onTold = (MulticastDelegate<Object>) field(wait, "onTold");
             onTold.broadcast(told);
             assertEquals(List.of(told), heard, "the binder's listener heard the broadcast");
         });
@@ -1682,9 +1670,7 @@ class ScriptMemberProcessorTest {
                 "getAABB"
             })
     void theEnglishOfANameIsWhatTheNodeShows(String name) {
-        assertEquals(
-                com.lowdragmc.entitystudio.runtime.script.member.MemberDocs.words(name),
-                ScriptMemberProcessor.words(name));
+        assertEquals(MemberDocs.words(name), ScriptMemberProcessor.words(name));
     }
 
     /** Everything outside printable ASCII is escaped, so the table reads the same in any encoding javac is given. */

@@ -25,6 +25,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -313,8 +315,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
             Configurator row = new Configurator();
             row.setId("es_st_color_" + id);
             row.inlineContainer.layout(l -> {
-                l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
-                l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
+                l.flexDirection(FlexDirection.ROW);
+                l.alignItems(AlignItems.CENTER);
                 l.gapAll(3);
             });
             Object source = new Object();
@@ -400,8 +402,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
                     Component.literal(desc.type().getSimpleName()), false, StateTreeWidgets.TYPE_SHARE_BESIDE_WORDS);
             type.setId("es_st_context_type_" + desc.name());
             row.inlineContainer.layout(l -> {
-                l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
-                l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
+                l.flexDirection(FlexDirection.ROW);
+                l.alignItems(AlignItems.CENTER);
                 l.gapAll(3);
             });
             row.addInlineChild(name);

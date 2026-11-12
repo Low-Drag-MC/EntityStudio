@@ -6,19 +6,12 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
-import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
-import com.lowdragmc.entitystudio.core.physics.JointAngles;
-import com.lowdragmc.entitystudio.core.physics.JointMotion;
-import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
-import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
-import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
-import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
-import com.lowdragmc.entitystudio.core.physics.Provenance;
-import com.lowdragmc.entitystudio.core.physics.ShapeOverlap;
+import com.lowdragmc.entitystudio.core.physics.*;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import org.joml.Matrix4f;
@@ -148,7 +141,7 @@ class PhysicsAssetGeneratorTest {
 
     private static Vector3f sorted(Vector3f v) {
         float[] a = {v.x, v.y, v.z};
-        java.util.Arrays.sort(a);
+        Arrays.sort(a);
         return new Vector3f(a[0], a[1], a[2]);
     }
 
@@ -626,7 +619,7 @@ class PhysicsAssetGeneratorTest {
         GeneratorSettings settings = new GeneratorSettings();
         settings.minBoneSize = 0.01f;
         PhysicsAsset asset = PhysicsAssetGenerator.generate(skeleton, model.meshes(), settings);
-        com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.deleteBody(asset, skeleton, "braid_3");
+        PhysicsAssetEdits.deleteBody(asset, skeleton, "braid_3");
         assertNotNull(asset.constraintBetween("braid_4", "braid_2"), "deleting joined braid_4 on to braid_2");
 
         PhysicsAsset added =
@@ -707,7 +700,7 @@ class PhysicsAssetGeneratorTest {
         settings.minBoneSize = 0.01f;
         PhysicsAsset fresh = PhysicsAssetGenerator.generate(skeleton, model.meshes(), settings);
         PhysicsAsset asset = fresh.copy();
-        com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.deleteBody(asset, skeleton, "braid_3");
+        PhysicsAssetEdits.deleteBody(asset, skeleton, "braid_3");
         PhysicsConstraint mended = asset.constraintBetween("braid_4", "braid_2");
         assertNotNull(mended);
         assertEquals(Provenance.ASSET, mended.provenance.source, "still the generator's joint, moved");
@@ -734,8 +727,7 @@ class PhysicsAssetGeneratorTest {
         assertNull(none.body("root"), "the bare root has no vertices of its own (UE makes no body)");
         assertEquals(asset.constraints.size(), none.constraints.size());
 
-        com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.addShape(
-                asset, "root", PhysicsShape.Kind.SPHERE, true);
+        PhysicsAssetEdits.addShape(asset, "root", PhysicsShape.Kind.SPHERE, true);
         List<PhysicsShape> shapes = List.of(asset.body("root").shapes.getFirst().copy());
         PhysicsAsset kept =
                 PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("root"));
@@ -749,7 +741,7 @@ class PhysicsAssetGeneratorTest {
         GeneratorSettings settings = new GeneratorSettings();
         PhysicsAsset fresh = PhysicsAssetGenerator.generate(skeleton, model.meshes(), settings);
         PhysicsAsset asset = fresh.copy();
-        com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.deleteBody(asset, skeleton, "head");
+        PhysicsAssetEdits.deleteBody(asset, skeleton, "head");
         assertNull(asset.constraint("head"));
 
         PhysicsAsset added =
@@ -773,7 +765,7 @@ class PhysicsAssetGeneratorTest {
         PhysicsAsset asset = PhysicsAssetGenerator.generate(skeleton, model.meshes(), settings);
         // braid_4 as a body put on by hand is: no joint (UE's Add Shape makes none)
         asset.constraints.removeIf(constraint -> constraint.childBone.equals("braid_4"));
-        com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.deleteBody(asset, skeleton, "braid_3");
+        PhysicsAssetEdits.deleteBody(asset, skeleton, "braid_3");
         assertNull(asset.constraint("braid_4"));
 
         PhysicsAsset added =

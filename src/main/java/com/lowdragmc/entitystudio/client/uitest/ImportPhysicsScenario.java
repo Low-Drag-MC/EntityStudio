@@ -1,12 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
-import com.lowdragmc.entitystudio.gui.editor.importer.ImportPhysics;
-import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
-import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
-import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.importer.*;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsAssetContainer;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsAssetEditorView;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
@@ -204,15 +199,14 @@ public class ImportPhysicsScenario implements UIScenario {
     }
 
     /** What the source's Inspector does when a setting changes: the entry rewritten, the source imported again. */
-    private static void setSource(
-            TestContext ctx, com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings settings) {
+    private static void setSource(TestContext ctx, ImportSettings settings) {
         String ref = ctx.get(SOURCE);
         for (var entry : SourceModelResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
             if (entry.path().getPathWithType().equals(ref) && entry.getResource() != null) {
                 SourceModel source = entry.getResource();
                 SourceModel changed = new SourceModel(source.fileName(), source.uuid(), settings);
                 entry.provider().addResource(entry.path(), changed);
-                com.lowdragmc.entitystudio.gui.editor.importer.ImportSettingsEditor.apply(changed);
+                ImportSettingsEditor.apply(changed);
                 AssetLookup.invalidate();
                 return;
             }

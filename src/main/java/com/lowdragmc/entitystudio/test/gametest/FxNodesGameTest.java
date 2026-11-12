@@ -11,6 +11,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlu
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
@@ -32,10 +33,13 @@ import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -145,7 +149,7 @@ public final class FxNodesGameTest {
     private static ScriptComponent runScript(GameTestHelper helper, String bone) {
         CompoundTag script = script(bone);
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 clipBlueprint("idle"),
@@ -181,9 +185,8 @@ public final class FxNodesGameTest {
             assertTrue(
                     helper,
                     "Play FX found no FX Player, and said nothing about it",
-                    !com.lowdragmc.entitystudio.core.util.WarnOnce.said(
-                            "target-no-component:Play FX:" + FxPlayer.class.getSimpleName() + ":"
-                                    + scripted.owner().name()));
+                    !WarnOnce.said("target-no-component:Play FX:" + FxPlayer.class.getSimpleName() + ":"
+                            + scripted.owner().name()));
             assertEq(helper, "nothing is tagged", 0, runner.variable("tagged"));
             assertEq(helper, "and a slot on nothing takes no value", false, runner.variable("setOk"));
             assertTrue(helper, "and the script never gave up", !runner.hasFailed());
@@ -306,7 +309,7 @@ public final class FxNodesGameTest {
         @Override
         public boolean drive(String object, String property, float[] values, int channels) {
             // a notify's window drives properties, and owns its own tests; the one script node is Set FX Color
-            driven = object + "|" + property + "|" + java.util.Arrays.toString(values) + "|" + channels;
+            driven = object + "|" + property + "|" + Arrays.toString(values) + "|" + channels;
             return true;
         }
 
@@ -373,7 +376,7 @@ public final class FxNodesGameTest {
         public FxHandle spawnAtLocation(
                 PrefabInstance tree,
                 String fx,
-                net.minecraft.world.phys.Vec3 position,
+                Vec3 position,
                 Vector3f normal,
                 Vector3f offset,
                 Vector3f rotationDegrees,

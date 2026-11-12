@@ -10,10 +10,9 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.montage.MontageBlend;
-import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.montage.*;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -21,10 +20,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3f;
 
 /**
  * A montage on a server that has <b>no graph and no frame</b> (doc 24 §4.5–4.6): the tick advances
@@ -63,7 +64,7 @@ public class MontageServerGameTest {
     /** A pig whose body carries a graph-less animation component: the server's shape. */
     private static AnimationBlueprintComponent onAServerPig(GameTestHelper helper, Clip lunge, Montage montage) {
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(2, 2, 2));
+        var pig = pig(helper, new BlockPos(2, 2, 2));
         var instance = MoverPrefabs.giveBody(pig, () -> {
             ESObject root = new ESObject();
             root.addComponent(new AnimationBlueprintComponent());
@@ -103,26 +104,23 @@ public class MontageServerGameTest {
         List<Float> firedAt = new ArrayList<>();
         List<Integer> firedOnTick = new ArrayList<>();
         int[] ticks = {0};
-        component.montages().addListener(new com.lowdragmc.entitystudio.core.montage.MontageListener() {
+        component.montages().addListener(new MontageListener() {
             @Override
-            public void onMontageNotifyBegin(
-                    int instanceId, String notifyName, com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+            public void onMontageNotifyBegin(int instanceId, String notifyName, NotifyFire fire) {
                 heard.add("begin:" + notifyName);
                 firedAt.add(component.montages().position(montage));
                 firedOnTick.add(ticks[0]);
             }
 
             @Override
-            public void onMontageNotifyEnd(
-                    int instanceId, String notifyName, com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+            public void onMontageNotifyEnd(int instanceId, String notifyName, NotifyFire fire) {
                 heard.add("end:" + notifyName);
                 firedAt.add(component.montages().position(montage));
                 firedOnTick.add(ticks[0]);
             }
 
             @Override
-            public void onMontageSectionChanged(
-                    com.lowdragmc.entitystudio.core.montage.MontageInstance instance, String section, boolean looped) {
+            public void onMontageSectionChanged(MontageInstance instance, String section, boolean looped) {
                 heard.add("section:" + section);
             }
 
@@ -242,7 +240,7 @@ public class MontageServerGameTest {
                 helper,
                 "and the spine is where the clip holds it, in model space",
                 2f,
-                pose.matrix(1).getTranslation(new org.joml.Vector3f()).x,
+                pose.matrix(1).getTranslation(new Vector3f()).x,
                 1e-4f);
         assertTrue(
                 helper,

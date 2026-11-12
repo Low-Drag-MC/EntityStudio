@@ -2,17 +2,19 @@ package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
-import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
-import com.lowdragmc.entitystudio.core.effects.ActiveEffects;
-import com.lowdragmc.entitystudio.core.effects.EffectComponent;
-import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.effects.*;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds;
+import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.core.Holder;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -61,7 +63,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
     private final GameplayTagCountContainer tags = new GameplayTagCountContainer();
-    private final com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds vanillaMobEffects;
+    private final VanillaMobEffectHolds vanillaMobEffects;
     /** Whether {@link PlainBodyEffects} is holding and ticking this one — see {@link #apply}. */
     private final boolean parked;
     /**
@@ -80,7 +82,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         this.body = body;
         this.attacker = attacker;
         this.parked = parked;
-        this.vanillaMobEffects = new com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds(() -> body);
+        this.vanillaMobEffects = new VanillaMobEffectHolds(() -> body);
         attributes.grant(AttributeSets.get(AttributeSets.VITALS));
         attributes.grant(AttributeSets.get(AttributeSets.COMBAT));
         reseed();
@@ -184,7 +186,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         return effects.list().isEmpty() && tags.isEmpty();
     }
 
-    private float read(net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute) {
+    private float read(Holder<Attribute> attribute) {
         var instance = body.getAttribute(attribute);
         return instance == null ? 0f : (float) instance.getValue();
     }
@@ -240,7 +242,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
             }
             return;
         }
-        List<Runnable> held = new java.util.ArrayList<>(0);
+        List<Runnable> held = new ArrayList<>(0);
         gathered = held;
         try {
             for (GameplayTag tag : tags) {
@@ -272,9 +274,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
     /** Curing works here too — it is what a parked plague is removed by. */
     @Override
-    public int removeMatching(
-            com.lowdragmc.entitystudio.core.effects.EffectQuery query,
-            @org.jetbrains.annotations.Nullable String sparedId) {
+    public int removeMatching(EffectQuery query, @Nullable String sparedId) {
         return effects.removeMatching(query, sparedId);
     }
 
@@ -312,11 +312,11 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     /** As an ability system's: the instigator's ability system's tags as they are now; none for one that has none. */
     @Override
     @Nullable
-    public GameplayTagContainer instigatorTags(com.lowdragmc.entitystudio.core.effects.EffectContext context) {
+    public GameplayTagContainer instigatorTags(EffectContext context) {
         if (context.instigatorId() == 0) {
             return null;
         }
-        var from = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(context.instigator(body.level()));
+        var from = AbilitySystems.of(context.instigator(body.level()));
         return from == null ? new GameplayTagContainer() : from.ownedTags();
     }
 

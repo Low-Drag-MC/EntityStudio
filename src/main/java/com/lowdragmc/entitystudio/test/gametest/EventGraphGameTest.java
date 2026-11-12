@@ -7,26 +7,45 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.*;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
+import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
+import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.PowNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.TrigNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.action.RunCommandNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * The Event Graph <b>running</b> — a KilaGraph blueprint driving an EntityStudio animation.
@@ -186,8 +205,7 @@ public final class EventGraphGameTest {
 
         // statement 1: park the pre-write value somewhere — this pulls BOTH the Get and the Add
         // downstream of it
-        NodeModel echoPlusEcho =
-                addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode.class, new Vector2f(-450, -60));
+        NodeModel echoPlusEcho = addNode(event, AddNode.class, new Vector2f(-450, -60));
         wire(event, getEcho, "out", echoPlusEcho, "in1");
         wire(event, getEcho, "out", echoPlusEcho, "in2");
         NodeModel before = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-300, -120));
@@ -251,8 +269,7 @@ public final class EventGraphGameTest {
         // guards against a zero denominator and returns 0 — a detail worth knowing, because it
         // means the first version of this test could not fail. Pow has no such guard and float
         // overflows to infinity.
-        NodeModel pow =
-                addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.math.PowNode.class, new Vector2f(-800, 0));
+        NodeModel pow = addNode(event, PowNode.class, new Vector2f(-800, 0));
         setInputConstant(pow, "base", 10f);
         setInputConstant(pow, "exp", 40f);
         NodeModel interp = addNode(event, EsEventNodes.InterpTo.class, new Vector2f(-500, 0));
@@ -388,10 +405,9 @@ public final class EventGraphGameTest {
         var event = blueprint.eventGraph().graphModel;
         NodeModel entry = blueprint.eventGraph().entryNode();
 
-        NodeModel trig =
-                addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.math.TrigNode.class, new Vector2f(-600, 0));
+        NodeModel trig = addNode(event, TrigNode.class, new Vector2f(-600, 0));
         // the CONSTANT, not its name — that is the whole point of this test
-        setOption(trig, "op", com.lowdragmc.kilagraph.blueprint.nodes.math.TrigNode.Op.COS);
+        setOption(trig, "op", TrigNode.Op.COS);
         setInputConstant(trig, "in", 0f);
         NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-100, 0));
         setOption(set, "var", "Speed");
@@ -437,13 +453,8 @@ public final class EventGraphGameTest {
         assertTrue(
                 helper,
                 "the first save is seen as a change",
-                com.lowdragmc.entitystudio.runtime.animation.SharedBindings.invalidateIfChanged(
-                        "test:resave", "fox", first));
-        assertTrue(
-                helper,
-                "and the same tag is not",
-                !com.lowdragmc.entitystudio.runtime.animation.SharedBindings.invalidateIfChanged(
-                        "test:resave", "fox", first));
+                SharedBindings.invalidateIfChanged("test:resave", "fox", first));
+        assertTrue(helper, "and the same tag is not", !SharedBindings.invalidateIfChanged("test:resave", "fox", first));
 
         // an edit and a re-save: a NEW tag, which is what identity comparison keys on
         declare(blueprint, VarType.FLOAT, "Added");
@@ -452,8 +463,7 @@ public final class EventGraphGameTest {
         assertTrue(
                 helper,
                 "and the shared binding is dropped for it",
-                com.lowdragmc.entitystudio.runtime.animation.SharedBindings.invalidateIfChanged(
-                        "test:resave", "fox", second));
+                SharedBindings.invalidateIfChanged("test:resave", "fox", second));
 
         // the event graph cache keys the same way, and must also hand back a fresh graph
         EsEventGraph before = SharedEventGraphs.get("test:resave", eventOf(helper, first), compiled.params());
@@ -552,31 +562,23 @@ public final class EventGraphGameTest {
         // inner: Get(Target) -> the subgraph's OUTPUT variable. Target is a FLOAT so the pin type
         // is the same either way — what is being tested is whether the host reaches this far, not
         // how the pin was typed.
-        var vOut = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                inner.createVariable(
-                        "vOut",
-                        float.class,
-                        0f,
-                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.OUTPUT);
+        var vOut = (VariableDeclarationModelBase) inner.createVariable("vOut", float.class, 0f, VariableKind.OUTPUT);
         var vOutNode = inner.createVariableNode(vOut, new Vector2f(400, 0), null, null);
         // NOT ofOrphan: an orphan node is not in the model's node list, so it works in memory and
         // vanishes on save — which is exactly the shape this test exists to catch.
-        var innerData = new com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData(
-                inner, new Vector2f(0, 0), com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags.DEFAULT, null);
-        var innerGet = (NodeModel)
-                com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl.createNodeFromData(
-                        innerData, EsEventNodes.GetVariable.class);
-        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode.writeOption(innerGet, "var", "Target");
+        var innerData = new GraphNodeCreationData(inner, new Vector2f(0, 0), SpawnFlags.DEFAULT, null);
+        var innerGet = (NodeModel) CustomGraphModelImpl.createNodeFromData(innerData, EsEventNodes.GetVariable.class);
+        AnimEditorNode.writeOption(innerGet, "var", "Target");
         inner.createWire(vOutNode.getInputPort(), innerGet.getOutputsById().get("out"));
 
         // outer: the subgraph node, its mirrored output into Set(Speed)
         var subNode = outer.createNodeWithType(
-                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel.class,
+                SubgraphNodeModel.class,
                 "sub",
                 new Vector2f(-300, 0),
                 null,
                 n -> n.setLocalSubgraph(inner),
-                com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags.DEFAULT);
+                SpawnFlags.DEFAULT);
         subNode.defineNode();
         var mirrored = subNode.getOutputsById().get(vOut.getUid().toString());
         assertTrue(helper, "the subgraph node mirrored its output variable", mirrored != null);
@@ -630,9 +632,9 @@ public final class EventGraphGameTest {
                 reloaded.graphModel.getLocalSubGraphs() == null
                         ? 0
                         : reloaded.graphModel.getLocalSubGraphs().size());
-        com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel reloadedSub = null;
+        SubgraphNodeModel reloadedSub = null;
         for (var model : reloaded.graphModel.getNodeModels()) {
-            if (model instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel sub) {
+            if (model instanceof SubgraphNodeModel sub) {
                 reloadedSub = sub;
             }
         }
@@ -647,7 +649,7 @@ public final class EventGraphGameTest {
         StringBuilder shape = new StringBuilder();
         for (var m : innerBack.getNodeModels()) {
             shape.append(m.getClass().getSimpleName());
-            if (m instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel c) {
+            if (m instanceof ICustomNodeModel c) {
                 shape.append('<')
                         .append(
                                 c.getNode() == null
@@ -666,8 +668,7 @@ public final class EventGraphGameTest {
         // stray, undeletable Entry inside every function an author writes.
         boolean strayEntry = false;
         for (var m : innerBack.getNodeModels()) {
-            if (m instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel c
-                    && c.getNode() instanceof EsEventNodes.Entry) {
+            if (m instanceof ICustomNodeModel c && c.getNode() instanceof EsEventNodes.Entry) {
                 strayEntry = true;
             }
         }
@@ -774,19 +775,16 @@ public final class EventGraphGameTest {
     public static void invalidateRebuildsOnThePreviewPathToo(GameTestHelper helper) {
         AnimationBlueprint blueprint = blendBlueprint();
         wireLength(blueprint);
-        CompoundTag irTag = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
-                com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend.translate(blueprint));
+        CompoundTag irTag = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
         CompoundTag eventTag = serializedEvent(blueprint);
 
         {
-            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
+            var root = new ESObject();
             // the library travels with the tree, so the host has to be set before anything resolves.
             // A root with no context resolves nothing at all, which is the honest answer for a tree
             // nobody has placed — this test used to lean on a global resolver for it.
-            com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(fixedAssets())
-                    .editor(true)
-                    .adopt(root);
-            var component = new com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent();
+            PrefabInstance.in(fixedAssets()).editor(true).adopt(root);
+            var component = new AnimationBlueprintComponent();
             component.setSkeletonRef("s");
             component.setLiveIr(() -> irTag);
             component.setLiveEventGraph(() -> eventTag);
@@ -833,44 +831,33 @@ public final class EventGraphGameTest {
         outer.addLocalSubgraph(inner);
 
         // The subgraph's OUTPUT is a VECTOR, so the vector itself crosses the boundary
-        var vOut = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                inner.createVariable(
-                        "outVec",
-                        org.joml.Vector3f.class,
-                        new org.joml.Vector3f(),
-                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.OUTPUT);
+        var vOut = (VariableDeclarationModelBase)
+                inner.createVariable("outVec", Vector3f.class, new Vector3f(), VariableKind.OUTPUT);
         var vOutNode = inner.createVariableNode(vOut, new Vector2f(600, 0), null, null);
 
         // Get(Velocity) inside the function. Velocity is a VECTOR: if the pin types as Float only
         // x survives, and the length downstream is 3 instead of 5 — a plausible-looking wrong number.
-        var innerGet = (NodeModel)
-                com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl.createNodeFromData(
-                        new com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData(
-                                inner,
-                                new Vector2f(0, 0),
-                                com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags.DEFAULT,
-                                null),
-                        EsEventNodes.GetVariable.class);
-        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode.writeOption(innerGet, "var", "Velocity");
+        var innerGet = (NodeModel) CustomGraphModelImpl.createNodeFromData(
+                new GraphNodeCreationData(inner, new Vector2f(0, 0), SpawnFlags.DEFAULT, null),
+                EsEventNodes.GetVariable.class);
+        AnimEditorNode.writeOption(innerGet, "var", "Velocity");
         assertTrue(
                 helper,
                 "the Get inside the function got a vector pin, not Float",
-                innerGet.getOutputsById().get("out").getDataTypeHandle()
-                        == com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles.VECTOR);
+                innerGet.getOutputsById().get("out").getDataTypeHandle() == EsTypeHandles.VECTOR);
         inner.createWire(vOutNode.getInputPort(), innerGet.getOutputsById().get("out"));
 
         var subNode = outer.createNodeWithType(
-                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel.class,
+                SubgraphNodeModel.class,
                 "sub",
                 new Vector2f(-300, 0),
                 null,
                 n -> n.setLocalSubgraph(inner),
-                com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags.DEFAULT);
+                SpawnFlags.DEFAULT);
         subNode.defineNode();
 
         // outer: length of whatever the function returned
-        NodeModel length = addNode(
-                outer, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class, new Vector2f(-50, 0));
+        NodeModel length = addNode(outer, VectorNodes.Length.class, new Vector2f(-50, 0));
         outer.createWire(
                 length.getInputsById().get("in"),
                 subNode.getOutputsById().get(vOut.getUid().toString()));
@@ -894,7 +881,7 @@ public final class EventGraphGameTest {
         StringBuilder shape = new StringBuilder();
         for (var m : inner.getNodeModels()) {
             shape.append(
-                            m instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel c
+                            m instanceof ICustomNodeModel c
                                     ? (c.getNode() == null
                                             ? "NULL"
                                             : c.getNode().getClass().getSimpleName())
@@ -1045,7 +1032,7 @@ public final class EventGraphGameTest {
     }
 
     /** A library with the two clips and the skeleton these tests use, and nothing else. */
-    private static com.lowdragmc.entitystudio.runtime.prefab.ESAssets fixedAssets() {
+    private static ESAssets fixedAssets() {
         return ESGameTestHelpers.clipLibrary();
     }
 
@@ -1067,7 +1054,7 @@ public final class EventGraphGameTest {
     }
 
     private static CompoundTag serializedEvent(AnimationBlueprint blueprint) {
-        return blueprint.eventGraph().graphModel.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+        return blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /** A blueprint whose pose is {@code Blend(a, b, alpha = Speed)} — so Speed is visible in the pose. */
@@ -1091,7 +1078,7 @@ public final class EventGraphGameTest {
         declare(blueprint, VarType.VECTOR, "Velocity");
 
         NodeModel alpha = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(-400, 200));
-        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode.writeOption(alpha, "var", "Speed");
+        AnimEditorNode.writeOption(alpha, "var", "Speed");
         wire(model, alpha, "out", blend, "alpha");
         return blueprint;
     }
@@ -1102,8 +1089,7 @@ public final class EventGraphGameTest {
         NodeModel entry = blueprint.eventGraph().entryNode();
         NodeModel get = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-600, 0));
         setOption(get, "var", "Velocity");
-        NodeModel length = addNode(
-                event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class, new Vector2f(-350, 0));
+        NodeModel length = addNode(event, VectorNodes.Length.class, new Vector2f(-350, 0));
         wire(event, get, "out", length, "in");
         NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-100, 0));
         setOption(set, "var", "Speed");
@@ -1137,12 +1123,10 @@ public final class EventGraphGameTest {
         blueprint.renameVariable(blueprint.addVariable(type), name);
     }
 
-    private static NodeModel findCustom(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
-            Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> nodeClass) {
+    private static NodeModel findCustom(GraphModel model, Class<? extends Node> nodeClass) {
         for (var node : model.getNodeModels()) {
             if (node instanceof NodeModel nodeModel
-                    && node instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel custom
+                    && node instanceof ICustomNodeModel custom
                     && nodeClass.isInstance(custom.getNode())) {
                 return nodeModel;
             }

@@ -22,21 +22,30 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.BlendListChildUpdateMode;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.animgraph.control.*;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
+import com.lowdragmc.entitystudio.core.movement.turn.ExactDampedTurnGenerator;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
@@ -47,15 +56,9 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphMode
 import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CachedPoseEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.*;
+import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
+import com.lowdragmc.entitystudio.gui.editor.effects.EffectExecutionRow;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
@@ -69,6 +72,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
@@ -77,10 +81,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
 import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
@@ -643,11 +644,8 @@ public final class SwordCharacterExample {
             return ref;
         }
         Clip written = clip.rootMotion() != null ? clip.withRootMotionEnabled(true) : clip;
-        written = written.withCurve(new com.lowdragmc.entitystudio.core.clip.ClipCurve(
-                DISABLE_FOOT_IK,
-                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[] {0f, written.duration()},
-                new float[] {1f, 1f}));
+        written = written.withCurve(new ClipCurve(
+                DISABLE_FOOT_IK, Interpolation.LINEAR, new float[] {0f, written.duration()}, new float[] {1f, 1f}));
         return CharacterExample.writeAsset(ClipResource.INSTANCE, assetName, written);
     }
 
@@ -746,10 +744,10 @@ public final class SwordCharacterExample {
      * is the split the whole layer is for: this asset says "a hit is attack power against armour",
      * and the montage says how hard each of the three stages hits.
      */
-    static com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument swingDamage() {
-        var document = new com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument();
-        var row = new com.lowdragmc.entitystudio.gui.editor.effects.EffectExecutionRow();
-        row.calculation = com.lowdragmc.entitystudio.core.effects.DamageExecution.ID;
+    static EffectDocument swingDamage() {
+        var document = new EffectDocument();
+        var row = new EffectExecutionRow();
+        row.calculation = DamageExecution.ID;
         document.executionRows().add(row);
         return document;
     }
@@ -1047,10 +1045,7 @@ public final class SwordCharacterExample {
         setOption(pick, "falseBlendTime", 0.15f);
         // the set that was not picked stood still while the other ran; it comes back from its
         // entry rather than from whatever state it was frozen in (airborne, say)
-        setOption(
-                pick,
-                "childUpdateMode",
-                com.lowdragmc.entitystudio.core.animgraph.BlendListChildUpdateMode.ResetChildOnActivate.name());
+        setOption(pick, "childUpdateMode", BlendListChildUpdateMode.ResetChildOnActivate.name());
         wire(model, armed.node(), "pose", pick, "true");
         wire(model, sheathed.node(), "pose", pick, "false");
         NodeModel isArmed = addNode(model, GetVariableEditorNodes.GetBool.class, new Vector2f(-560, 0));
@@ -1119,12 +1114,9 @@ public final class SwordCharacterExample {
      * helper and report success (doc 36 §9.16).
      */
     private static NodeModel addOrientationWarping(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
-        NodeModel warp = addNode(
-                model,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode.class,
-                new Vector2f(-310, 220));
-        setOption(warp, "rootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
-        setOption(warp, "ikFootRootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
+        NodeModel warp = addNode(model, OrientationWarpingEditorNode.class, new Vector2f(-310, 220));
+        setOption(warp, "rootBone", BoneName.of(set.pelvisBone()));
+        setOption(warp, "ikFootRootBone", BoneName.of(set.pelvisBone()));
         // ⚠️ This one turns the pelvis, the spine and both IK markers — every bone a full-body
         // montage claims — so it hands them over like the other three controls do. Left out, an
         // attack played while strafing keeps having its legs pulled onto the travel direction
@@ -1134,22 +1126,22 @@ public final class SwordCharacterExample {
         // chest ends up facing the camera however far the hips came round
         StringBuilder spine = new StringBuilder();
         for (String bone : List.of(set.upperBodyRoot(), "Chest")) {
-            var row = new com.lowdragmc.entitystudio.core.animgraph.control.WarpBoneRow();
-            row.bone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(bone);
+            var row = new WarpBoneRow();
+            row.bone = BoneName.of(bone);
             if (!spine.isEmpty()) {
-                spine.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption.SEPARATOR);
+                spine.append(RowListOption.SEPARATOR);
             }
-            spine.append(com.lowdragmc.entitystudio.core.animgraph.control.WarpBoneRow.write(row));
+            spine.append(WarpBoneRow.write(row));
         }
         setOption(warp, "spineBones", spine.toString());
         StringBuilder feet = new StringBuilder();
         for (SwordSet.LegBones leg : set.legs()) {
-            var row = new com.lowdragmc.entitystudio.core.animgraph.control.WarpBoneRow();
-            row.bone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
+            var row = new WarpBoneRow();
+            row.bone = BoneName.of(leg.marker());
             if (!feet.isEmpty()) {
-                feet.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption.SEPARATOR);
+                feet.append(RowListOption.SEPARATOR);
             }
-            feet.append(com.lowdragmc.entitystudio.core.animgraph.control.WarpBoneRow.write(row));
+            feet.append(WarpBoneRow.write(row));
         }
         setOption(warp, "ikFootBones", feet.toString());
         NodeModel angle = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(-560, 260));
@@ -1169,11 +1161,8 @@ public final class SwordCharacterExample {
      * number measured off the clip ({@link SwordSet#walkStrideSpeed()}).
      */
     private static NodeModel addStrideWarping(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
-        NodeModel warp = addNode(
-                model,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode.class,
-                new Vector2f(800, 320));
-        setOption(warp, "pelvisBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
+        NodeModel warp = addNode(model, StrideWarpingEditorNode.class, new Vector2f(800, 320));
+        setOption(warp, "pelvisBone", BoneName.of(set.pelvisBone()));
         // Unreal's own clamp on the scale: a body going faster than these assets can cover ends up
         // with a long stride rather than the splits, and the rest stays visible as sliding
         handOverTheLegsToFullBodyMontages(warp);
@@ -1189,15 +1178,15 @@ public final class SwordCharacterExample {
         setOption(warp, "strideScaleModifier/clampMax", 2f);
         StringBuilder feet = new StringBuilder();
         for (SwordSet.LegBones leg : set.legs()) {
-            var foot = new com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition();
+            var foot = new StrideWarpingFootDefinition();
             // the marker is both: read for where the animation put this foot, written as the goal
-            foot.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
-            foot.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
-            foot.thighBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.thigh());
+            foot.ikFootBone = BoneName.of(leg.marker());
+            foot.fkFootBone = BoneName.of(leg.marker());
+            foot.thighBone = BoneName.of(leg.thigh());
             if (!feet.isEmpty()) {
-                feet.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption.SEPARATOR);
+                feet.append(RowListOption.SEPARATOR);
             }
-            feet.append(com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition.write(foot));
+            feet.append(StrideWarpingFootDefinition.write(foot));
         }
         setOption(warp, "feet", feet.toString());
         NodeModel scale = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(600, 420));
@@ -1213,10 +1202,7 @@ public final class SwordCharacterExample {
      * montage's 1 reads as 0 (off), with the montage's own blend doing the ramp at both ends.
      */
     private static void handOverTheLegsToFullBodyMontages(NodeModel control) {
-        setOption(
-                control,
-                "alphaInputType",
-                com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.Curve.name());
+        setOption(control, "alphaInputType", AlphaInputType.Curve.name());
         setOption(control, "alphaCurveName", DISABLE_FOOT_IK);
         setOption(control, "alphaScaleBiasClamp/scale", -1f);
         setOption(control, "alphaScaleBiasClamp/bias", 1f);
@@ -1237,46 +1223,36 @@ public final class SwordCharacterExample {
      * @return the Leg IK, whose pose is the graph's output
      */
     private static NodeModel addFootPlacement(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
-        NodeModel feet = addNode(
-                model,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class,
-                new Vector2f(1020, 160));
-        setOption(feet, "pelvisBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
-        setOption(
-                feet,
-                "plantSpeedMode",
-                com.lowdragmc.entitystudio.core.animgraph.control.WarpingEvaluationMode.Graph.name());
+        NodeModel feet = addNode(model, FootPlacementEditorNode.class, new Vector2f(1020, 160));
+        setOption(feet, "pelvisBone", BoneName.of(set.pelvisBone()));
+        setOption(feet, "plantSpeedMode", WarpingEvaluationMode.Graph.name());
         handOverTheLegsToFullBodyMontages(feet);
         StringBuilder placed = new StringBuilder();
         StringBuilder bent = new StringBuilder();
         for (SwordSet.LegBones leg : set.legs()) {
-            var placement = new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition();
-            placement.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
-            placement.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
-            placement.lowerBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.shin());
-            var ik = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition();
-            ik.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
-            ik.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
-            ik.lowerBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.shin());
+            var placement = new FootPlacementLegDefinition();
+            placement.fkFootBone = BoneName.of(leg.marker());
+            placement.ikFootBone = BoneName.of(leg.marker());
+            placement.lowerBone = BoneName.of(leg.shin());
+            var ik = new LegIKDefinition();
+            ik.ikFootBone = BoneName.of(leg.marker());
+            ik.fkFootBone = BoneName.of(leg.marker());
+            ik.lowerBone = BoneName.of(leg.shin());
             // ⚠️ The knee's hinge, so the solver remembers which way the knee bends through the
             // frames the leg is too straight to say (heel strike): hf_man's thighs keep their local X
             // on the model's X in the bind pose, and the knee swings about it. Without it a straight
             // leg's noise picks the bend, and a knee that lands bent backwards is what that looks like.
-            ik.hingeRotationAxis = com.lowdragmc.entitystudio.core.animgraph.control.BoneAxis.X;
+            ik.hingeRotationAxis = BoneAxis.X;
             if (!placed.isEmpty()) {
-                placed.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption.SEPARATOR);
-                bent.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption.SEPARATOR);
+                placed.append(RowListOption.SEPARATOR);
+                bent.append(RowListOption.SEPARATOR);
             }
-            placed.append(
-                    com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition.write(placement));
-            bent.append(com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition.write(ik));
+            placed.append(FootPlacementLegDefinition.write(placement));
+            bent.append(LegIKDefinition.write(ik));
         }
         setOption(feet, "legs", placed.toString());
         wire(model, source, "pose", feet, "source");
-        NodeModel legs = addNode(
-                model,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class,
-                new Vector2f(1260, 160));
+        NodeModel legs = addNode(model, LegIKEditorNode.class, new Vector2f(1260, 160));
         setOption(legs, "legs", bent.toString());
         // ⚠️⚠️⚠️ Leg IK hands the legs over too, and it is the one that MATTERS. Stride Warping and
         // Foot Placement decide where a foot should be; this node is what actually turns the thigh
@@ -1431,8 +1407,7 @@ public final class SwordCharacterExample {
         // poses nothing by default (doc 24 §4.6). This is the setting that gives the server the
         // montage's own pose while a montage plays — Unreal's
         // OnlyTickMontagesAndRefreshBonesWhenPlayingMontages, and the one an author would never guess.
-        graph.setServerPoseEvaluation(
-                com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
+        graph.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         root.addComponent(graph);
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
@@ -1445,12 +1420,9 @@ public final class SwordCharacterExample {
         // ⚠️ Authored here rather than left empty. A slot no example fills is a slot an author does
         // not know exists, and the Inspector row that picks one (TurnGeneratorRows) has nothing to
         // show them what a filled one looks like.
-        com.lowdragmc.entitystudio.core.movement.turn.ExactDampedTurnGenerator easing =
-                new com.lowdragmc.entitystudio.core.movement.turn.ExactDampedTurnGenerator();
+        ExactDampedTurnGenerator easing = new ExactDampedTurnGenerator();
         easing.halfLifeSeconds = 0.12f;
-        var walking = mover.findMode(
-                com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING,
-                com.lowdragmc.entitystudio.core.movement.modes.WalkingMode.class);
+        var walking = mover.findMode(MovementModes.WALKING, WalkingMode.class);
         if (walking != null) {
             walking.setTurnGenerator(easing);
         }
@@ -1459,7 +1431,7 @@ public final class SwordCharacterExample {
         playerInput.setOrientRotationToMovement(orientToMovement);
         root.addComponent(playerInput);
         // Unreal's AController: what a Look action turns, and what a cutscene locks.
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
+        root.addComponent(new ControllerComponent());
         // The gameplay funnel: what the tag windows on the montages hold, and what the script's
         // Has Tag reads. Without it every window opens on nothing and the script is never blocked.
         root.addComponent(new AbilitySystemComponent());

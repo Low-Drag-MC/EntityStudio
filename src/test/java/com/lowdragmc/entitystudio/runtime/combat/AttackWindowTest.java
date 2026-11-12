@@ -9,10 +9,12 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -460,7 +462,7 @@ class AttackWindowTest {
     /** ⚠️ Doc 32 §3.7: a tick in which the blade meets nothing allocates nothing. */
     @Test
     void aTickThatMeetsNothingAllocatesNothing() {
-        var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        var threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
         Puppet blade = new Puppet();
         Puppet tip = new Puppet();
         AttackWindow.Query silent = new AttackWindow.Query() {
@@ -673,7 +675,7 @@ class AttackWindowTest {
         };
         AttackWindow window = new AttackWindow(List.of(blade), silent, hit -> {}, info(), new AttackRules());
         window.begin();
-        var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        var threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
         for (int i = 0; i < 2000; i++) {
             blade.swingTo(i * 150f % 360f);
             window.tick(0.05f);
@@ -879,7 +881,7 @@ class AttackWindowTest {
         HitResult wall = new HitResult(
                 null,
                 null,
-                net.minecraft.core.BlockPos.ZERO,
+                BlockPos.ZERO,
                 null,
                 "es:world",
                 Vec3.ZERO,

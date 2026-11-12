@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.VanillaDrawing;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
@@ -17,12 +18,18 @@ import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
+import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import net.minecraft.client.CameraType;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -75,8 +82,7 @@ public class RenderBoundsScenario implements UIScenario {
                     double x = player.getX() + 300, z = player.getZ() - 150;
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level()
-                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 0f);
                     player.setDeltaMovement(0, 0, 0);
                 })
@@ -199,9 +205,7 @@ public class RenderBoundsScenario implements UIScenario {
             ctx.put(FRAMES, 0);
             Vec3 middle = place(ctx, GOLD).add(place(ctx, DIAMOND)).scale(0.5);
             return middle.z - ctx.mc().player.getZ() > 14
-                    && Math.abs(net.minecraft.util.Mth.wrapDegrees(
-                                    ctx.mc().player.getYRot() - 180f))
-                            < 1f;
+                    && Math.abs(Mth.wrapDegrees(ctx.mc().player.getYRot() - 180f)) < 1f;
         });
         drawnOver(s, "facing away, the diamond block never culled", "diamond_block");
         s.check("and the gold block not", ctx -> {
@@ -245,15 +249,11 @@ public class RenderBoundsScenario implements UIScenario {
         s.server("a pig that far ahead, wearing it", sc -> {
             var player = sc.player();
             double x = player.getX(), z = player.getZ() - sc.<Double>get(PIG_AWAY);
-            int y = sc.level()
-                    .getHeight(
-                            net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,
-                            (int) Math.floor(x),
-                            (int) Math.floor(z));
+            int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(x), (int) Math.floor(z));
             command(
                     sc,
                     String.format(
-                            java.util.Locale.ROOT,
+                            Locale.ROOT,
                             "summon minecraft:pig %.2f %d %.2f {NoAI:1b,Silent:1b,Tags:[\"%s\"]}",
                             x,
                             y,
@@ -308,12 +308,11 @@ public class RenderBoundsScenario implements UIScenario {
     private static final String PIG_AWAY = "es.render_bounds.pig_away";
     private static final String PIG_TAG = "es_render_bounds_pig";
     /** How many times the pig's own model was drawn: vanilla posts this after drawing it, and not when it is cancelled */
-    private static final java.util.concurrent.atomic.AtomicInteger PIG_DRAWN =
-            new java.util.concurrent.atomic.AtomicInteger();
+    private static final AtomicInteger PIG_DRAWN = new AtomicInteger();
 
     @SuppressWarnings("rawtypes")
-    private static final java.util.function.Consumer<RenderLivingEvent.Post> WATCH_PIG = event -> {
-        if (event.getEntity() instanceof net.minecraft.world.entity.animal.Pig pig && hatOf(pig) != null) {
+    private static final Consumer<RenderLivingEvent.Post> WATCH_PIG = event -> {
+        if (event.getEntity() instanceof Pig pig && hatOf(pig) != null) {
             PIG_DRAWN.incrementAndGet();
         }
     };
@@ -333,13 +332,11 @@ public class RenderBoundsScenario implements UIScenario {
 
     /** The pig wearing the hat, on this client, once its tree is built. */
     @Nullable
-    private static net.minecraft.world.entity.animal.Pig pig(TestContext ctx) {
+    private static Pig pig(TestContext ctx) {
         var player = ctx.mc().player;
         for (var pig : ctx.mc()
                 .level
-                .getEntitiesOfClass(
-                        net.minecraft.world.entity.animal.Pig.class,
-                        player.getBoundingBox().inflate(128))) {
+                .getEntitiesOfClass(Pig.class, player.getBoundingBox().inflate(128))) {
             if (hatOf(pig) != null) {
                 return pig;
             }
@@ -391,7 +388,7 @@ public class RenderBoundsScenario implements UIScenario {
         root.addChild(block(GOLD, Blocks.GOLD_BLOCK, -5, 0));
         root.addChild(block(DIAMOND, Blocks.DIAMOND_BLOCK, 6, 2));
         // a renderer's kind with nothing to draw: it must not keep the prop from being culled (review 11-08)
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.camera.CameraComponent());
+        root.addComponent(new CameraComponent());
         // an effect cannot say how far it reaches, and would keep the prop from being culled — but for a box of its own
         PhotonFxPlayerComponent fx = new PhotonFxPlayerComponent();
         fx.setFx("photon:test");

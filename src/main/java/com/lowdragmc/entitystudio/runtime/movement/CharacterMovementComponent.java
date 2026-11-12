@@ -1,16 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
-import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.ModeTable;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MovementForNavigation;
-import com.lowdragmc.entitystudio.core.movement.MovementMode;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
+import com.lowdragmc.entitystudio.core.movement.instant.SetSprintingEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
 import com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
@@ -18,6 +10,7 @@ import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.entity.Entity;
@@ -38,7 +31,7 @@ import org.joml.Vector3f;
  * edits to this class. That is the difference from {@code MOVE_Custom}, and the reason Unreal's own
  * successor (Mover 2.0) is shaped this way.
  */
-@com.lowdragmc.entitystudio.core.script.ScriptClass(category = "es_movement")
+@ScriptClass(category = "es_movement")
 public class CharacterMovementComponent extends MovementComponent implements CharacterMovementView {
 
     @Override
@@ -85,7 +78,7 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * next frame. What {@code Player.attack}'s sprinting hit does to a driven body.
      */
     public boolean setSprinting(boolean sprinting) {
-        return queueInstantEffect(com.lowdragmc.entitystudio.core.movement.instant.SetSprintingEffect.of(sprinting));
+        return queueInstantEffect(SetSprintingEffect.of(sprinting));
     }
 
     public void setSneaking(boolean sneaking) {
@@ -287,29 +280,29 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * {@code MovementComponent}'s to decide.
      */
     @Override
-    protected com.lowdragmc.entitystudio.core.movement.Stance requestedStance() {
+    protected Stance requestedStance() {
         // the MODE's tags and the legs, not everything the body holds: this is the pose the body is
         // drawn in, and a tag added from outside — one copy's, not rolled back — must not change it
         // on one copy alone (the box is the body shape's row, chosen from the simulation's tags too)
         var mode = modes().get(state.modeId);
         if (mode != null) {
             if (mode.hasGameplayTag(MoverTags.IS_GLIDING, true)) {
-                return com.lowdragmc.entitystudio.core.movement.Stance.GLIDING;
+                return Stance.GLIDING;
             }
             if (mode.hasGameplayTag(MoverTags.IS_SWIMMING, true)) {
-                return com.lowdragmc.entitystudio.core.movement.Stance.SWIMMING;
+                return Stance.SWIMMING;
             }
         }
         var legs = state.peek(CharacterMoveBlock.TYPE);
         if (legs != null) {
             if (legs.prone) {
-                return com.lowdragmc.entitystudio.core.movement.Stance.PRONE;
+                return Stance.PRONE;
             }
             if (legs.crouching) {
-                return com.lowdragmc.entitystudio.core.movement.Stance.CROUCHING;
+                return Stance.CROUCHING;
             }
         }
-        return com.lowdragmc.entitystudio.core.movement.Stance.STANDING;
+        return Stance.STANDING;
     }
 
     // ---- CharacterMovementView: the questions only a thing with legs has ----
@@ -454,11 +447,8 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * @return whether there was one — false in the air, in water, on a ladder, straight after a
      *         teleport, and wherever nothing has simulated
      */
-    public boolean tryGetFloorCheckHitResult(com.lowdragmc.entitystudio.core.movement.FloorCheckResult out) {
-        var found = simBlackboard()
-                .tryGet(
-                        com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_FLOOR_RESULT,
-                        com.lowdragmc.entitystudio.core.movement.FloorCheckResult.class);
+    public boolean tryGetFloorCheckHitResult(FloorCheckResult out) {
+        var found = simBlackboard().tryGet(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class);
         if (found == null) {
             return false;
         }
@@ -481,7 +471,7 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         }
         // a body nothing has turned has the world's frame: nothing to turn, and nothing allocated
         return state.gravity.hasUp() || state.gravity.hasGravity()
-                ? com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(upDirection(new Vector3f()), dest)
+                ? MovementUtils.localToWorld(upDirection(new Vector3f()), dest)
                 : dest;
     }
 

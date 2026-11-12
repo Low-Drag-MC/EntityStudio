@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor;
 
+import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
 import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
@@ -305,7 +306,7 @@ public class ESPrefabProject implements IProject {
                     prefab.openIn.saved(file, tag);
                 }
                 // a simulation running is rebuilt from the saved file (doc 63 §5.5)
-                com.lowdragmc.entitystudio.client.simulation.ClientSimulation.requestReload();
+                ClientSimulation.requestReload();
                 return;
             }
             super.saveProjectToFile(project, file);

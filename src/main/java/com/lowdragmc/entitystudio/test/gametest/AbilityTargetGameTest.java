@@ -12,15 +12,13 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
-import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.ability.*;
 import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitOverlapTask;
@@ -38,6 +36,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.DoOnceNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -48,6 +47,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -91,8 +91,7 @@ public class AbilityTargetGameTest {
             case COOLDOWN ->
                 EffectDef.builder(COOLDOWN)
                         .lasting(2f)
-                        .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantTagsToTarget(
-                                GameplayTagContainer.parse(ON_COOLDOWN)))
+                        .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(ON_COOLDOWN)))
                         .build();
             case MARK -> EffectDef.instant(MARK, EffectModifier.of(MARKS, ModOp.ADD_BASE, 1f));
             // lasting, and changing nothing: it is there to be looked at, context and all
@@ -246,10 +245,8 @@ public class AbilityTargetGameTest {
         }
         ticks(2, caster.pig);
         float stamina = caster.system.attribute(AttributeSets.STAMINA);
-        int handle = caster.system.grantAbility(
-                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
-                        ESAssetKinds.ABILITY, caster.system, ABILITY_REF),
-                1);
+        int handle =
+                caster.system.grantAbility(GameplayAssets.get(ESAssetKinds.ABILITY, caster.system, ABILITY_REF), 1);
         assertTrue(helper, "it can afford the swing and starts", caster.system.tryActivateAbility(handle));
         ticks(5, caster.pig);
         assertEq(
@@ -329,10 +326,8 @@ public class AbilityTargetGameTest {
                 false);
         Body target = body(helper, new BlockPos(3, 2, 3));
         ticks(2, caster.pig);
-        int handle = caster.system.grantAbility(
-                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
-                        ESAssetKinds.ABILITY, caster.system, ABILITY_REF),
-                1);
+        int handle =
+                caster.system.grantAbility(GameplayAssets.get(ESAssetKinds.ABILITY, caster.system, ABILITY_REF), 1);
         assertTrue(helper, "it starts", caster.system.tryActivateAbility(handle));
         ticks(2, caster.pig);
 
@@ -363,8 +358,7 @@ public class AbilityTargetGameTest {
         NodeModel context =
                 addFunction(model, AbilitySystemLibrary.class, "effectContextHasHitResult", new Vector2f(400, 200));
         wire(model, payload, "contextHandle", context, "effectContext");
-        NodeModel branch =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 0));
+        NodeModel branch = addNode(model, BranchNode.class, new Vector2f(600, 0));
         wire(model, wait, "eventReceived", branch, "in");
         wire(model, context, MemberNodes.RESULT, branch, "cond");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(800, 0));
@@ -397,10 +391,8 @@ public class AbilityTargetGameTest {
                 false);
         ticks(2, plain.pig, turned.pig);
         for (Body body : List.of(plain, turned)) {
-            int handle = body.system.grantAbility(
-                    com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
-                            ESAssetKinds.ABILITY, body.system, ABILITY_REF),
-                    1);
+            int handle =
+                    body.system.grantAbility(GameplayAssets.get(ESAssetKinds.ABILITY, body.system, ABILITY_REF), 1);
             assertTrue(helper, "it starts", body.system.tryActivateAbility(handle));
         }
         ticks(2, plain.pig, turned.pig);
@@ -450,10 +442,7 @@ public class AbilityTargetGameTest {
                 AbilitySettings.of(null, null, null, null, null, COST, COOLDOWN),
                 false);
         ticks(2, body.pig);
-        int handle = body.system.grantAbility(
-                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
-                        ESAssetKinds.ABILITY, body.system, ABILITY_REF),
-                1);
+        int handle = body.system.grantAbility(GameplayAssets.get(ESAssetKinds.ABILITY, body.system, ABILITY_REF), 1);
         List<String> heard = new ArrayList<>();
         Runnable stop =
                 body.system.onAbilityCommitted(run -> heard.add(run.spec().def().id()));
@@ -525,10 +514,7 @@ public class AbilityTargetGameTest {
                 true);
         Entity visitor = pig(helper, new BlockPos(11, 2, 11));
         ticks(3, body.pig, visitor);
-        int handle = body.system.grantAbility(
-                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
-                        ESAssetKinds.ABILITY, body.system, ABILITY_REF),
-                1);
+        int handle = body.system.grantAbility(GameplayAssets.get(ESAssetKinds.ABILITY, body.system, ABILITY_REF), 1);
         assertTrue(helper, "it starts", body.system.tryActivateAbility(handle));
         ticks(3, body.pig, visitor);
         assertEq(helper, "nothing has come near", 0f, marks(body), EPS);
@@ -581,10 +567,8 @@ public class AbilityTargetGameTest {
         Body inside = body(helper, new BlockPos(3, 2, 1));
         Body outside = body(helper, new BlockPos(7, 2, 6));
         ticks(2, caster.pig, inside.pig, outside.pig);
-        int handle = caster.system.grantAbility(
-                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
-                        ESAssetKinds.ABILITY, caster.system, ABILITY_REF),
-                1);
+        int handle =
+                caster.system.grantAbility(GameplayAssets.get(ESAssetKinds.ABILITY, caster.system, ABILITY_REF), 1);
         assertTrue(helper, "it starts", caster.system.tryActivateAbility(handle));
         ticks(2, caster.pig, inside.pig, outside.pig);
         assertEq(helper, "⭐ the one inside is marked", 1f, marks(inside), EPS);
@@ -612,10 +596,8 @@ public class AbilityTargetGameTest {
                 AbilitySettings.of(null, null, null, null, null, "", ""),
                 false);
         ticks(2, caster.pig);
-        int handle = caster.system.grantAbility(
-                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
-                        ESAssetKinds.ABILITY, caster.system, ABILITY_REF),
-                1);
+        int handle =
+                caster.system.grantAbility(GameplayAssets.get(ESAssetKinds.ABILITY, caster.system, ABILITY_REF), 1);
         assertTrue(helper, "it starts", caster.system.tryActivateAbility(handle));
         ticks(2, caster.pig);
         var up = caster.system.spawnedTargetActors();
@@ -652,10 +634,8 @@ public class AbilityTargetGameTest {
                 false);
         Body inside = body(helper, new BlockPos(3, 2, 1));
         ticks(2, caster.pig, inside.pig);
-        int handle = caster.system.grantAbility(
-                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
-                        ESAssetKinds.ABILITY, caster.system, ABILITY_REF),
-                1);
+        int handle =
+                caster.system.grantAbility(GameplayAssets.get(ESAssetKinds.ABILITY, caster.system, ABILITY_REF), 1);
         assertTrue(helper, "it starts", caster.system.tryActivateAbility(handle));
         ticks(2, caster.pig, inside.pig);
         caster.system.targetConfirm();
@@ -717,7 +697,7 @@ public class AbilityTargetGameTest {
         setInputConstant(
                 wait,
                 "confirmationType",
-                net.minecraft.util.StringRepresentable.fromEnum(WaitTargetDataTask.ConfirmationType::values)
+                StringRepresentable.fromEnum(WaitTargetDataTask.ConfirmationType::values)
                         .byName(confirmation));
         setInputConstant(wait, spawned("radius"), 3f);
         wire(model, activate, "next", wait, "trigger");

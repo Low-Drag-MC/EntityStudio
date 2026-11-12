@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.input;
 
 import java.util.List;
 import java.util.function.Function;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>What keys exist to be picked from, asked of the machine that has a keyboard.</b>
@@ -115,8 +116,7 @@ public final class KeyCatalogue {
      */
     public static Function<String, String> labeller() {
         return value -> {
-            String translated =
-                    net.minecraft.network.chat.Component.translatable(value).getString();
+            String translated = Component.translatable(value).getString();
             return translated.equals(value) ? value : translated + "  (" + value + ")";
         };
     }

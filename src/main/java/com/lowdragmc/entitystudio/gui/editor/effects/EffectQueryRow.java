@@ -11,7 +11,9 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -142,8 +144,8 @@ public class EffectQueryRow {
             String tipKey,
             Supplier<EffectQueryRow> get,
             Consumer<EffectQueryRow> set,
-            java.util.function.Function<EffectQueryRow, String> read,
-            java.util.function.BiConsumer<EffectQueryRow, String> write) {
+            Function<EffectQueryRow, String> read,
+            BiConsumer<EffectQueryRow, String> write) {
         row.addConfigurators(new GameplayTagQueryConfigurator(
                         key,
                         () -> read.apply(get.get()),

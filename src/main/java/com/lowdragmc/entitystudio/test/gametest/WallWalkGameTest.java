@@ -4,24 +4,32 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
+import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import java.util.function.Consumer;
+import java.util.function.DoubleSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.VanillaGameEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
@@ -188,7 +196,7 @@ public final class WallWalkGameTest {
                 helper.setBlock(new BlockPos(x, ceilingY, z), Blocks.STONE);
             }
         }
-        var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(1, 3, 1));
+        var pig = helper.spawn(EntityType.PIG, new BlockPos(1, 3, 1));
         MovementComponent mover = MoverPrefabs.give(pig);
         mover.setGravityOverride(true, new Vector3f(0f, MoveEnv.VANILLA_GRAVITY, 0f));
         float before = pig.getHealth();
@@ -415,10 +423,10 @@ public final class WallWalkGameTest {
     }
 
     /** The highest {@code height} reaches in the second and a half after a jump is asked for. */
-    private static double jumpHeight(StudioEntity body, java.util.function.DoubleSupplier height) {
+    private static double jumpHeight(StudioEntity body, DoubleSupplier height) {
         double highest = 0.0;
         for (int i = 0; i < 30; i++) {
-            body.movement().setIntentFlag(com.lowdragmc.entitystudio.core.movement.MoveFlags.JUMP, i < 2);
+            body.movement().setIntentFlag(MoveFlags.JUMP, i < 2);
             ESGameTestHelpers.tick(body);
             highest = Math.max(highest, height.getAsDouble());
         }
@@ -448,8 +456,8 @@ public final class WallWalkGameTest {
         float floorWalked = onTheFloor.walkDist;
 
         int[] steps = new int[2];
-        java.util.function.Consumer<net.neoforged.neoforge.event.VanillaGameEvent> listener = event -> {
-            if (event.getVanillaEvent().is(net.minecraft.world.level.gameevent.GameEvent.STEP.key())) {
+        Consumer<VanillaGameEvent> listener = event -> {
+            if (event.getVanillaEvent().is(GameEvent.STEP.key())) {
                 if (event.getCause() == onTheWall) {
                     steps[0]++;
                 } else if (event.getCause() == onTheFloor) {
@@ -457,11 +465,7 @@ public final class WallWalkGameTest {
                 }
             }
         };
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
-                net.neoforged.bus.api.EventPriority.NORMAL,
-                false,
-                net.neoforged.neoforge.event.VanillaGameEvent.class,
-                listener);
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, VanillaGameEvent.class, listener);
         try {
             for (int i = 0; i < 16; i++) {
                 onTheWall.movement().addInputVector(new Vector3f(0f, 1f, 0f));
@@ -470,7 +474,7 @@ public final class WallWalkGameTest {
                 ESGameTestHelpers.tick(onTheFloor);
             }
         } finally {
-            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(listener);
+            NeoForge.EVENT_BUS.unregister(listener);
         }
 
         assertTrue(helper, "the walk along the floor was heard at all: " + steps[1], steps[1] >= 2);
@@ -524,11 +528,8 @@ public final class WallWalkGameTest {
         entity.fallDistance = 10f;
 
         // down its down, which is -x: three blocks through the water, in one move
-        new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(entity)
-                .sweep(
-                        new Vector3f(-3f, 0f, 0f),
-                        new Vector3f(1f, 0f, 0f),
-                        new com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult());
+        new EntityMovementTarget(entity)
+                .sweep(new Vector3f(-3f, 0f, 0f), new Vector3f(1f, 0f, 0f), new MoveExecutor.SweepResult());
         // ⚠️ and gone again before a tick lets it flow into the tests beside this one
         helper.setBlock(new BlockPos(2, 4, 5), Blocks.AIR);
 
@@ -556,8 +557,8 @@ public final class WallWalkGameTest {
         var player = helper.makeMockServerPlayerInLevel();
         try {
             player.setPos(helper.absoluteVec(new Vec3(3.5, 4.0, 3.5)));
-            var mover = new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent();
-            mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(player));
+            var mover = new CharacterMovementComponent();
+            mover.setTarget(new EntityMovementTarget(player));
             mover.setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));
             for (int i = 0; i < 40; i++) {
                 mover.tickMovement();
@@ -566,7 +567,7 @@ public final class WallWalkGameTest {
             assertEq(helper, "standing on the wall", MovementModes.WALKING, mover.modeId());
             assertEq(helper, "feet on its face", face, player.getX(), 1e-4);
 
-            mover.setIntentFlag(com.lowdragmc.entitystudio.core.movement.MoveFlags.SNEAK, true);
+            mover.setIntentFlag(MoveFlags.SNEAK, true);
             for (int i = 0; i < 5; i++) {
                 mover.tickMovement();
             }
@@ -585,7 +586,7 @@ public final class WallWalkGameTest {
                     player.getZ() - edge < player.getBbWidth() * 0.5 && player.getZ() - edge > 0.0);
 
             // and standing up again, the same walk goes off it
-            mover.setIntentFlag(com.lowdragmc.entitystudio.core.movement.MoveFlags.SNEAK, false);
+            mover.setIntentFlag(MoveFlags.SNEAK, false);
             boolean fell = false;
             for (int i = 0; i < 40 && !fell; i++) {
                 mover.addInputVector(new Vector3f(0f, 0f, 1f));
@@ -613,8 +614,7 @@ public final class WallWalkGameTest {
 
         // a spot a little way into the wall, further up it
         Vec3 into = helper.absoluteVec(new Vec3(0.6, 6.0, 3.5));
-        mover.queueInstantEffect(
-                com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect.to(into.x, into.y, into.z));
+        mover.queueInstantEffect(TeleportEffect.to(into.x, into.y, into.z));
         tick(entity, 10);
 
         assertEq(helper, "moved up the wall to where it was sent", into.y, entity.getY(), 1e-3);

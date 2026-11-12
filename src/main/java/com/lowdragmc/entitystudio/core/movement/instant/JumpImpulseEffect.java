@@ -2,9 +2,11 @@ package com.lowdragmc.entitystudio.core.movement.instant;
 
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import org.joml.Vector3f;
 
 /**
  * <b>A kick straight up, once</b> — Unreal's {@code FJumpImpulseEffect}.
@@ -93,8 +95,8 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
         }
         // ⭐ Up is the body's (doc 43) — Unreal's `v - v.ProjectOnToNormal(Up) + Up * UpwardsSpeed`
         // (BasicInstantMovementEffects.cpp:218-261). With the world's up, that is setting y.
-        org.joml.Vector3f up = state.up(new org.joml.Vector3f());
-        if (com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up)) {
+        Vector3f up = state.up(new Vector3f());
+        if (MovementUtils.isWorldUp(up)) {
             state.velocity.y = upwardsSpeed;
         } else {
             float along = state.velocity.dot(up);

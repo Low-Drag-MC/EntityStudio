@@ -6,6 +6,7 @@ import com.lowdragmc.lowdraglib2.utils.PersistedParser;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
@@ -77,7 +78,7 @@ public final class InputCodecs {
         // whatever is in the file rather than adding to what the object already holds.
         ListTag suppress = new ListTag();
         for (VanillaInteraction interaction : context.suppressed()) {
-            suppress.add(net.minecraft.nbt.StringTag.valueOf(interaction.name()));
+            suppress.add(StringTag.valueOf(interaction.name()));
         }
         tag.put(SUPPRESS, suppress);
         ListTag bindings = new ListTag();

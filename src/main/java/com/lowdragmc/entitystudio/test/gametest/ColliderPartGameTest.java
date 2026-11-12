@@ -5,9 +5,13 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
-import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
-import com.lowdragmc.entitystudio.runtime.collision.ColliderPartEntity;
-import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.collision.*;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -17,6 +21,7 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Quaternionf;
 
 /**
  * <b>{@code exposePartEntity}</b> — the escape hatch, and the edges around it.
@@ -123,9 +128,7 @@ public final class ColliderPartGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         ColliderComponent collider = subject(helper, pig, true);
-        float asPlaced = 2f
-                * collider.worldShape(new com.lowdragmc.entitystudio.core.collision.EsShape())
-                        .boundingRadius();
+        float asPlaced = 2f * collider.worldShape(new EsShape()).boundingRadius();
         float plain = (float) scan(helper, pig).get(0).getBoundingBox().getXsize();
 
         collider.owner().transform().localScale(2f, 2f, 2f);
@@ -217,21 +220,19 @@ public final class ColliderPartGameTest {
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         subject(helper, pig, true);
         Entity part = scan(helper, pig).get(0);
-        com.lowdragmc.entitystudio.runtime.collision.Body.of(part)
-                .setProfile(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.BODY);
+        Body.of(part).setProfile(CollisionProfiles.BODY);
         assertEq(
                 helper,
                 "whatever it is told, it answers nothing",
-                com.lowdragmc.entitystudio.core.collision.CollisionProfiles.NO_COLLISION,
-                com.lowdragmc.entitystudio.runtime.collision.Body.profileOf(part)
-                        .id());
+                CollisionProfiles.NO_COLLISION,
+                Body.profileOf(part).id());
         assertTrue(
                 helper,
                 "and a query around it never meets it",
-                com.lowdragmc.entitystudio.runtime.collision.Collision.overlap(
+                Collision.overlap(
                                 pig.level(),
-                                com.lowdragmc.entitystudio.core.collision.EsShape.sphere(1.5f),
-                                new org.joml.Quaternionf(),
+                                EsShape.sphere(1.5f),
+                                new Quaternionf(),
                                 part.getBoundingBox().getCenter())
                         .byChannel(CollisionChannels.ATTACK_ID)
                         .world(false)
@@ -274,20 +275,20 @@ public final class ColliderPartGameTest {
     }
 
     /** A rig that never poses anything — a server with {@code ServerPoseEvaluation.NEVER}. */
-    private static final class EmptyPoseSource implements com.lowdragmc.entitystudio.runtime.prefab.IPoseSource {
+    private static final class EmptyPoseSource implements IPoseSource {
 
         @Override
-        public com.lowdragmc.entitystudio.core.skeleton.Skeleton poseSkeleton() {
+        public Skeleton poseSkeleton() {
             return null;
         }
 
         @Override
-        public com.lowdragmc.entitystudio.core.skeleton.ModelPose modelPose() {
+        public ModelPose modelPose() {
             return null;
         }
 
         @Override
-        public com.lowdragmc.entitystudio.runtime.prefab.ESObject poseRoot() {
+        public ESObject poseRoot() {
             return null;
         }
 

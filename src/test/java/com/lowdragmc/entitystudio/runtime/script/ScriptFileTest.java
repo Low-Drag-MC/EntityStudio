@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.testsupport.AssetsDir;
 import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
@@ -62,7 +63,7 @@ class ScriptFileTest {
     void aMissingOrBrokenFileReadsAsNothing(@TempDir Path dir) throws Exception {
         assertNull(ScriptFile.read(dir.resolve("nope.es_script.nbt").toFile()));
         File broken = dir.resolve("broken.es_script.nbt").toFile();
-        java.nio.file.Files.writeString(broken.toPath(), "this is not nbt");
+        Files.writeString(broken.toPath(), "this is not nbt");
         assertNull(ScriptFile.read(broken));
     }
 

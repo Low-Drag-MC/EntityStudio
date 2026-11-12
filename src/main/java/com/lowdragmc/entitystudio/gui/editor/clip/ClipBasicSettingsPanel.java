@@ -2,20 +2,21 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.core.clip.AdditiveBasePose;
 import com.lowdragmc.entitystudio.core.clip.AdditiveType;
+import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.DetailsRows;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.*;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -144,7 +145,7 @@ public class ClipBasicSettingsPanel extends UIElement {
             } else {
                 group.addConfigurator(DetailsRows.readOnlyRow("es.clip.name", document::name));
                 group.addConfigurator(DetailsRows.readOnlyRow(
-                        "es.clip.duration", () -> String.format(java.util.Locale.ROOT, "%.3fs", document.duration())));
+                        "es.clip.duration", () -> String.format(Locale.ROOT, "%.3fs", document.duration())));
                 group.addConfigurator(DetailsRows.readOnlyRow("es.clip.loop", () -> String.valueOf(document.loop())));
                 group.addConfigurator(DetailsRows.readOnlyRow(
                         "es.clip.root_motion", () -> String.valueOf(document.enableRootMotion())));
@@ -218,17 +219,14 @@ public class ClipBasicSettingsPanel extends UIElement {
      * a correction baked into this clip's own tracks ({@link AdditiveBake}). This says the finished
      * clip is a delta from something else.
      */
-    private static void addAdditiveRows(
-            com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group,
-            ClipDocument document,
-            ClipEditorView view) {
+    private static void addAdditiveRows(ConfiguratorGroup group, ClipDocument document, ClipEditorView view) {
         SelectorConfigurator<AdditiveType> type = new SelectorConfigurator<>(
                 "es.clip.additive",
                 () -> document.additive().type(),
                 value -> view.editRow("es.clip.edit.additive", () -> document.setAdditiveType(value)),
                 AdditiveType.NONE,
                 false,
-                java.util.List.of(AdditiveType.values()),
+                List.of(AdditiveType.values()),
                 ClipBasicSettingsPanel::additiveName);
         type.setTips(Component.translatable("es.clip.additive.tips"));
         group.addConfigurator(type);
@@ -238,16 +236,16 @@ public class ClipBasicSettingsPanel extends UIElement {
                 value -> view.editRow("es.clip.edit.additive_base", () -> document.setAdditiveBasePose(value)),
                 AdditiveBasePose.REF_POSE,
                 false,
-                java.util.List.of(AdditiveBasePose.values()),
+                List.of(AdditiveBasePose.values()),
                 ClipBasicSettingsPanel::basePoseName);
         basePose.setTips(Component.translatable("es.clip.additive.base.tips"));
         group.addConfigurator(basePose);
-        AssetRefConfigurator<com.lowdragmc.entitystudio.core.clip.Clip> baseClip = new AssetRefConfigurator<>(
+        AssetRefConfigurator<Clip> baseClip = new AssetRefConfigurator<>(
                 "es.clip.additive.base_clip",
                 () -> document.additive().baseClipRef(),
                 value -> view.editRow("es.clip.edit.additive_base_clip", () -> document.setAdditiveBaseClip(value)),
-                com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE,
-                com.lowdragmc.entitystudio.core.clip.Clip.class,
+                ClipResource.INSTANCE,
+                Clip.class,
                 ref -> Icons.NODE);
         baseClip.setTips(Component.translatable("es.clip.additive.base_clip.tips"));
         group.addConfigurator(baseClip);
@@ -264,12 +262,12 @@ public class ClipBasicSettingsPanel extends UIElement {
     }
 
     private static String additiveName(AdditiveType type) {
-        return Component.translatable("es.clip.additive." + type.name().toLowerCase(java.util.Locale.ROOT))
+        return Component.translatable("es.clip.additive." + type.name().toLowerCase(Locale.ROOT))
                 .getString();
     }
 
     private static String basePoseName(AdditiveBasePose basePose) {
-        return Component.translatable("es.clip.additive.base." + basePose.name().toLowerCase(java.util.Locale.ROOT))
+        return Component.translatable("es.clip.additive.base." + basePose.name().toLowerCase(Locale.ROOT))
                 .getString();
     }
 

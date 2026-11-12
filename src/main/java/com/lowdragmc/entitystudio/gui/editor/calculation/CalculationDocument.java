@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.calculation;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
 import com.lowdragmc.entitystudio.core.effects.CalculationDef;
 import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
@@ -16,9 +18,11 @@ import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 
 /**
@@ -154,8 +158,7 @@ public class CalculationDocument implements IConfigurable {
         // ⚠️ A legal placeholder, not an empty one. An ArrayConfiguratorGroup re-derives its rows
         // from the source, and a row the source cannot represent does not survive the frame — the
         // bug that made every tag field's Add button look broken (doc 33 §14).
-        rows.setAddDefault(() -> AttributeCapture.of(
-                com.lowdragmc.entitystudio.core.attributes.AttributeSets.ARMOR, AttributeCapture.Side.TARGET, true));
+        rows.setAddDefault(() -> AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.TARGET, true));
         rows.setCanAdd(true);
         rows.setCanRemove(true);
         // ⚠️ Written back, as every list here must be: the rows are re-derived from {@code into} every frame
@@ -177,8 +180,7 @@ public class CalculationDocument implements IConfigurable {
      * <p>⚠️⚠️ {@link AttributeCapture} is an immutable record, so every row reads the current value
      * and writes a <b>new</b> one back through the setter the array handed it.
      */
-    private ConfiguratorGroup captureRow(
-            java.util.function.Supplier<AttributeCapture> get, Consumer<AttributeCapture> set) {
+    private ConfiguratorGroup captureRow(Supplier<AttributeCapture> get, Consumer<AttributeCapture> set) {
         ConfiguratorGroup group = new ConfiguratorGroup("es.calculation.capture_row", false);
         // the list's own update marks the document changed
         Consumer<AttributeCapture> write = set;
@@ -186,14 +188,14 @@ public class CalculationDocument implements IConfigurable {
                         "es.effect.capture_attribute",
                         () -> get.get().attribute().id(),
                         id -> write.accept(new AttributeCapture(
-                                com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(id),
+                                AttributeRef.of(id),
                                 get.get().side(),
                                 get.get().calculation(),
                                 get.get().snapshot())),
                         false,
                         true)
                 .setTips("es.effect.capture_attribute.tips"));
-        group.addConfigurators(new com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator<>(
+        group.addConfigurators(new SelectorConfigurator<>(
                         "es.effect.capture_side",
                         () -> get.get().side(),
                         side -> write.accept(new AttributeCapture(
@@ -206,7 +208,7 @@ public class CalculationDocument implements IConfigurable {
                         List.of(AttributeCapture.Side.values()),
                         EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.capture_side.tips"));
-        group.addConfigurators(new com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator<>(
+        group.addConfigurators(new SelectorConfigurator<>(
                         "es.effect.capture_calculation",
                         () -> get.get().calculation(),
                         value -> write.accept(new AttributeCapture(

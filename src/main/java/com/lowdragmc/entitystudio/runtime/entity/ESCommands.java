@@ -1,23 +1,51 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.core.warp.MotionWarping;
+import com.lowdragmc.entitystudio.core.warp.WarpListing;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityCheatCommands;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionDebugCommands;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
+import com.lowdragmc.entitystudio.runtime.movement.MoveDebug;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.NavDebugCommands;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationCommands;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
-import java.util.Comparator;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -33,14 +61,12 @@ public final class ESCommands {
 
     private ESCommands() {}
 
-    private static final com.mojang.brigadier.exceptions.SimpleCommandExceptionType UNKNOWN_POLICY =
-            new com.mojang.brigadier.exceptions.SimpleCommandExceptionType(
-                    Component.literal("unknown mount flags — expected one of "
-                            + String.join(", ", ESMountFlags.names())
-                            + ", or several joined with '+' (control+hide_self_render)"));
-    private static final com.mojang.brigadier.exceptions.SimpleCommandExceptionType EMPTY_ID =
-            new com.mojang.brigadier.exceptions.SimpleCommandExceptionType(
-                    Component.literal("a mount needs a non-empty id — it is how it is removed again"));
+    private static final SimpleCommandExceptionType UNKNOWN_POLICY =
+            new SimpleCommandExceptionType(Component.literal("unknown mount flags — expected one of "
+                    + String.join(", ", ESMountFlags.names())
+                    + ", or several joined with '+' (control+hide_self_render)"));
+    private static final SimpleCommandExceptionType EMPTY_ID = new SimpleCommandExceptionType(
+            Component.literal("a mount needs a non-empty id — it is how it is removed again"));
 
     /**
      * Throws on an unrecognised name rather than falling back.
@@ -50,8 +76,7 @@ public final class ESCommands {
      * This is user input, where a silent fallback means a typo answers "mounted (additive)" and the
      * author concludes the flag is broken.
      */
-    private static int flagsArg(CommandContext<CommandSourceStack> context)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+    private static int flagsArg(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         int flags = ESMountFlags.parse(StringArgumentType.getString(context, "flags"));
         if (flags < 0) {
             throw UNKNOWN_POLICY.create();
@@ -66,10 +91,9 @@ public final class ESCommands {
      * whole point of {@link IESEntity} is that the host does not have to be one of ours. The server
      * resolves no asset here: it stores an id, a prefab name and a set of flags.
      */
-    private static int mount(CommandContext<CommandSourceStack> context, int flags)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+    private static int mount(CommandContext<CommandSourceStack> context, int flags) throws CommandSyntaxException {
         String id = StringArgumentType.getString(context, "id");
-        ResourceLocation prefab = net.minecraft.commands.arguments.ResourceLocationArgument.getId(context, "prefab");
+        ResourceLocation prefab = ResourceLocationArgument.getId(context, "prefab");
         // validated before the loop: ESMount's constructor throws on an empty id, and doing that
         // halfway through a multi-target selector would leave some entities mutated and replicated
         // and report only "an unexpected error occurred"
@@ -77,7 +101,7 @@ public final class ESCommands {
             throw EMPTY_ID.create();
         }
         int count = 0;
-        for (var entity : net.minecraft.commands.arguments.EntityArgument.getEntities(context, "targets")) {
+        for (var entity : EntityArgument.getEntities(context, "targets")) {
             IESEntity.of(entity).addESMount(new ESMount(id, prefab, flags));
             count++;
         }
@@ -108,16 +132,15 @@ public final class ESCommands {
      * you have to remember exactly is barely better than a path. Brigadier gives this away once the
      * argument type is right.
      */
-    private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestPrefabs(
-            CommandContext<CommandSourceStack> context, com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
-        return net.minecraft.commands.SharedSuggestionProvider.suggestResource(PrefabLoader.list(), builder);
+    private static CompletableFuture<Suggestions> suggestPrefabs(
+            CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
+        return SharedSuggestionProvider.suggestResource(PrefabLoader.list(), builder);
     }
 
-    private static int unmount(CommandContext<CommandSourceStack> context)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+    private static int unmount(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         String id = StringArgumentType.getString(context, "id");
         int count = 0;
-        for (var entity : net.minecraft.commands.arguments.EntityArgument.getEntities(context, "targets")) {
+        for (var entity : EntityArgument.getEntities(context, "targets")) {
             if (IESEntity.of(entity).removeESMount(id)) {
                 count++;
             }
@@ -137,10 +160,7 @@ public final class ESCommands {
      */
     private static int walk(CommandContext<CommandSourceStack> context) {
         StudioEntity entity = nearest(context.getSource());
-        var walker = entity == null
-                ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(
-                        entity, com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.class);
+        var walker = entity == null ? null : ESEntityRuntime.find(entity, WalkForwardComponent.class);
         if (walker == null) {
             context.getSource()
                     .sendFailure(Component.literal(
@@ -160,12 +180,10 @@ public final class ESCommands {
      * the console rather than in a debugger: a window that is open shows up here as a local tag, a
      * decision the server made as a replicated one.
      */
-    private static int tags(CommandContext<CommandSourceStack> context)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+    private static int tags(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         int shown = 0;
-        for (net.minecraft.world.entity.Entity target :
-                net.minecraft.commands.arguments.EntityArgument.getEntities(context, "targets")) {
-            var system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(target);
+        for (Entity target : EntityArgument.getEntities(context, "targets")) {
+            var system = AbilitySystems.of(target);
             if (system == null) {
                 context.getSource()
                         .sendSuccess(
@@ -191,12 +209,10 @@ public final class ESCommands {
      * difference <i>is</i> the buffs. A readout of one number could not tell a body that has been
      * hurt from one that is debuffed.
      */
-    private static int attributes(CommandContext<CommandSourceStack> context)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+    private static int attributes(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         int shown = 0;
-        for (net.minecraft.world.entity.Entity target :
-                net.minecraft.commands.arguments.EntityArgument.getEntities(context, "targets")) {
-            var system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(target);
+        for (Entity target : EntityArgument.getEntities(context, "targets")) {
+            var system = AbilitySystems.of(target);
             if (system == null) {
                 context.getSource()
                         .sendSuccess(
@@ -206,8 +222,8 @@ public final class ESCommands {
                 continue;
             }
             var attributes = system.attributes();
-            java.util.List<String> ids = new java.util.ArrayList<>(attributes.ids());
-            java.util.Collections.sort(ids);
+            List<String> ids = new ArrayList<>(attributes.ids());
+            Collections.sort(ids);
             StringBuilder line = new StringBuilder(
                     "#" + target.getId() + " " + target.getName().getString());
             for (String id : ids) {
@@ -241,7 +257,7 @@ public final class ESCommands {
                 if (effect.stacks() > 1) {
                     line.append(" x").append(effect.stacks());
                 }
-                if (effect.def().duration() == com.lowdragmc.entitystudio.core.effects.EffectDuration.HAS_DURATION) {
+                if (effect.def().duration() == EffectDuration.HAS_DURATION) {
                     line.append(String.format(" %.1fs", effect.remainingSeconds()));
                 }
                 if (effect.isInhibited()) {
@@ -267,25 +283,20 @@ public final class ESCommands {
      * <p>Written by {@code WarpListing}, which the debugger's Motion Warping section reads its text from
      * too ({@code MotionWarpingReading}) — the two say the same thing the same way.
      */
-    private static int warp(CommandContext<CommandSourceStack> context)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+    private static int warp(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         int shown = 0;
-        for (net.minecraft.world.entity.Entity target :
-                net.minecraft.commands.arguments.EntityArgument.getEntities(context, "targets")) {
+        for (Entity target : EntityArgument.getEntities(context, "targets")) {
             String head = "#" + target.getId() + " " + target.getName().getString();
-            var warping = com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.of(target);
+            var warping = MotionWarpings.of(target);
             if (warping == null) {
                 context.getSource().sendSuccess(() -> Component.literal(head + ": no motion warping component"), false);
                 continue;
             }
-            java.util.List<com.lowdragmc.entitystudio.core.warp.MotionWarping> plays = new java.util.ArrayList<>();
-            for (var move : com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.montageMoves(
-                    ESEntityRuntime.drivingMover(target))) {
+            List<MotionWarping> plays = new ArrayList<>();
+            for (var move : MotionWarpings.montageMoves(ESEntityRuntime.drivingMover(target))) {
                 plays.add(move.warping());
             }
-            String text = head + " "
-                    + com.lowdragmc.entitystudio.core.warp.WarpListing.line(
-                            warping.warpTargets(), warping.switchOffConditions(), plays);
+            String text = head + " " + WarpListing.line(warping.warpTargets(), warping.switchOffConditions(), plays);
             context.getSource().sendSuccess(() -> Component.literal(text), false);
             shown++;
         }
@@ -304,7 +315,7 @@ public final class ESCommands {
                                             + "that has one: /es mount @e[type=entitystudio:studio_entity,limit=1] body <prefab> replace"));
             return 0;
         }
-        movement.pulseIntentFlag(com.lowdragmc.entitystudio.core.movement.MoveFlags.JUMP);
+        movement.pulseIntentFlag(MoveFlags.JUMP);
         context.getSource().sendSuccess(() -> Component.literal("jump"), true);
         return 1;
     }
@@ -370,9 +381,7 @@ public final class ESCommands {
                         // would make the blueprint and the aliveness swap places depending on how
                         // many words were typed.
                         .then(Commands.literal("alive")
-                                .then(Commands.argument(
-                                                "prefab",
-                                                net.minecraft.commands.arguments.ResourceLocationArgument.id())
+                                .then(Commands.argument("prefab", ResourceLocationArgument.id())
                                         .suggests(ESCommands::suggestPrefabs)
                                         .executes(context -> spawn(context, "", true))
                                         .then(Commands.argument("blueprint", StringArgumentType.string())
@@ -380,39 +389,35 @@ public final class ESCommands {
                                                         context,
                                                         StringArgumentType.getString(context, "blueprint"),
                                                         true)))))
-                        .then(Commands.argument(
-                                        "prefab", net.minecraft.commands.arguments.ResourceLocationArgument.id())
+                        .then(Commands.argument("prefab", ResourceLocationArgument.id())
                                 .suggests(ESCommands::suggestPrefabs)
                                 .executes(context -> spawn(context, "", false))
                                 .then(Commands.argument("blueprint", StringArgumentType.string())
                                         .executes(context -> spawn(
                                                 context, StringArgumentType.getString(context, "blueprint"), false)))))
                 .then(Commands.literal("mount")
-                        .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
+                        .then(Commands.argument("targets", EntityArgument.entities())
                                 .then(Commands.argument("id", StringArgumentType.string())
-                                        .then(Commands.argument(
-                                                        "prefab",
-                                                        net.minecraft.commands.arguments.ResourceLocationArgument.id())
+                                        .then(Commands.argument("prefab", ResourceLocationArgument.id())
                                                 .suggests(ESCommands::suggestPrefabs)
                                                 .executes(context -> mount(context, ESMountFlags.ADDITIVE))
                                                 .then(Commands.argument("flags", StringArgumentType.word())
-                                                        .suggests((c, b) ->
-                                                                net.minecraft.commands.SharedSuggestionProvider.suggest(
-                                                                        ESMountFlags.names(), b))
+                                                        .suggests((c, b) -> SharedSuggestionProvider.suggest(
+                                                                ESMountFlags.names(), b))
                                                         .executes(context -> mount(context, flagsArg(context))))))))
                 .then(Commands.literal("unmount")
-                        .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
+                        .then(Commands.argument("targets", EntityArgument.entities())
                                 .then(Commands.argument("id", StringArgumentType.string())
                                         .executes(ESCommands::unmount))))
                 .then(Commands.literal("jump").executes(ESCommands::jump))
                 .then(Commands.literal("tags")
-                        .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
+                        .then(Commands.argument("targets", EntityArgument.entities())
                                 .executes(ESCommands::tags)))
                 .then(Commands.literal("attr")
-                        .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
+                        .then(Commands.argument("targets", EntityArgument.entities())
                                 .executes(ESCommands::attributes)))
                 .then(Commands.literal("warp")
-                        .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
+                        .then(Commands.argument("targets", EntityArgument.entities())
                                 .executes(ESCommands::warp)))
                 .then(Commands.literal("walk")
                         .then(Commands.argument("speed", FloatArgumentType.floatArg(0f, 20f))
@@ -429,27 +434,21 @@ public final class ESCommands {
                                 .then(Commands.argument("value", BoolArgumentType.bool())
                                         .executes(ESCommands::setFlag))))
                 .then(Commands.literal("bench")
-                        .then(Commands.argument(
-                                        "prefab", net.minecraft.commands.arguments.ResourceLocationArgument.id())
+                        .then(Commands.argument("prefab", ResourceLocationArgument.id())
                                 .suggests(ESCommands::suggestPrefabs)
                                 .then(Commands.argument("blueprint", StringArgumentType.string())
-                                        .then(Commands.argument(
-                                                        "count",
-                                                        com.mojang.brigadier.arguments.IntegerArgumentType.integer(
-                                                                1, 4096))
+                                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 4096))
                                                 .executes(ESCommands::bench)))))
                 .then(Commands.literal("hold")
                         .then(Commands.argument("flag", StringArgumentType.word())
-                                .suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
-                                        java.util.List.of("jump", "sneak", "sprint", "descend"), b))
+                                .suggests((c, b) -> SharedSuggestionProvider.suggest(
+                                        List.of("jump", "sneak", "sprint", "descend"), b))
                                 .then(Commands.argument("down", BoolArgumentType.bool())
                                         .executes(ESCommands::hold))))
                 .then(Commands.literal("status")
                         .executes(context -> status(context, context.getSource().getEntity()))
-                        .then(Commands.argument("target", net.minecraft.commands.arguments.EntityArgument.entity())
-                                .executes(context -> status(
-                                        context,
-                                        net.minecraft.commands.arguments.EntityArgument.getEntity(context, "target")))))
+                        .then(Commands.argument("target", EntityArgument.entity())
+                                .executes(context -> status(context, EntityArgument.getEntity(context, "target")))))
                 .then(Commands.literal("gravity")
                         .then(Commands.argument("enabled", BoolArgumentType.bool())
                                 .executes(ESCommands::setGravity)))
@@ -465,11 +464,11 @@ public final class ESCommands {
                         .executes(ESCommands::moveLogReport)
                         .then(Commands.argument("enabled", BoolArgumentType.bool())
                                 .executes(ESCommands::setMoveLog)))
-                .then(com.lowdragmc.entitystudio.runtime.collision.CollisionDebugCommands.create())
-                .then(com.lowdragmc.entitystudio.runtime.ability.AbilityCheatCommands.ability())
-                .then(com.lowdragmc.entitystudio.runtime.ability.AbilityCheatCommands.effect())
-                .then(com.lowdragmc.entitystudio.runtime.navigation.NavDebugCommands.create())
-                .then(com.lowdragmc.entitystudio.runtime.simulation.SimulationCommands.create())
+                .then(CollisionDebugCommands.create())
+                .then(AbilityCheatCommands.ability())
+                .then(AbilityCheatCommands.effect())
+                .then(NavDebugCommands.create())
+                .then(SimulationCommands.create())
                 .then(Commands.literal("clear").executes(ESCommands::clear));
     }
 
@@ -491,13 +490,13 @@ public final class ESCommands {
             source.sendFailure(Component.literal("could not create " + what));
             return 0;
         }
-        net.minecraft.world.entity.Entity self = entity.esSelf();
+        Entity self = entity.esSelf();
         // a few blocks in front, not on top of the caller: spawned at the exact source position the
         // camera sits inside the model, which renders as nothing at all
         var at = source.getPosition();
-        var forward = net.minecraft.world.phys.Vec3.directionFromRotation(0f, source.getRotation().y);
+        var forward = Vec3.directionFromRotation(0f, source.getRotation().y);
         self.moveTo(at.x + forward.x * 3, at.y, at.z + forward.z * 3, source.getRotation().y, 0f);
-        if (self instanceof net.minecraft.world.entity.LivingEntity living) {
+        if (self instanceof LivingEntity living) {
             // its body and head that way too, as vanilla's own spawning does (EntityType.create): a mover starts from
             // the body's facing, and a body left as constructed is pulled by vanilla to fifty degrees off the look
             living.setYBodyRot(self.getYRot());
@@ -508,7 +507,7 @@ public final class ESCommands {
         // AFTER it is in the world. The prefab is a mount now, and a mount is a synced data
         // attachment — set on an entity that is not in a level yet there is nothing to sync it to,
         // so the client never hears about it and the server never builds the tree.
-        entity.setPrefabRef(net.minecraft.commands.arguments.ResourceLocationArgument.getId(context, "prefab"));
+        entity.setPrefabRef(ResourceLocationArgument.getId(context, "prefab"));
         source.sendSuccess(() -> Component.literal("spawned " + what + " #" + self.getId()), false);
         return 1;
     }
@@ -522,11 +521,11 @@ public final class ESCommands {
      */
     private static int bench(CommandContext<CommandSourceStack> context) {
         CommandSourceStack source = context.getSource();
-        int count = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "count");
-        ResourceLocation prefabRef = net.minecraft.commands.arguments.ResourceLocationArgument.getId(context, "prefab");
+        int count = IntegerArgumentType.getInteger(context, "count");
+        ResourceLocation prefabRef = ResourceLocationArgument.getId(context, "prefab");
         String blueprintRef = StringArgumentType.getString(context, "blueprint");
         var at = source.getPosition();
-        var facing = net.minecraft.world.phys.Vec3.directionFromRotation(0f, source.getRotation().y);
+        var facing = Vec3.directionFromRotation(0f, source.getRotation().y);
         int side = (int) Math.ceil(Math.sqrt(count));
         int spawned = 0;
         for (int i = 0; i < count; i++) {
@@ -583,9 +582,9 @@ public final class ESCommands {
      */
     private static int setMoveLog(CommandContext<CommandSourceStack> context) {
         boolean enabled = BoolArgumentType.getBool(context, "enabled");
-        com.lowdragmc.entitystudio.runtime.movement.MoveDebug.logCorrections = enabled;
+        MoveDebug.logCorrections = enabled;
         if (enabled) {
-            com.lowdragmc.entitystudio.runtime.movement.MoveDebug.reset();
+            MoveDebug.reset();
         }
         context.getSource()
                 .sendSuccess(
@@ -598,13 +597,13 @@ public final class ESCommands {
     }
 
     private static int moveLogReport(CommandContext<CommandSourceStack> context) {
-        int server = com.lowdragmc.entitystudio.runtime.movement.MoveDebug.serverCorrections();
-        int client = com.lowdragmc.entitystudio.runtime.movement.MoveDebug.clientCorrections();
+        int server = MoveDebug.serverCorrections();
+        int client = MoveDebug.clientCorrections();
         context.getSource()
                 .sendSuccess(
                         () -> Component.literal(
                                 "[es] the server issued " + server + " correction(s); this client applied " + client
-                                        + (com.lowdragmc.entitystudio.runtime.movement.MoveDebug.logCorrections
+                                        + (MoveDebug.logCorrections
                                                 ? " (logging is on)"
                                                 : " (logging is OFF — /es movelog true)")),
                         false);
@@ -657,11 +656,11 @@ public final class ESCommands {
         }
         String name = StringArgumentType.getString(context, "flag");
         int flag =
-                switch (name.toLowerCase(java.util.Locale.ROOT)) {
-                    case "jump" -> com.lowdragmc.entitystudio.core.movement.MoveFlags.JUMP;
-                    case "sneak" -> com.lowdragmc.entitystudio.core.movement.MoveFlags.SNEAK;
-                    case "sprint" -> com.lowdragmc.entitystudio.core.movement.MoveFlags.SPRINT;
-                    case "descend" -> com.lowdragmc.entitystudio.core.movement.MoveFlags.DESCEND;
+                switch (name.toLowerCase(Locale.ROOT)) {
+                    case "jump" -> MoveFlags.JUMP;
+                    case "sneak" -> MoveFlags.SNEAK;
+                    case "sprint" -> MoveFlags.SPRINT;
+                    case "descend" -> MoveFlags.DESCEND;
                     default -> 0;
                 };
         if (flag == 0) {
@@ -691,9 +690,7 @@ public final class ESCommands {
      * cannot see. A tree here and nothing on screen means the client's side of it: no project
      * loaded, or a renderer the server does not evaluate.
      */
-    private static int status(
-            CommandContext<CommandSourceStack> context,
-            @org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity entity) {
+    private static int status(CommandContext<CommandSourceStack> context, @Nullable Entity entity) {
         CommandSourceStack source = context.getSource();
         if (entity == null) {
             source.sendFailure(Component.literal("no entity to report on"));
@@ -706,7 +703,7 @@ public final class ESCommands {
         var mounts = studio.esMounts();
         source.sendSuccess(
                 () -> Component.literal("#" + entity.getId() + " "
-                        + net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())
+                        + BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())
                         + " — " + mounts.size() + " mount(s)"),
                 false);
         if (mounts.isEmpty()) {
@@ -728,17 +725,14 @@ public final class ESCommands {
                         .append(" objects, ")
                         .append(countComponents(instance.root()))
                         .append(" components");
-                var mover = instance.root()
-                        .getComponentInChildren(com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class);
+                var mover = instance.root().getComponentInChildren(MovementComponent.class);
                 line.append("\n      mover: ")
                         .append(
                                 mover == null
                                         ? "none"
                                         : mover.type() + " (" + mover.modeId() + ", "
                                                 + String.format("%.2f", mover.horizontalSpeed()) + " b/s)");
-                var input = instance.root()
-                        .getComponentInChildren(
-                                com.lowdragmc.entitystudio.runtime.control.InputProducerComponent.class);
+                var input = instance.root().getComponentInChildren(InputProducerComponent.class);
                 line.append(", producer: ").append(input == null ? "none" : input.type());
                 if (mover != null) {
                     // the three numbers this whole area is about, side by side: where the body
@@ -750,16 +744,12 @@ public final class ESCommands {
                                     "body %.1f, look %.1f, facing %s",
                                     mover.yaw(),
                                     mover.controlYaw(),
-                                    !(input
-                                                    instanceof
-                                                    com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent
-                                                            player)
+                                    !(input instanceof PlayerInputComponent player)
                                             ? "whatever its producer asks for"
                                             : player.orientRotationToMovement() ? "the travel" : "the camera"));
                 }
                 if (mount.controls() && mover != null) {
-                    line.append("\n      driving this entity: ")
-                            .append(com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.isDriven(entity));
+                    line.append("\n      driving this entity: ").append(DrivenEntities.isDriven(entity));
                 }
             }
             String text = line.toString();
@@ -768,13 +758,13 @@ public final class ESCommands {
         return mounts.size();
     }
 
-    private static int countObjects(com.lowdragmc.entitystudio.runtime.prefab.ESObject root) {
+    private static int countObjects(ESObject root) {
         int[] count = {0};
         root.forEachInSubtree(object -> count[0]++);
         return count[0];
     }
 
-    private static int countComponents(com.lowdragmc.entitystudio.runtime.prefab.ESObject root) {
+    private static int countComponents(ESObject root) {
         int[] count = {0};
         root.forEachInSubtree(object -> count[0] += object.components().size());
         return count[0];
@@ -838,9 +828,8 @@ public final class ESCommands {
      * two copies of a message is two things to keep in step for no gain.
      */
     @Nullable
-    private static com.lowdragmc.entitystudio.runtime.control.ControllerComponent yourController(
-            CommandSourceStack source) {
-        net.minecraft.world.entity.player.Player player = source.getPlayer();
+    private static ControllerComponent yourController(CommandSourceStack source) {
+        Player player = source.getPlayer();
         var controller = player == null ? null : ESEntityRuntime.drivingController(player);
         if (controller == null) {
             source.sendFailure(
@@ -913,7 +902,7 @@ public final class ESCommands {
                 .orElse(null);
     }
 
-    private static java.util.List<StudioEntity> allNearby(CommandSourceStack source, double radius) {
+    private static List<StudioEntity> allNearby(CommandSourceStack source, double radius) {
         var at = source.getPosition();
         return source.getLevel()
                 .getEntitiesOfClass(

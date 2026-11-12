@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
@@ -98,7 +100,7 @@ public final class StateTreeEditorDescriptions {
     }
 
     /** The functions being described, inside one another — a file written by hand may bind one into itself. */
-    private static final ThreadLocal<java.util.Set<UUID>> DESCRIBING = ThreadLocal.withInitial(java.util.HashSet::new);
+    private static final ThreadLocal<Set<UUID>> DESCRIBING = ThreadLocal.withInitial(HashSet::new);
 
     /**
      * Where a function binding reads from — Unreal's {@code GetPropertyPathDisplayName} for a property function's path

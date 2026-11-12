@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph.compile;
 
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
+import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
@@ -177,7 +178,7 @@ public final class MoveGraphCompiler {
     // ---- Generate Move ----
 
     @Nullable
-    private static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram compileGenerate(
+    private static ExprProgram compileGenerate(
             IRGraph graph,
             ParameterTable table,
             int firstStateVariable,
@@ -218,7 +219,7 @@ public final class MoveGraphCompiler {
     // ---- On Start ----
 
     @Nullable
-    private static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram compileStart(
+    private static ExprProgram compileStart(
             IRGraph graph,
             ParameterTable table,
             int firstStateVariable,
@@ -323,8 +324,7 @@ public final class MoveGraphCompiler {
     // ---- Is Finished ----
 
     @Nullable
-    private static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram compileFinished(
-            IRGraph graph, ParameterTable table, CompileReport report) {
+    private static ExprProgram compileFinished(IRGraph graph, ParameterTable table, CompileReport report) {
         if (!has(graph, NodeTypeIds.RESULT)) {
             return null; // no Is Finished node: the duration decides, which is the ordinary rule
         }

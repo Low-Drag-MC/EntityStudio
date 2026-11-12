@@ -8,24 +8,21 @@ import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileReport;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.GraphLayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.example.AresMoves;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
-import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
+import com.lowdragmc.entitystudio.runtime.ability.*;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
@@ -37,6 +34,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
+import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -44,16 +42,21 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.function.LongSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -345,8 +348,7 @@ public final class AresWitherQueenBossGameTest {
         boss.abilities.addLooseTag(GameplayTag.of("cooldown.ares.scythe"));
         ServerPlayer player = player(helper, 12);
         ServerPlayer[] nearer = new ServerPlayer[1];
-        com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent warping =
-                ESEntityRuntime.find(boss.body, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class);
+        MotionWarpingComponent warping = ESEntityRuntime.find(boss.body, MotionWarpingComponent.class);
         if (warping == null) {
             helper.fail("no motion warping on her");
             return;
@@ -598,7 +600,7 @@ public final class AresWitherQueenBossGameTest {
                 "⭐ nobody's look: she stays as she faces, the request's old facing ignored — " + still.angularYaw);
 
         // her controller's look, as one looking at a focus says it
-        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+        input.flags |= MoveFlags.LOOK;
         GraphLayeredMove turning = GraphLayeredMove.of(graph);
         ProposedMove out = new ProposedMove();
         helper.assertTrue(turning.generateMove(state, input, env, settings, out), "it turns her");
@@ -758,7 +760,7 @@ public final class AresWitherQueenBossGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void herTagTableDeclaresEveryTagOfHers(GameTestHelper helper) {
-        java.util.Set<String> declared = new java.util.HashSet<>();
+        Set<String> declared = new HashSet<>();
         AresWitherQueenBoss.tagTable().entries().forEach(entry -> declared.add(entry.name()));
         List<String> hers = List.of(
                 AresWitherQueenBoss.INTRO_ABILITY,
@@ -1716,7 +1718,7 @@ public final class AresWitherQueenBossGameTest {
             List<Long> ticks,
             List<String> cut,
             List<Vector3f> aimedAt,
-            java.util.function.LongSupplier clock) {
+            LongSupplier clock) {
 
         List<String> states() {
             return tree.getActiveStateNames();
@@ -1768,7 +1770,7 @@ public final class AresWitherQueenBossGameTest {
             // what plays her combos' stand-in montages
             root.addComponent(new AnimationBlueprintComponent());
             // where her big laser's warp target goes, as on her body (AresWitherQueenExample.body)
-            root.addComponent(new com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent());
+            root.addComponent(new MotionWarpingComponent());
             AresWitherQueenBoss.addBrain(root, TREE_REF);
             AresWitherQueenBoss.addToughness(root, TOUGHNESS_REF);
             if (!walks) {
@@ -1817,21 +1819,19 @@ public final class AresWitherQueenBossGameTest {
     }
 
     /** Each boss by her ability system — what a combo's stand-in, which hears her moves, tells them to. */
-    private static final Map<AbilitySystemComponent, Boss> BOSSES =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final Map<AbilitySystemComponent, Boss> BOSSES = Collections.synchronizedMap(new WeakHashMap<>());
 
     /**
      * <b>Her combos' own code, stood in for</b>: every move she starts, and every one cut short — by something else, not
      * by the next move of its own combo — told to the boss whose ability system it runs on.
      */
-    private static final class ComboStandIn implements com.lowdragmc.entitystudio.runtime.ability.GameplayAbility {
+    private static final class ComboStandIn implements GameplayAbility {
 
         @Override
-        public void onActivate(com.lowdragmc.entitystudio.runtime.ability.AbilityActivation run) {}
+        public void onActivate(AbilityActivation run) {}
 
         @Override
-        public void onComboMoveStarted(
-                com.lowdragmc.entitystudio.runtime.ability.AbilityActivation run, String move, String from) {
+        public void onComboMoveStarted(AbilityActivation run, String move, String from) {
             Boss boss = BOSSES.get(run.system());
             if (boss != null) {
                 boss.started().add(move);
@@ -1840,8 +1840,7 @@ public final class AresWitherQueenBossGameTest {
         }
 
         @Override
-        public void onComboMoveEnded(
-                com.lowdragmc.entitystudio.runtime.ability.AbilityActivation run, String move, boolean interrupted) {
+        public void onComboMoveEnded(AbilityActivation run, String move, boolean interrupted) {
             Boss boss = BOSSES.get(run.system());
             if (boss != null && interrupted) {
                 boss.cut().add(move);
@@ -1870,13 +1869,13 @@ public final class AresWitherQueenBossGameTest {
         AttributeSetDef vitals = AresWitherQueenBoss.vitals().toDef(VITALS_REF);
         // her two combo graphs as the example writes them — every box and arrow hers — over stand-in montages
         Map<String, String> montageRefs = new LinkedHashMap<>();
-        Map<String, com.lowdragmc.entitystudio.core.montage.Montage> montages = new HashMap<>();
+        Map<String, Montage> montages = new HashMap<>();
         for (AresMoves.Move move : AresMoves.MOVES) {
             String ref = MONTAGE_REF + move.name().toLowerCase(Locale.ROOT);
             montageRefs.put(move.name(), ref);
             montages.put(ref, standInMontage(move.name()));
         }
-        Map<String, com.lowdragmc.entitystudio.core.combo.ComboGraph> combos = new HashMap<>();
+        Map<String, ComboGraph> combos = new HashMap<>();
         for (AresMoves.Kind kind : AresMoves.Kind.values()) {
             combos.put(comboRef(kind), AresWitherQueenExample.comboGraph(kind, montageRefs, Map.of(), ""));
         }
@@ -1901,24 +1900,20 @@ public final class AresWitherQueenBossGameTest {
     private static final String STAND_IN_CLIP = "ares_boss_still";
 
     /** {@code move}'s montage, stood in for: {@link #MOVE_SECONDS} long — a light stage's next window open from {@link #WINDOW_OPENS}. */
-    private static com.lowdragmc.entitystudio.core.montage.Montage standInMontage(String move) {
-        List<com.lowdragmc.entitystudio.core.notify.NotifyEvent> windows = new ArrayList<>();
+    private static Montage standInMontage(String move) {
+        List<NotifyEvent> windows = new ArrayList<>();
         if (CHAINED.contains(move)) {
-            windows.add(com.lowdragmc.entitystudio.core.notify.NotifyEvent.state(
-                    1,
-                    WINDOW_OPENS,
-                    MOVE_SECONDS - WINDOW_OPENS,
-                    0,
-                    com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify.named(AresMoves.NEXT)));
+            windows.add(NotifyEvent.state(
+                    1, WINDOW_OPENS, MOVE_SECONDS - WINDOW_OPENS, 0, ComboWindowNotify.named(AresMoves.NEXT)));
         }
         return ESGameTestHelpers.montageOf(
                 "ares_boss_" + move,
                 STAND_IN_CLIP,
                 MOVE_SECONDS,
-                com.lowdragmc.entitystudio.core.montage.Montage.defaultSections(),
+                Montage.defaultSections(),
                 ESGameTestHelpers.noBlend(),
                 true,
-                windows.toArray(com.lowdragmc.entitystudio.core.notify.NotifyEvent[]::new));
+                windows.toArray(NotifyEvent[]::new));
     }
 
     private static String comboRef(AresMoves.Kind kind) {

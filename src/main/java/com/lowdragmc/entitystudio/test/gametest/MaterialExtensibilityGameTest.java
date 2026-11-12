@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.test.gametest;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.BuiltinTextureSources;
@@ -26,6 +28,10 @@ import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -78,7 +84,7 @@ public final class MaterialExtensibilityGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void everyKindOfOursIsNamedInBothLanguages(GameTestHelper helper) {
-        List<String> keys = new java.util.ArrayList<>();
+        List<String> keys = new ArrayList<>();
         TextureSourceTypes.all().forEach(type -> {
             if (type.id().startsWith("es:")) {
                 keys.add(type.langKey());
@@ -95,7 +101,7 @@ public final class MaterialExtensibilityGameTest {
             }
         });
         for (String language : List.of("en_us", "zh_cn")) {
-            com.google.gson.JsonObject lang = langFile(helper, language);
+            JsonObject lang = langFile(helper, language);
             for (String key : keys) {
                 assertTrue(helper, language + " names " + key, lang.has(key));
             }
@@ -103,14 +109,13 @@ public final class MaterialExtensibilityGameTest {
         helper.succeed();
     }
 
-    private static com.google.gson.JsonObject langFile(GameTestHelper helper, String language) {
+    private static JsonObject langFile(GameTestHelper helper, String language) {
         String path = "/assets/" + EntityStudio.MODID + "/lang/" + language + ".json";
         try (var in = MaterialExtensibilityGameTest.class.getResourceAsStream(path)) {
             assertTrue(helper, path + " is on the classpath", in != null);
-            return com.google.gson.JsonParser.parseReader(
-                            new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))
+            return JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
                     .getAsJsonObject();
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             throw new IllegalStateException(e);
         }
     }

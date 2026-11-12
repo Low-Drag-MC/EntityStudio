@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -39,7 +41,7 @@ public interface ClipTrack {
      * translation ("Notifies") while a curve's is the author's own text ("FootIK"), and passing both
      * through {@code translatable()} would silently look up a user-typed name as a key.
      */
-    net.minecraft.network.chat.Component displayName();
+    Component displayName();
 
     /** The editor that draws and drives this row. Stateless singleton; see {@link ClipTrackEditor}. */
     ClipTrackEditor editor();
@@ -60,7 +62,7 @@ public interface ClipTrack {
      * @param expanded asked for each track — of the track and not of its key, because whether a
      *                 row starts open is its editor's decision (a group does, a curve does not).
      */
-    static List<ClipTrack> flatten(List<ClipTrack> roots, java.util.function.Predicate<ClipTrack> expanded) {
+    static List<ClipTrack> flatten(List<ClipTrack> roots, Predicate<ClipTrack> expanded) {
         List<ClipTrack> out = new ArrayList<>();
         for (ClipTrack track : roots) {
             collect(track, expanded, out);
@@ -68,8 +70,7 @@ public interface ClipTrack {
         return out;
     }
 
-    private static void collect(
-            ClipTrack track, java.util.function.Predicate<ClipTrack> expanded, List<ClipTrack> out) {
+    private static void collect(ClipTrack track, Predicate<ClipTrack> expanded, List<ClipTrack> out) {
         out.add(track);
         if (!expanded.test(track)) {
             return;
@@ -82,7 +83,7 @@ public interface ClipTrack {
     /** A grouping row with a fixed name and a list of children — Unreal's three root rows. */
     record Group(
             String key,
-            net.minecraft.network.chat.Component displayName,
+            Component displayName,
             String addLabelKey,
             int depth,
             List<ClipTrack> children,

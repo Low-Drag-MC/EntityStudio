@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
@@ -190,7 +191,7 @@ class SwitchOffConditionsTest {
         WarpTargetSet near = new WarpTargetSet();
         near.addOrUpdate(WarpTarget.at("Target", 0.5f, 0f, 0f));
         conditions.evaluate(near, ORIGIN, 0f, EntityLocator.NONE, null);
-        java.util.List<SwitchOffConditions.Judged> before = conditions.judged();
+        List<SwitchOffConditions.Judged> before = conditions.judged();
 
         assertFalse(
                 conditions.wouldCancel(WarpTarget.at("Target", 11f, 40f, 0f), ORIGIN, 0f, EntityLocator.NONE),

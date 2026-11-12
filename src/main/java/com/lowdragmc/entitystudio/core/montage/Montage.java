@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -445,7 +446,7 @@ public final class Montage {
             }
             GameplayTag tag = GameplayTag.tryOf(name);
             if (tag == null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "montage-tag:" + montage + ":" + name,
                         "montage '{}' names a tag that is not one: '{}' — dropped",
                         montage,

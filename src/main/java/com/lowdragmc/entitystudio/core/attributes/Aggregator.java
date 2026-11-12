@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -97,7 +98,7 @@ public final class Aggregator {
             }
         }
         if (Math.abs(division) < NEARLY_ZERO) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "attribute-divide-by-zero",
                     "[es] the Divide (Additive) modifiers on an attribute summed to 0; using 1 instead");
             division = 1f;

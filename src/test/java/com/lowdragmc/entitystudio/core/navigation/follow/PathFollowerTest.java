@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.navigation.NavLinkCustom;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import java.util.ArrayList;
 import java.util.List;
@@ -1100,7 +1101,7 @@ class PathFollowerTest {
     }
 
     /** A smart link that takes every body, and what it was told. */
-    private static final class Lift implements com.lowdragmc.entitystudio.core.navigation.NavLinkCustom {
+    private static final class Lift implements NavLinkCustom {
         boolean takes = true;
         int started;
         int finished;
@@ -1253,7 +1254,7 @@ class PathFollowerTest {
         long[] id = new long[1];
         int[] started = new int[1];
         follower.setLinks(
-                any -> new com.lowdragmc.entitystudio.core.navigation.NavLinkCustom() {
+                any -> new NavLinkCustom() {
                     @Override
                     public boolean onLinkMoveStarted(Object pathFollowing, double x, double y, double z) {
                         started[0]++;

@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 import net.minecraft.nbt.CompoundTag;
@@ -234,7 +235,7 @@ public final class RpcArgTypes {
 
     /** Every registered type, in registration order. */
     public static synchronized Collection<RpcArgType> all() {
-        return java.util.List.copyOf(REGISTRY.values());
+        return List.copyOf(REGISTRY.values());
     }
 
     /** Forces this class to load, so the built-ins are registered before anything decodes. */

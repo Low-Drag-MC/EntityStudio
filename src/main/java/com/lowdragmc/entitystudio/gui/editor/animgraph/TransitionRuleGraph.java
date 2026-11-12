@@ -3,11 +3,15 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphLogger;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.IGraphCommand;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
@@ -54,7 +58,7 @@ public class TransitionRuleGraph extends Graph {
      * and it does not compile on its own. This is the only check it has.
      */
     @Override
-    public void onGraphChanged(com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphLogger logger) {
+    public void onGraphChanged(GraphLogger logger) {
         super.onGraphChanged(logger);
         RigValidation.report(graphModel, logger);
     }
@@ -89,16 +93,14 @@ public class TransitionRuleGraph extends Graph {
 
     /** Type-matched, not reference-matched — see {@link AnimGraph#canExecuteCommand}. */
     @Override
-    public boolean canExecuteCommand(com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.IGraphCommand command) {
-        if (command
-                instanceof
-                com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands.DeleteElementsCommand delete) {
+    public boolean canExecuteCommand(IGraphCommand command) {
+        if (command instanceof GraphCommands.DeleteElementsCommand delete) {
             return delete.elementsToDelete.stream().noneMatch(TransitionRuleGraph::isFixedNode);
         }
         return super.canExecuteCommand(command);
     }
 
-    public static boolean isFixedNode(com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel model) {
+    public static boolean isFixedNode(GraphElementModel model) {
         return model instanceof ICustomNodeModel custom && custom.getNode() instanceof RuleResultEditorNode;
     }
 

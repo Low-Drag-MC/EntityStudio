@@ -26,6 +26,8 @@ import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -117,9 +119,9 @@ public final class MovementModifierNodesGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theModifierFunctionsCanActuallyBePlaced(GameTestHelper helper) {
-        java.util.List<Member> offered = new java.util.ArrayList<>();
+        List<Member> offered = new ArrayList<>();
         ScriptMembers.byCategory(EsScriptGraph.class).values().forEach(offered::addAll);
-        for (String name : java.util.List.of(
+        for (String name : List.of(
                 "queueMovementModifier",
                 "cancelModifierFromHandle",
                 "isModifierActiveOrQueued",
@@ -206,7 +208,7 @@ public final class MovementModifierNodesGameTest {
                         + queue.getInputsById().keySet(),
                 queue.getInputsById()
                         .keySet()
-                        .containsAll(java.util.List.of(
+                        .containsAll(List.of(
                                 pin("speedScale"), pin("accelerationScale"), pin("jumpScale"), pin("gameplayTags"))));
 
         GraphAuthoring.setOption(queue, MODIFIER, ScaledTurnModifier.TYPE.id());
@@ -240,9 +242,9 @@ public final class MovementModifierNodesGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aKindsSettingsAreNotNodesOfTheirOwn(GameTestHelper helper) {
-        java.util.List<Member> offered = new java.util.ArrayList<>();
+        List<Member> offered = new ArrayList<>();
         ScriptMembers.byCategory(EsScriptGraph.class).values().forEach(offered::addAll);
-        java.util.List<Member> leaked = offered.stream()
+        List<Member> leaked = offered.stream()
                 .filter(member -> MovementModifier.class.isAssignableFrom(member.owner()))
                 .toList();
         assertTrue(helper, "none of a modifier's own: " + leaked, leaked.isEmpty());

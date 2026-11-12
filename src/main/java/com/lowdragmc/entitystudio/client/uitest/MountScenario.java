@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.render.RenderPath;
+import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -11,6 +13,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 
@@ -129,13 +132,9 @@ public class MountScenario implements UIScenario {
 
         s.group("the pig is still a pig", g -> g.check("it is alive and still a pig", ctx -> {
                     Entity pig = pig(ctx);
-                    return pig != null && pig.isAlive() && pig.getType() == net.minecraft.world.entity.EntityType.PIG;
+                    return pig != null && pig.isAlive() && pig.getType() == EntityType.PIG;
                 })
-                .check(
-                        "nothing fell back to CPU skinning",
-                        ctx -> com.lowdragmc.entitystudio.client.render.RenderPaths.total(
-                                        com.lowdragmc.entitystudio.client.render.RenderPath.CPU)
-                                == 0));
+                .check("nothing fell back to CPU skinning", ctx -> RenderPaths.total(RenderPath.CPU) == 0));
 
         assertTicksWhileOffScreen(s);
 
@@ -188,8 +187,7 @@ public class MountScenario implements UIScenario {
     private static void framePig(ScenarioBuilder s) {
         s.server("frame the pig", sc -> {
             for (var entity : sc.level().getEntities().getAll()) {
-                if (entity.getType() == net.minecraft.world.entity.EntityType.PIG
-                        && entity.distanceToSqr(sc.player()) < 100) {
+                if (entity.getType() == EntityType.PIG && entity.distanceToSqr(sc.player()) < 100) {
                     // yaw 90 faces -X, which looks back at the subject from +X
                     sc.player().connection.teleport(entity.getX() + 4, entity.getY() + 1.2, entity.getZ(), 90f, 10f);
                     return;
@@ -283,7 +281,7 @@ public class MountScenario implements UIScenario {
             return null;
         }
         for (Entity entity : level.entitiesForRendering()) {
-            if (entity.getType() != net.minecraft.world.entity.EntityType.PIG) {
+            if (entity.getType() != EntityType.PIG) {
                 continue;
             }
             boolean isFar = entity.distanceToSqr(player) > 100;

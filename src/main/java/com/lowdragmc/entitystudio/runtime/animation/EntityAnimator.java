@@ -5,6 +5,10 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import java.util.ArrayList;
+import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One entity's animation state (design doc 16 §3).
@@ -38,7 +42,7 @@ public final class EntityAnimator {
      * exactly Unreal's pair and exactly the direction Unreal lerps in
      * ({@code SkeletalMeshComponent.cpp:3262} — displayed towards cached, not the reverse).
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private LocalPose targetPose;
 
     public EntityAnimator(AnimGraphBinding binding) {
@@ -156,7 +160,7 @@ public final class EntityAnimator {
      *             an editor preview, a test, or anything else with no measured size on screen
      * @return whether the displayed pose changed
      */
-    public boolean advanceFrame(float dt, @org.jetbrains.annotations.Nullable ESUpdateRate rate) {
+    public boolean advanceFrame(float dt, @Nullable ESUpdateRate rate) {
         boolean update = rate == null || rate.shouldUpdate();
         boolean evaluate = rate == null || rate.shouldEvaluate();
         // ⚠️ Asked as its own question, not inferred from the alpha being 1. On the last frame before
@@ -172,14 +176,14 @@ public final class EntityAnimator {
         } else if (!trailing) {
             return false;
         }
-        long poseStart = com.lowdragmc.entitystudio.runtime.StudioProfiler.begin();
+        long poseStart = StudioProfiler.begin();
         if (trailing) {
             // nlerp on the shorter arc per joint, which is what LerpBoneTransforms does — a
             // component-wise lerp of the quaternions would shorten the arm as it swung
             localPose.blendWith(target(), rate.interpolationAlpha());
         }
         modelPose.computeFrom(binding.skeleton(), localPose);
-        com.lowdragmc.entitystudio.runtime.StudioProfiler.endPose(poseStart);
+        StudioProfiler.endPose(poseStart);
         return true;
     }
 
@@ -225,7 +229,7 @@ public final class EntityAnimator {
     private void applyContextToLinkedLayers() {
         if (linkedSinks == null || linkGeneration != instance.linkGeneration()) {
             linkGeneration = instance.linkGeneration();
-            linkedSinks = new java.util.ArrayList<>();
+            linkedSinks = new ArrayList<>();
             collectLinkedSinks(instance, linkedSinks);
         }
         for (AnimContext.ParameterSink linked : linkedSinks) {
@@ -233,15 +237,15 @@ public final class EntityAnimator {
         }
     }
 
-    private static void collectLinkedSinks(AnimGraphInstance from, java.util.List<AnimContext.ParameterSink> out) {
+    private static void collectLinkedSinks(AnimGraphInstance from, List<AnimContext.ParameterSink> out) {
         for (AnimGraphInstance linked : from.linkedInstances()) {
             out.add(new InstanceSink(linked));
             collectLinkedSinks(linked, out); // cycles are refused at link time
         }
     }
 
-    @org.jetbrains.annotations.Nullable
-    private java.util.List<AnimContext.ParameterSink> linkedSinks;
+    @Nullable
+    private List<AnimContext.ParameterSink> linkedSinks;
 
     private int linkGeneration = -1;
 
@@ -273,7 +277,7 @@ public final class EntityAnimator {
         }
 
         @Override
-        public void setRef(int index, @org.jetbrains.annotations.Nullable Object value) {
+        public void setRef(int index, @Nullable Object value) {
             instance.setRef(index, value);
         }
     }

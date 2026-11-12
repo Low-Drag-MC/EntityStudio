@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
+import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -23,8 +26,8 @@ class MovePredictorTest {
     /** The same table a character mover builds, so the modes under test are the shipped ones. */
     private static ModeTable modes() {
         ModeTable table = new ModeTable();
-        table.put(new com.lowdragmc.entitystudio.core.movement.modes.WalkingMode());
-        table.put(new com.lowdragmc.entitystudio.core.movement.modes.FallingMode());
+        table.put(new WalkingMode());
+        table.put(new FallingMode());
         table.starting(MovementModes.FALLING);
         return table;
     }
@@ -141,8 +144,7 @@ class MovePredictorTest {
 
         MoveState slowed = new MoveState();
         slowed.modeId = MovementModes.WALKING;
-        slowed.modifiers.queue(
-                ScaledSpeedModifier.of(0.25f, -1f).tagged(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("mud")));
+        slowed.modifiers.queue(ScaledSpeedModifier.of(0.25f, -1f).tagged(GameplayTag.of("mud")));
         slowed.modifiers.flush(DT, () -> slowed);
         MoveTrajectory slowWay = new MoveTrajectory(8);
         MovePredictor.predict(slowed, input, env, settings, modes(), DT, 8, new MovePredictor.Scratch(), slowWay);

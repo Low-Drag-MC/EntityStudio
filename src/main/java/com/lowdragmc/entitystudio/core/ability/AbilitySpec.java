@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.core.ability;
 
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import java.util.*;
+import org.jetbrains.annotations.Nullable;
+
 /**
  * One ability, as granted to one body — Unreal's {@code FGameplayAbilitySpec} ({@code GameplayAbilitySpec.h:168}).
  * {@link AbilityDef} is the shared asset; this is one body's mutable grant of it: level, input, whether it is running.
@@ -98,35 +104,35 @@ public final class AbilitySpec {
     }
 
     /** See {@link #dynamicAbilityTriggers}. */
-    private java.util.List<AbilityTrigger> dynamicAbilityTriggers = java.util.List.of();
+    private List<AbilityTrigger> dynamicAbilityTriggers = List.of();
 
     /**
      * The triggers this grant has beyond its ability's own — Unreal's {@code DynamicAbilityTriggers}
      * ({@code GameplayAbilitySpec.h}), registered with the asset's as it is given
      * ({@code AbilitySystemComponent_Abilities.cpp:577-578}) and told to the owner's client with the grant.
      */
-    public java.util.List<AbilityTrigger> dynamicAbilityTriggers() {
+    public List<AbilityTrigger> dynamicAbilityTriggers() {
         return dynamicAbilityTriggers;
     }
 
     /** Set as it is granted — the grant's are read from then on, as Unreal registers them only as it is given. */
-    public void setDynamicAbilityTriggers(@org.jetbrains.annotations.Nullable java.util.List<AbilityTrigger> triggers) {
-        this.dynamicAbilityTriggers = triggers == null ? java.util.List.of() : java.util.List.copyOf(triggers);
+    public void setDynamicAbilityTriggers(@Nullable List<AbilityTrigger> triggers) {
+        this.dynamicAbilityTriggers = triggers == null ? List.of() : List.copyOf(triggers);
     }
 
     /** See {@link #comboTriggers}. */
-    private java.util.List<AbilityTrigger> comboTriggers = java.util.List.of();
+    private List<AbilityTrigger> comboTriggers = List.of();
 
     /**
      * Ours (doc 57 §11.4): the triggers its ability's combo graph gives it — a gameplay event for every input the graph's
      * links take — read off the graph as the grant arrives, on each side.
      */
-    public java.util.List<AbilityTrigger> comboTriggers() {
+    public List<AbilityTrigger> comboTriggers() {
         return comboTriggers;
     }
 
-    public void setComboTriggers(@org.jetbrains.annotations.Nullable java.util.List<AbilityTrigger> triggers) {
-        this.comboTriggers = triggers == null ? java.util.List.of() : java.util.List.copyOf(triggers);
+    public void setComboTriggers(@Nullable List<AbilityTrigger> triggers) {
+        this.comboTriggers = triggers == null ? List.of() : List.copyOf(triggers);
     }
 
     /**
@@ -134,13 +140,12 @@ public final class AbilitySpec {
      * both of ({@code RegisterAbilityTriggers}, {@code AbilitySystemComponent_Abilities.cpp:577-578}) — then its combo
      * graph's ({@link #comboTriggers}).
      */
-    public java.util.List<AbilityTrigger> triggers() {
-        java.util.List<AbilityTrigger> own = def.settings().triggers();
+    public List<AbilityTrigger> triggers() {
+        List<AbilityTrigger> own = def.settings().triggers();
         if (dynamicAbilityTriggers.isEmpty() && comboTriggers.isEmpty()) {
             return own;
         }
-        java.util.List<AbilityTrigger> all =
-                new java.util.ArrayList<>(own.size() + dynamicAbilityTriggers.size() + comboTriggers.size());
+        List<AbilityTrigger> all = new ArrayList<>(own.size() + dynamicAbilityTriggers.size() + comboTriggers.size());
         all.addAll(own);
         all.addAll(dynamicAbilityTriggers);
         all.addAll(comboTriggers);
@@ -158,7 +163,7 @@ public final class AbilitySpec {
     // ---- what the grant puts into the effects its ability makes (doc 33 §36.1) ----
 
     /** See {@link #sourceObject}. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private java.lang.ref.WeakReference<Object> sourceObject;
 
     /**
@@ -169,16 +174,16 @@ public final class AbilitySpec {
      * when it can cross the wire. Null for none, and once it is gone
      * ({@link com.lowdragmc.entitystudio.core.effects.EffectContext#liveSource}).
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public Object sourceObject() {
-        return com.lowdragmc.entitystudio.core.effects.EffectContext.liveSource(sourceObject);
+        return EffectContext.liveSource(sourceObject);
     }
 
     /**
      * Set as it is granted, or told. A later change reaches the owner's client once the grant is marked changed
      * ({@code AbilitySystemComponent.markAbilitySpecDirty}). ⚠️ Held weakly: something somebody else keeps alive.
      */
-    public void setSourceObject(@org.jetbrains.annotations.Nullable Object source) {
+    public void setSourceObject(@Nullable Object source) {
         this.sourceObject = source == null ? null : new java.lang.ref.WeakReference<>(source);
     }
 
@@ -186,13 +191,12 @@ public final class AbilitySpec {
      * The reference {@link #sourceObject} is read through — a new one each time it is set. The wire encoding is cached
      * against it, so a source removed or collected later does not change what was sent.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public java.lang.ref.WeakReference<Object> sourceObjectReference() {
         return sourceObject;
     }
 
-    private final com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicSpecSourceTags =
-            new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+    private final GameplayTagContainer dynamicSpecSourceTags = new GameplayTagContainer();
 
     /**
      * Tags every effect this grant's ability makes carries as its source's — Unreal's {@code GetDynamicSpecSourceTags}
@@ -200,19 +204,18 @@ public final class AbilitySpec {
      * the grant changed ({@code AbilitySystemComponent.markAbilitySpecDirty}). Only the effects' source tags — no query
      * or block reads them as the ability's own, in Unreal either.
      */
-    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicSpecSourceTags() {
+    public GameplayTagContainer dynamicSpecSourceTags() {
         return dynamicSpecSourceTags;
     }
 
-    private final java.util.Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> setByCallerTagMagnitudes =
-            new java.util.LinkedHashMap<>(0);
+    private final Map<GameplayTag, Float> setByCallerTagMagnitudes = new LinkedHashMap<>(0);
 
     /**
      * The set-by-caller numbers every effect this grant's ability makes starts with — Unreal's
      * {@code SetByCallerTagMagnitudes} ({@code GameplayAbilitySpec.h:271-272}). Changed in place. ⚠️ Not told to the
      * owner's client, as Unreal's is not replicated: a client's prediction makes its effects without them.
      */
-    public java.util.Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> setByCallerTagMagnitudes() {
+    public Map<GameplayTag, Float> setByCallerTagMagnitudes() {
         return setByCallerTagMagnitudes;
     }
 
@@ -228,23 +231,20 @@ public final class AbilitySpec {
             AbilityDef ability,
             int level,
             int inputId,
-            @org.jetbrains.annotations.Nullable Object sourceObject,
-            com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicSpecSourceTags,
-            java.util.Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> setByCallerTagMagnitudes,
-            java.util.List<AbilityTrigger> dynamicAbilityTriggers) {
+            @Nullable Object sourceObject,
+            GameplayTagContainer dynamicSpecSourceTags,
+            Map<GameplayTag, Float> setByCallerTagMagnitudes,
+            List<AbilityTrigger> dynamicAbilityTriggers) {
 
         public Grant {
             level = Math.max(1, level);
             inputId = inputId < 0 ? NO_INPUT : inputId;
-            dynamicSpecSourceTags = dynamicSpecSourceTags == null
-                    ? new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer()
-                    : dynamicSpecSourceTags.copy();
+            dynamicSpecSourceTags =
+                    dynamicSpecSourceTags == null ? new GameplayTagContainer() : dynamicSpecSourceTags.copy();
             setByCallerTagMagnitudes = setByCallerTagMagnitudes == null
-                    ? java.util.Map.of()
-                    : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(setByCallerTagMagnitudes));
-            dynamicAbilityTriggers = dynamicAbilityTriggers == null
-                    ? java.util.List.of()
-                    : java.util.List.copyOf(dynamicAbilityTriggers);
+                    ? Map.of()
+                    : Collections.unmodifiableMap(new LinkedHashMap<>(setByCallerTagMagnitudes));
+            dynamicAbilityTriggers = dynamicAbilityTriggers == null ? List.of() : List.copyOf(dynamicAbilityTriggers);
         }
 
         /** {@code ability} at level 1, on no input, from nothing — Unreal's spec constructor's defaults. */
@@ -274,7 +274,7 @@ public final class AbilitySpec {
                     dynamicAbilityTriggers);
         }
 
-        public Grant withSourceObject(@org.jetbrains.annotations.Nullable Object source) {
+        public Grant withSourceObject(@Nullable Object source) {
             return new Grant(
                     ability,
                     level,
@@ -285,21 +285,17 @@ public final class AbilitySpec {
                     dynamicAbilityTriggers);
         }
 
-        public Grant withDynamicSpecSourceTags(
-                @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags) {
+        public Grant withDynamicSpecSourceTags(@Nullable GameplayTagContainer tags) {
             return new Grant(
                     ability, level, inputId, sourceObject, tags, setByCallerTagMagnitudes, dynamicAbilityTriggers);
         }
 
-        public Grant withSetByCallerTagMagnitudes(
-                @org.jetbrains.annotations.Nullable
-                        java.util.Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> magnitudes) {
+        public Grant withSetByCallerTagMagnitudes(@Nullable Map<GameplayTag, Float> magnitudes) {
             return new Grant(
                     ability, level, inputId, sourceObject, dynamicSpecSourceTags, magnitudes, dynamicAbilityTriggers);
         }
 
-        public Grant withDynamicAbilityTriggers(
-                @org.jetbrains.annotations.Nullable java.util.List<AbilityTrigger> triggers) {
+        public Grant withDynamicAbilityTriggers(@Nullable List<AbilityTrigger> triggers) {
             return new Grant(
                     ability, level, inputId, sourceObject, dynamicSpecSourceTags, setByCallerTagMagnitudes, triggers);
         }

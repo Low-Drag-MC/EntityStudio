@@ -1,10 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import com.lowdragmc.entitystudio.core.movement.graph.GraphLayeredMove;
+import java.util.*;
 import java.util.function.Supplier;
 
 /**
@@ -62,7 +59,7 @@ public final class LayeredMoves {
         // ⚠️ ONE kind for every graph an author writes — see GraphLayeredMove's class note. A kind
         // per asset would put the library into the wire index, and the two ends deliberately hold
         // different libraries.
-        touch(com.lowdragmc.entitystudio.core.movement.graph.GraphLayeredMove.TYPE);
+        touch(GraphLayeredMove.TYPE);
     }
 
     /** Forces a type's declaring class to initialise, which is what registers it. */
@@ -82,11 +79,11 @@ public final class LayeredMoves {
      * test happened to touch; asking it "is this kind registered?" would answer yes for a kind
      * nobody had listed, and the guard would pass while the bug it exists for was still there.
      */
-    public static synchronized java.util.Set<String> bootstrapped() {
-        return java.util.Set.copyOf(bootstrapped);
+    public static synchronized Set<String> bootstrapped() {
+        return Set.copyOf(bootstrapped);
     }
 
-    private static final java.util.Set<String> bootstrapped = new java.util.LinkedHashSet<>();
+    private static final Set<String> bootstrapped = new LinkedHashSet<>();
 
     @SuppressWarnings("unchecked")
     public static synchronized <T extends LayeredMove> LayeredMoveType<T> register(String id, Supplier<T> factory) {

@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ObjIntConsumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -264,7 +265,7 @@ public final class GameplayTagCountContainer {
     }
 
     /** Visits each explicit tag with its own count. */
-    public void forEachExplicit(java.util.function.ObjIntConsumer<GameplayTag> visitor) {
+    public void forEachExplicit(ObjIntConsumer<GameplayTag> visitor) {
         for (var entry : explicit.object2IntEntrySet()) {
             visitor.accept(entry.getKey(), entry.getIntValue());
         }

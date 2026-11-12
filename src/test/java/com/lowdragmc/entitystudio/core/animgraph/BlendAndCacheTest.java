@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** v1b batch 1: Blend Poses by Bool/Int (timed fades, reset-on-activation) and pose caches. */
@@ -206,7 +207,7 @@ public class BlendAndCacheTest {
         AnimGraphInstance inst = instance(g.build(), linearX("ramp", "spine", 0f, 10f, 2f, true));
         inst.update(0.1f); // primes the cache's gate
         inst.update(0.1f); // the cache pass runs the machine
-        assertEquals(java.util.List.of("Idle"), inst.activeStateNames(), "the cached machine ran this frame");
+        assertEquals(List.of("Idle"), inst.activeStateNames(), "the cached machine ran this frame");
         assertEquals("Idle", inst.activeStateName());
     }
 

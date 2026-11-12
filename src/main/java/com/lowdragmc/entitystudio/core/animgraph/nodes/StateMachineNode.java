@@ -8,6 +8,9 @@ import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 
@@ -156,7 +159,7 @@ public final class StateMachineNode extends AnimNode {
 
         Transition push() {
             if (transitionCount == transitions.length) {
-                transitions = java.util.Arrays.copyOf(transitions, transitions.length * 2);
+                transitions = Arrays.copyOf(transitions, transitions.length * 2);
                 for (int i = transitionCount; i < transitions.length; i++) {
                     transitions[i] = new Transition();
                 }
@@ -215,14 +218,14 @@ public final class StateMachineNode extends AnimNode {
         s.current = sm.entryState;
         s.started = false;
         s.transitionCount = 0;
-        java.util.Arrays.fill(s.stateTime, 0f);
+        Arrays.fill(s.stateTime, 0f);
         if (s.resumed != null) {
-            java.util.Arrays.fill(s.resumed, false);
+            Arrays.fill(s.resumed, false);
         }
         if (s.lastEntry != null) {
             // ⚠️ Far enough in the past that a de-bounce cannot block the FIRST entry into a state:
             // a fresh machine has never been anywhere, and "never" must not read as "just now".
-            java.util.Arrays.fill(s.lastEntry, Double.NEGATIVE_INFINITY);
+            Arrays.fill(s.lastEntry, Double.NEGATIVE_INFINITY);
         }
         s.clock = 0d;
     }
@@ -301,12 +304,12 @@ public final class StateMachineNode extends AnimNode {
      * The crossfades in flight, oldest first — what a state machine canvas lights up, Unreal's
      * {@code IsTransitionActive} ({@code SGraphNodeAnimTransition.cpp:411}).
      */
-    public java.util.List<ActiveTransition> activeTransitions(AnimGraphInstance instance) {
+    public List<ActiveTransition> activeTransitions(AnimGraphInstance instance) {
         State s = state(instance);
         if (s.transitionCount == 0) {
-            return java.util.List.of();
+            return List.of();
         }
-        java.util.List<ActiveTransition> active = new java.util.ArrayList<>(s.transitionCount);
+        List<ActiveTransition> active = new ArrayList<>(s.transitionCount);
         for (int i = 0; i < s.transitionCount; i++) {
             Transition t = s.transitions[i];
             active.add(new ActiveTransition(t.previous, t.next, t.alpha, t.elapsed, t.duration));
@@ -372,7 +375,7 @@ public final class StateMachineNode extends AnimNode {
             //
             // Once a frame each, as Unreal's StatesUpdated keeps it: a state two crossfades hold —
             // the one turned back to — would otherwise play twice as fast.
-            java.util.Arrays.fill(s.marks, false);
+            Arrays.fill(s.marks, false);
             for (int i = 0; i < s.transitionCount; i++) {
                 Transition t = s.transitions[i];
                 updateOnce(instance, s, t.previous, weight, dt);
@@ -427,7 +430,7 @@ public final class StateMachineNode extends AnimNode {
         int retiring = newestFinished + 1;
         // the states that leave with them — every one they held but the one the machine is in and
         // the ones a crossfade still running holds (Unreal's "Fully Blended Out", :535-546, :561-577)
-        java.util.Arrays.fill(s.marks, false);
+        Arrays.fill(s.marks, false);
         s.marks[s.current] = true;
         for (int i = retiring; i < s.transitionCount; i++) {
             s.marks[s.transitions[i].previous] = true;
@@ -631,7 +634,7 @@ public final class StateMachineNode extends AnimNode {
         if (duration <= 0f) {
             // a hard cut: everything in flight goes with it, now — Unreal builds an entry of 0 and
             // completes it on the same update, and the newest completing retires every older one
-            java.util.Arrays.fill(s.marks, false);
+            Arrays.fill(s.marks, false);
             s.marks[target] = true;
             for (int i = 0; i < s.transitionCount; i++) {
                 exitOnce(instance, s, s.transitions[i].previous);

@@ -6,11 +6,17 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.entity.projectile.Snowball;
@@ -88,10 +94,9 @@ public final class TurnedBodyVanillaGameTest {
      * which the level runs on its own schedule. Three test ticks once read a body the level had not ticked yet, and
      * went red wherever the batch's layout put the test.
      */
-    private static void tickedSince(net.minecraft.world.entity.Entity body, int placed) {
+    private static void tickedSince(Entity body, int placed) {
         if (body.tickCount <= placed) {
-            throw new net.minecraft.gametest.framework.GameTestAssertException(
-                    "the level has not ticked the body since the water went in");
+            throw new GameTestAssertException("the level has not ticked the body since the water went in");
         }
     }
 
@@ -111,8 +116,7 @@ public final class TurnedBodyVanillaGameTest {
                 helper.setBlock(new BlockPos(0, y, z), Blocks.STONE);
             }
         }
-        var body = helper.spawn(
-                com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 4, 3));
+        var body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 4, 3));
         MovementComponent mover = MoverPrefabs.give(body);
         mover.setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));
         for (int i = 0; i < 40; i++) {
@@ -210,8 +214,8 @@ public final class TurnedBodyVanillaGameTest {
         var player = helper.makeMockServerPlayerInLevel();
         try {
             player.setPos(helper.absoluteVec(new Vec3(3.5, 4.0, 3.5)));
-            var mover = new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent();
-            mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(player));
+            var mover = new CharacterMovementComponent();
+            mover.setTarget(new EntityMovementTarget(player));
             mover.setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));
             for (int i = 0; i < 40; i++) {
                 mover.tickMovement();
@@ -268,10 +272,7 @@ public final class TurnedBodyVanillaGameTest {
         assertTrue(helper, "seated up the mount's up, out from the wall: " + seat, seat.x > 0.5);
         assertEq(helper, "and not up the world", 0.0, seat.y, 1e-6);
         assertEq(helper, "nor along the wall", 0.0, seat.z, 1e-6);
-        assertTrue(
-                helper,
-                "in the mount's frame",
-                com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(rider).esBodyFrame() == mover);
+        assertTrue(helper, "in the mount's frame", IESEntity.of(rider).esBodyFrame() == mover);
         Vec3 eyes = rider.getEyePosition().subtract(rider.position());
         assertTrue(
                 helper,

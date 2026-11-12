@@ -11,8 +11,10 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.ReadoutConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -148,11 +150,11 @@ public class ObserveBoneEditorNode extends SkeletalControlEditorNode {
      * copy is frozen whenever its branch is not the one running.
      */
     @Nullable
-    private ObserveBoneNode liveNode(AnimGraphInstance instance, java.util.UUID uid) {
+    private ObserveBoneNode liveNode(AnimGraphInstance instance, UUID uid) {
         CompiledAnimGraph graph = instance.binding().graph();
         if (graph != liveGraph) {
             liveGraph = graph;
-            List<ObserveBoneNode> found = new java.util.ArrayList<>();
+            List<ObserveBoneNode> found = new ArrayList<>();
             for (var node : graph.debugNodes(uid)) {
                 if (node instanceof ObserveBoneNode observe) {
                     found.add(observe);
@@ -174,7 +176,7 @@ public class ObserveBoneEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected List<String> ownExportedOptions() {
-        List<String> ids = new java.util.ArrayList<>(List.of("bone"));
+        List<String> ids = new ArrayList<>(List.of("bone"));
         ids.addAll(rows.optionIds(SETTINGS_FIELDS));
         return ids;
     }

@@ -23,6 +23,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -79,9 +80,7 @@ public class WallWalkScenario implements UIScenario {
                     player.getAbilities().flying = false;
                     player.onUpdateAbilities();
                     var ground = sc.level()
-                            .getHeightmapPos(
-                                    net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                                    player.blockPosition());
+                            .getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, player.blockPosition());
                     player.connection.teleport(player.getX(), ground.getY(), player.getZ(), 0f, 0f);
                     player.setDeltaMovement(0, 0, 0);
                     BlockPos feet = BlockPos.containing(player.getX(), ground.getY(), player.getZ());

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
+import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,13 +46,13 @@ public final class BuiltInPrefabs {
     public static synchronized void bootstrap() {
         // Named rather than scanned, like LayeredMoves.bootstrap: an annotation scan needs the mod
         // list, and a list somebody has to edit is a list that fails loudly when they forget.
-        com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers.register();
+        TemporaryMovers.register();
         // The world-UI example (doc 40). Both sides, like everything here: the server builds the
         // tree for the mount and a client that had never loaded the class would end up with a mount
         // the server has and it does not.
         HealthBarPrefab.register();
         // Unreal's native target actor classes (doc 41 §17.10.9): Wait Target Data spawns them on either side
-        com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses.register();
+        TargetActorClasses.register();
     }
 
     /**

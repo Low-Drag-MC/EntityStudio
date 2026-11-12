@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -740,8 +741,7 @@ public final class StateTreeEditorBindings {
      * struct name: the same each time, and no node's.
      */
     public static UUID functionTemplateId(StateTreeNodeTypes.Type type) {
-        return UUID.nameUUIDFromBytes(
-                ("Property Functions/" + type.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return UUID.nameUUIDFromBytes(("Property Functions/" + type.id()).getBytes(StandardCharsets.UTF_8));
     }
 
     /**

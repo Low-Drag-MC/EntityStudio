@@ -27,6 +27,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
@@ -270,7 +271,7 @@ public class ESObjectInspector implements IConfigurable {
         ArrayConfiguratorGroup<?> pickedList = null;
         int picked = -1;
         for (UIElement at = target; at != null && at != componentGroup; at = at.getParent()) {
-            overText |= at instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+            overText |= at instanceof TextField;
             if (at instanceof ArrayConfiguratorGroup<?>.ItemConfigurator item) {
                 row = item;
             }

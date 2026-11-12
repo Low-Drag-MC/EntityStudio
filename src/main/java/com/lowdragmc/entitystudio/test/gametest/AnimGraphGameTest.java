@@ -2,51 +2,68 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
+import com.google.gson.JsonParser;
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
+import com.lowdragmc.entitystudio.core.animdynamics.*;
+import com.lowdragmc.entitystudio.core.animgraph.*;
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.core.animgraph.compile.SettingsOptions;
+import com.lowdragmc.entitystudio.core.animgraph.control.*;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.SyncRole;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.*;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimAssetNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.*;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleContextEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.*;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
+import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.PinnableValue;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.LerpNode;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.InputOutputPortsNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * GameTests for the animation graph editor stack — everything JUnit cannot reach because node
@@ -82,7 +99,7 @@ public final class AnimGraphGameTest {
 
         assertTrue(helper, "unpinned, the clip is a setting and nothing else", inputPort(player, "clip") == null);
 
-        setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, ""));
+        setOption(player, "clip", new PinnableValue<>(true, ""));
         player.defineNode();
 
         var port = inputPort(player, "clip");
@@ -90,11 +107,10 @@ public final class AnimGraphGameTest {
         assertEq(
                 helper,
                 "and it carries the Clip asset kind's own type",
-                com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
-                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP),
+                EsAssetTypeHandles.of(ESAssetKinds.CLIP),
                 port.getDataTypeHandle());
 
-        setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(false, ""));
+        setOption(player, "clip", new PinnableValue<>(false, ""));
         player.defineNode();
         assertTrue(helper, "and turning it off takes the port away again", inputPort(player, "clip") == null);
         helper.succeed();
@@ -117,8 +133,7 @@ public final class AnimGraphGameTest {
     public static void aPinnedSettingCompilesFromItsPort(GameTestHelper helper) {
         AnimGraph graph = new AnimGraph(true);
         var player = addNode(graph.graphModel, SequencePlayerEditorNode.class);
-        setOption(
-                player, "clip", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, "from_the_option"));
+        setOption(player, "clip", new PinnableValue<>(true, "from_the_option"));
         player.defineNode();
         setInputConstant(player, "clip", "from_the_port");
 
@@ -143,16 +158,14 @@ public final class AnimGraphGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSettingPinnedFromTheStartCompilesTheValueWritten(GameTestHelper helper) {
         AnimGraph graph = new AnimGraph(true);
-        var pick = addNode(
-                graph.graphModel,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.ByBool.class);
+        var pick = addNode(graph.graphModel, BlendByEditorNodes.ByBool.class);
         assertTrue(helper, "the blend times start as pins", inputPort(pick, "trueBlendTime") != null);
         setOption(pick, "trueBlendTime", 0.15f);
         setOption(pick, "falseBlendTime", 0.3f);
         assertTrue(helper, "and stay pins once written", inputPort(pick, "trueBlendTime") != null);
 
         var ir = AnimGraphFrontend.translate(blueprint(graph));
-        com.lowdragmc.entitystudio.core.animgraph.ir.IRNode blend = null;
+        IRNode blend = null;
         for (var node : ir.nodes()) {
             if ("anim.blend_bool".equals(node.typeId())) {
                 blend = node;
@@ -178,17 +191,15 @@ public final class AnimGraphGameTest {
     public static void aReferenceVariableGetsAGetterInAPoseGraph(GameTestHelper helper) {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = blueprint(main);
-        var clipHandle = com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
-                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP);
+        var clipHandle = EsAssetTypeHandles.of(ESAssetKinds.CLIP);
         var walk = blueprint.addVariable(clipHandle);
         blueprint.renameVariable(walk, "Walk");
         blueprint.refreshVariableTypedNodes();
 
-        var getter = com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes.create(
-                main.graphModel, walk, new Vector2f(0, 0), false);
+        var getter = AbpVariableNodes.create(main.graphModel, walk, new Vector2f(0, 0), false);
         assertTrue(helper, "the drop made a getter rather than doing nothing", getter != null);
 
-        com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle out = null;
+        TypeHandle out = null;
         for (var port : getter.getOutputPorts()) {
             if ("out".equals(port.getPortId())) {
                 out = port.getDataTypeHandle();
@@ -199,7 +210,7 @@ public final class AnimGraphGameTest {
         // the other end: a pinned Sequence Player's clip port, which must be the same handle or
         // nothing an author drags will ever connect
         var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
-        setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, ""));
+        setOption(player, "clip", new PinnableValue<>(true, ""));
         player.defineNode();
         var port = inputPort(player, "clip");
         assertTrue(helper, "the pinned player has a clip port", port != null);
@@ -225,22 +236,20 @@ public final class AnimGraphGameTest {
     public static void aClipVariableDrivesThePlayerAtRuntime(GameTestHelper helper) {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = blueprint(main);
-        var walk = blueprint.addVariable(com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
-                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP));
+        var walk = blueprint.addVariable(EsAssetTypeHandles.of(ESAssetKinds.CLIP));
         blueprint.renameVariable(walk, "Walk");
         blueprint.refreshVariableTypedNodes();
 
         var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
-        setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, "never_played"));
+        setOption(player, "clip", new PinnableValue<>(true, "never_played"));
         player.defineNode();
-        var getter = com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes.create(
-                main.graphModel, walk, new Vector2f(-200, 0), false);
+        var getter = AbpVariableNodes.create(main.graphModel, walk, new Vector2f(-200, 0), false);
         assertTrue(helper, "the Clip variable made a getter", getter != null);
         wire(main.graphModel, getter, "out", player, "clip");
         wire(main.graphModel, player, "pose", findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "driven clip");
-        com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance instance =
+        AnimGraphInstance instance =
                 instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 7f, 1f, true));
         int lane = instance.refIndex("Walk");
         assertTrue(helper, "the Clip variable has a reference lane", lane >= 0);
@@ -285,7 +294,7 @@ public final class AnimGraphGameTest {
 
         var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
         setOption(player, "clip", "a");
-        setOption(player, "startPosition", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, 0.1f));
+        setOption(player, "startPosition", new PinnableValue<>(true, 0.1f));
         player.defineNode();
         NodeModel start = addNode(main.graphModel, GetVariableEditorNodes.GetFloat.class, new Vector2f(-200, 0));
         setOption(start, "var", "Start");
@@ -342,13 +351,10 @@ public final class AnimGraphGameTest {
 
         var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
         setOption(player, "clip", "a");
-        var look = addNode(
-                main.graphModel,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.class,
-                new Vector2f(200, 0));
+        var look = addNode(main.graphModel, LookAtEditorNode.class, new Vector2f(200, 0));
         assertTrue(helper, "unpinned, the setting has no port", inputPort(look, "lookAtClamp") == null);
-        setOption(look, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
-        setOption(look, "lookAtClamp", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, 120f));
+        setOption(look, "bone", BoneName.of("spine"));
+        setOption(look, "lookAtClamp", new PinnableValue<>(true, 120f));
         look.defineNode();
         assertTrue(helper, "pinned, it is a float port", inputPort(look, "lookAtClamp") != null);
         NodeModel clamp = addNode(main.graphModel, GetVariableEditorNodes.GetFloat.class, new Vector2f(0, 200));
@@ -360,24 +366,19 @@ public final class AnimGraphGameTest {
         CompiledAnimGraph compiled = compile(helper, blueprint, "wired look-at clamp");
         var instance = instantiate(compiled, constX("a", "spine", 1f, 4f, false));
         instance.update(1f / 20f);
-        com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode[] found =
-                new com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode[1];
+        LookAtNode[] found = new LookAtNode[1];
         compiled.mainRoot().visitSubtree(node -> {
-            if (node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode lookAt) {
+            if (node instanceof LookAtNode lookAt) {
                 found[0] = lookAt;
             }
         });
         assertTrue(helper, "the graph has its Look At", found[0] != null);
-        var settings =
-                (com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings) found[0].instanceSettings(instance);
+        var settings = (LookAtSettings) found[0].instanceSettings(instance);
         assertEq(helper, "the instance reads the variable, not the setting", 30f, settings.lookAtClamp, 1e-4f);
         assertEq(
                 helper, "and the compiled node's own table is untouched", 120f, found[0].settings().lookAtClamp, 1e-4f);
 
-        var warp = addNode(
-                main.graphModel,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode.class,
-                new Vector2f(400, 0));
+        var warp = addNode(main.graphModel, OrientationWarpingEditorNode.class, new Vector2f(400, 0));
         assertTrue(
                 helper, "Target Time is a pin from the start, as Unreal's is", inputPort(warp, "targetTime") != null);
         assertTrue(helper, "and so is the clip it looks ahead in", inputPort(warp, "currentClip") != null);
@@ -397,27 +398,19 @@ public final class AnimGraphGameTest {
         AnimationBlueprint blueprint = blueprint(main);
         var windVar = blueprint.addVariable(VarType.VECTOR);
         blueprint.renameVariable(windVar, "Wind");
-        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.write(
-                windVar, VarType.VECTOR, new float[] {1f, 2f, 3f});
+        EsVariableDefaults.write(windVar, VarType.VECTOR, new float[] {1f, 2f, 3f});
         blueprint.refreshVariableTypedNodes();
 
         var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
         setOption(player, "clip", "a");
-        var body = addNode(
-                main.graphModel,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RigidBodyEditorNode.class,
-                new Vector2f(200, 0));
+        var body = addNode(main.graphModel, RigidBodyEditorNode.class, new Vector2f(200, 0));
         assertTrue(helper, "External Force is a pin from the start", inputPort(body, "externalForce") != null);
         assertTrue(helper, "and World Alpha, hidden by default, is not", inputPort(body, "simSpaceWorldAlpha") == null);
         setOption(body, "simulationSpace", "WorldSpace");
-        setOption(
-                body, "simSpaceWorldAlpha", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(false, 0.5f));
-        setOption(body, "baseBoneRef", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        setOption(body, "simSpaceWorldAlpha", new PinnableValue<>(false, 0.5f));
+        setOption(body, "baseBoneRef", BoneName.of("spine"));
         setOption(body, "allowCCD", true);
-        setOption(
-                body,
-                "overridePhysicsAsset",
-                new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(false, "physics/braid.esphysics"));
+        setOption(body, "overridePhysicsAsset", new PinnableValue<>(false, "physics/braid.esphysics"));
         NodeModel wind = addNode(main.graphModel, GetVariableEditorNodes.GetVector.class, new Vector2f(0, 200));
         setOption(wind, "var", "Wind");
         wire(main.graphModel, player, "pose", body, "source");
@@ -427,15 +420,14 @@ public final class AnimGraphGameTest {
         CompiledAnimGraph compiled = compile(helper, blueprint, "rigid body");
         var instance = instantiate(compiled, constX("a", "spine", 1f, 4f, false));
         instance.update(1f / 20f);
-        var nodes = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode.class);
+        var nodes = instance.nodesOf(RigidBodyNode.class);
         assertTrue(helper, "the graph has its Rigid Body", nodes.size() == 1);
         var node = nodes.get(0);
-        var settings =
-                (com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySettings) node.instanceSettings(instance);
+        var settings = (RigidBodySettings) node.instanceSettings(instance);
         assertTrue(
                 helper,
                 "the instance reads the wind: " + settings.externalForce,
-                settings.externalForce.equals(new org.joml.Vector3f(1f, 2f, 3f), 1e-4f));
+                settings.externalForce.equals(new Vector3f(1f, 2f, 3f), 1e-4f));
         assertTrue(
                 helper,
                 "and the compiled node's own force is untouched: " + node.settings().externalForce,
@@ -443,8 +435,7 @@ public final class AnimGraphGameTest {
         assertTrue(
                 helper,
                 "the space arrived (an enum, by name)",
-                settings.simulationSpace
-                        == com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySimulationSpace.WorldSpace);
+                settings.simulationSpace == RigidBodySimulationSpace.WorldSpace);
         assertEq(helper, "World Alpha arrived", 0.5f, settings.simSpaceWorldAlpha, 1e-4f);
         assertEq(helper, "the base bone arrived", "spine", settings.baseBoneRef.name());
         assertTrue(helper, "Allow CCD arrived", settings.allowCCD);
@@ -474,7 +465,7 @@ public final class AnimGraphGameTest {
                 main.graphModel.getWireModels().size());
 
         for (boolean pinned : new boolean[] {true, false, true}) {
-            setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(pinned, "a"));
+            setOption(player, "clip", new PinnableValue<>(pinned, "a"));
             player.defineNode();
             assertEq(
                     helper,
@@ -482,8 +473,7 @@ public final class AnimGraphGameTest {
                     1,
                     main.graphModel.getWireModels().size());
         }
-        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(
-                AnimGraphFrontend.translate(blueprint(main)));
+        var result = AnimGraphCompiler.compile(AnimGraphFrontend.translate(blueprint(main)));
         assertTrue(
                 helper,
                 "and the player is still reachable: " + result.report().messages(),
@@ -508,7 +498,7 @@ public final class AnimGraphGameTest {
 
         var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
         setOption(player, "clip", "once");
-        setOption(player, "loop", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, "Once"));
+        setOption(player, "loop", new PinnableValue<>(true, "Once"));
         player.defineNode();
         NodeModel repeat = addNode(main.graphModel, GetVariableEditorNodes.GetBool.class, new Vector2f(-200, 0));
         setOption(repeat, "var", "Repeat");
@@ -571,28 +561,24 @@ public final class AnimGraphGameTest {
     public static void theClipAVariableWasDeclaredWithIsTheClipThatPlays(GameTestHelper helper) {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = blueprint(main);
-        var walk = blueprint.addVariable(com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
-                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP));
+        var walk = blueprint.addVariable(EsAssetTypeHandles.of(ESAssetKinds.CLIP));
         blueprint.renameVariable(walk, "Walk");
         // exactly what the blackboard's asset picker writes — the declaration's own constant
         walk.getInitializationModel().setValue("b");
         blueprint.refreshVariableTypedNodes();
 
         var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
-        setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, "never_played"));
+        setOption(player, "clip", new PinnableValue<>(true, "never_played"));
         player.defineNode();
-        var getter = com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes.create(
-                main.graphModel, walk, new Vector2f(-200, 0), false);
+        var getter = AbpVariableNodes.create(main.graphModel, walk, new Vector2f(-200, 0), false);
         wire(main.graphModel, getter, "out", player, "clip");
         wire(main.graphModel, player, "pose", findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
 
         // ⚠️ Through the SAVED asset, not straight off the document: the world loads a baked ir
         // segment, and a default that lived only in the editor's model would pass here and fail
         // there — which is half of what was reported ("保存后，在世界中 mount prefab 也没动画").
-        var ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.read(
-                com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
-                        AnimGraphFrontend.translate(blueprint)));
-        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(ir);
+        var ir = AnimGraphIRCodec.read(AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint)));
+        var result = AnimGraphCompiler.compile(ir);
         assertTrue(helper, "it compiles: " + result.report().errors(), result.success());
         // ⚠️⚠️ And QUIETLY. The getter is reached through the asset pin, which is the one path that
         // does not go through the expression compiler — so it was compiled correctly and then
@@ -617,19 +603,14 @@ public final class AnimGraphGameTest {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = blueprint(main);
         blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "X");
-        var which = blueprint.addVariable(com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
-                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLEND_SPACE));
+        var which = blueprint.addVariable(EsAssetTypeHandles.of(ESAssetKinds.BLEND_SPACE));
         blueprint.renameVariable(which, "Which");
         blueprint.refreshVariableTypedNodes();
 
         var player = addNode(main.graphModel, BlendSpacePlayerEditorNode.class);
-        setOption(
-                player,
-                "blendSpace",
-                new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, "never_played"));
+        setOption(player, "blendSpace", new PinnableValue<>(true, "never_played"));
         player.defineNode();
-        var getter = com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes.create(
-                main.graphModel, which, new Vector2f(-200, 0), false);
+        var getter = AbpVariableNodes.create(main.graphModel, which, new Vector2f(-200, 0), false);
         assertTrue(helper, "the Blend Space variable made a getter", getter != null);
         wire(main.graphModel, getter, "out", player, "blendSpace");
         NodeModel getX = addNode(main.graphModel, GetVariableEditorNodes.GetFloat.class, new Vector2f(-200, 120));
@@ -644,7 +625,7 @@ public final class AnimGraphGameTest {
                 null,
                 List.of(new BlendSpace.Sample("slow", 0f, 0f), new BlendSpace.Sample("fast", 100f, 0f)));
         var locomotion = locomotion();
-        var instance = com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(
+        var instance = AnimGraphBinding.bind(
                         compiled,
                         skeleton3(),
                         resolver(
@@ -692,15 +673,14 @@ public final class AnimGraphGameTest {
         blueprint.refreshVariableTypedNodes();
 
         var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
-        setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, "walk"));
+        setOption(player, "clip", new PinnableValue<>(true, "walk"));
         player.defineNode();
         var getter = addNode(main.graphModel, GetVariableEditorNodes.GetFloat.class, new Vector2f(-200, 0));
         setOption(getter, "var", "Speed");
         wire(main.graphModel, getter, "out", player, "clip");
         wire(main.graphModel, player, "pose", findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
 
-        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(
-                AnimGraphFrontend.translate(blueprint));
+        var result = AnimGraphCompiler.compile(AnimGraphFrontend.translate(blueprint));
         assertTrue(
                 helper,
                 "a Float variable on the Clip pin is refused: "
@@ -725,11 +705,10 @@ public final class AnimGraphGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void everyAnimNodeSettingIsAnInspectorRow(GameTestHelper helper) {
-        List<String> onTheNode = new java.util.ArrayList<>();
+        List<String> onTheNode = new ArrayList<>();
         int settings = 0;
         settings += collectNodeBodySettings(new AnimGraph(true), onTheNode);
-        settings += collectNodeBodySettings(
-                new com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph(true), onTheNode);
+        settings += collectNodeBodySettings(new AnimLayerGraph(true), onTheNode);
         settings += collectNodeBodySettings(new TransitionRuleGraph(true), onTheNode);
         settings += collectNodeBodySettings(new AnimStateMachineGraph(true), onTheNode);
         assertTrue(helper, "there are settings to check at all", settings > 20);
@@ -806,11 +785,10 @@ public final class AnimGraphGameTest {
                 // ⚠️ Unreal pins it (PinShownByDefault): a name, and a pin here is an ExprProgram over numbers
                 Map.entry("snapshotName", "a name; Unreal pins the Pose Snapshot's, and a pin here cannot carry one"));
 
-        List<String> undecided = new java.util.ArrayList<>();
+        List<String> undecided = new ArrayList<>();
         int settings = 0;
         settings += collectUndecidedSettings(new AnimGraph(true), notPinnable, undecided);
-        settings += collectUndecidedSettings(
-                new com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph(true), notPinnable, undecided);
+        settings += collectUndecidedSettings(new AnimLayerGraph(true), notPinnable, undecided);
         settings += collectUndecidedSettings(new TransitionRuleGraph(true), notPinnable, undecided);
         settings += collectUndecidedSettings(new AnimStateMachineGraph(true), notPinnable, undecided);
         assertTrue(helper, "there are settings to check at all", settings > 20);
@@ -830,10 +808,7 @@ public final class AnimGraphGameTest {
      * and one without either never can be ({@code AnimBlueprintNodeOptionalPinManager.cpp:34-44}).
      * Naming three hundred of them here would be a list of the same sentence.
      */
-    private static int collectUndecidedSettings(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph graph,
-            Map<String, String> notPinnable,
-            List<String> undecided) {
+    private static int collectUndecidedSettings(Graph graph, Map<String, String> notPinnable, List<String> undecided) {
         int seen = 0;
         for (Class<? extends Node> nodeClass : graph.getSupportNodes()) {
             NodeModel model;
@@ -843,16 +818,13 @@ public final class AnimGraphGameTest {
                 continue;
             }
             if (!(model instanceof ICustomNodeModel custom && custom.getNode() instanceof AnimEditorNode node)
-                    || !(model
-                            instanceof
-                            com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.InputOutputPortsNodeModel io)) {
+                    || !(model instanceof InputOutputPortsNodeModel io)) {
                 continue;
             }
             for (var option : io.getNodeOptions()) {
                 seen++;
                 boolean pinnable = option.getPortModel().getEmbeddedValue() != null
-                        && option.getPortModel().getEmbeddedValue().getDefaultValue()
-                                instanceof com.lowdragmc.entitystudio.runtime.script.PinnableValue<?>;
+                        && option.getPortModel().getEmbeddedValue().getDefaultValue() instanceof PinnableValue<?>;
                 if (pinnable || notPinnable.containsKey(option.id) || node.isUnpinnableTableOption(option.id)) {
                     continue;
                 }
@@ -867,8 +839,7 @@ public final class AnimGraphGameTest {
      * node's body. Returns how many settings it looked at, so an empty answer cannot pass for a
      * clean one.
      */
-    private static int collectNodeBodySettings(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph graph, List<String> onTheNode) {
+    private static int collectNodeBodySettings(Graph graph, List<String> onTheNode) {
         int seen = 0;
         for (Class<? extends Node> nodeClass : graph.getSupportNodes()) {
             NodeModel model;
@@ -878,7 +849,7 @@ public final class AnimGraphGameTest {
                 // a node the graph lists but cannot place on its own (a fixed node already there)
                 continue;
             }
-            if (!(model instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.InputOutputPortsNodeModel io)) {
+            if (!(model instanceof InputOutputPortsNodeModel io)) {
                 continue;
             }
             for (var option : io.getNodeOptions()) {
@@ -891,8 +862,8 @@ public final class AnimGraphGameTest {
         return seen;
     }
 
-    @org.jetbrains.annotations.Nullable
-    private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel inputPort(NodeModel node, String id) {
+    @Nullable
+    private static PortModel inputPort(NodeModel node, String id) {
         for (var port : node.getInputPorts()) {
             if (id.equals(port.getPortId())) {
                 return port;
@@ -929,105 +900,62 @@ public final class AnimGraphGameTest {
         assertTrue(
                 helper,
                 "animgraph registry has Apply Additive",
-                AnimGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(
-                                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ApplyAdditiveEditorNodes.Local
-                                        .class));
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(ApplyAdditiveEditorNodes.Local.class));
         assertTrue(
                 helper,
                 "animgraph registry has Apply Mesh Space Additive",
-                AnimGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(
-                                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ApplyAdditiveEditorNodes.MeshSpace
-                                        .class));
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(ApplyAdditiveEditorNodes.MeshSpace.class));
         assertTrue(
                 helper,
                 "animgraph registry has Make Dynamic Additive",
-                AnimGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(
-                                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.MakeDynamicAdditiveEditorNode
-                                        .class));
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(MakeDynamicAdditiveEditorNode.class));
         assertTrue(
                 helper,
                 "animgraph registry has Aim Offset",
-                AnimGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AimOffsetEditorNode.class));
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(AimOffsetEditorNode.class));
         // doc 36: the first skeletal control, and the tool the rest are tuned with
         assertTrue(
                 helper,
                 "animgraph registry has Observe Bone",
-                AnimGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.class));
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(ObserveBoneEditorNode.class));
         assertTrue(
                 helper,
                 "animgraph registry has Modify Bone, Two Bone IK and Leg IK",
-                AnimGraph.NODE_REGISTRY
-                                .getNodeClasses()
-                                .contains(
-                                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode
-                                                .class)
-                        && AnimGraph.NODE_REGISTRY
-                                .getNodeClasses()
-                                .contains(
-                                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.class)
-                        && AnimGraph.NODE_REGISTRY
-                                .getNodeClasses()
-                                .contains(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class));
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(ModifyBoneEditorNode.class)
+                        && AnimGraph.NODE_REGISTRY.getNodeClasses().contains(TwoBoneIKEditorNode.class)
+                        && AnimGraph.NODE_REGISTRY.getNodeClasses().contains(LegIKEditorNode.class));
         assertTrue(
                 helper,
                 "animgraph registry has FABRIK",
-                AnimGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FabrikEditorNode.class));
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(FabrikEditorNode.class));
         assertTrue(
                 helper,
                 "animgraph registry has CCDIK",
-                AnimGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CcdIkEditorNode.class));
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(CcdIkEditorNode.class));
         assertTrue(
                 helper,
                 "animgraph registry has Apply Limits",
-                AnimGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ApplyLimitsEditorNode.class));
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(ApplyLimitsEditorNode.class));
         assertTrue(
                 helper,
                 "animgraph registry has Spline IK",
-                AnimGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SplineIkEditorNode.class));
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(SplineIkEditorNode.class));
         assertTrue(
                 helper,
                 "animgraph registry has Foot Placement",
-                AnimGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class));
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(FootPlacementEditorNode.class));
         assertTrue(
                 helper,
                 "animgraph registry has Look At",
-                AnimGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.class));
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(LookAtEditorNode.class));
         assertTrue(
                 helper,
                 "animgraph registry has Stride Warping",
-                AnimGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode.class));
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(StrideWarpingEditorNode.class));
         assertTrue(
                 helper,
                 "animgraph registry has Orientation Warping",
-                AnimGraph.NODE_REGISTRY
-                        .getNodeClasses()
-                        .contains(
-                                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode
-                                        .class));
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(OrientationWarpingEditorNode.class));
         assertTrue(
                 helper,
                 "rule registry has Result",
@@ -1042,41 +970,21 @@ public final class AnimGraphGameTest {
                 AnimStateMachineGraph.NODE_REGISTRY.getNodeClasses().contains(EntryEditorNode.class));
         // the Event Graph is a KilaGraph blueprint now: ES contributes the animation-shaped nodes
         // and KilaGraph's library comes in whole, so the assertion is that BOTH halves arrived
-        var eventGraph = new com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph(true);
+        var eventGraph = new EsEventGraph(true);
         var eventNodes = eventGraph.getSupportNodes();
-        assertTrue(
-                helper,
-                "event graph has Set Variable",
-                eventNodes.contains(com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.SetVariable.class));
-        assertTrue(
-                helper,
-                "event graph has Interp To",
-                eventNodes.contains(com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.InterpTo.class));
-        assertTrue(
-                helper,
-                "event graph has the entry event",
-                eventNodes.contains(com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.Entry.class));
-        assertTrue(
-                helper,
-                "event graph borrows KilaGraph's Branch",
-                eventNodes.contains(com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class));
-        assertTrue(
-                helper,
-                "event graph borrows KilaGraph's math",
-                eventNodes.contains(com.lowdragmc.kilagraph.blueprint.nodes.math.LerpNode.class));
+        assertTrue(helper, "event graph has Set Variable", eventNodes.contains(EsEventNodes.SetVariable.class));
+        assertTrue(helper, "event graph has Interp To", eventNodes.contains(EsEventNodes.InterpTo.class));
+        assertTrue(helper, "event graph has the entry event", eventNodes.contains(EsEventNodes.Entry.class));
+        assertTrue(helper, "event graph borrows KilaGraph's Branch", eventNodes.contains(BranchNode.class));
+        assertTrue(helper, "event graph borrows KilaGraph's math", eventNodes.contains(LerpNode.class));
         // KilaGraph's own variable write is deliberately absent: it writes a Map nothing reads,
         // and offering it beside ES's Set would be two ways to do one thing, one of them broken
-        assertTrue(
-                helper,
-                "KilaGraph's Set Var is filtered out",
-                !eventNodes.contains(com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode.class));
+        assertTrue(helper, "KilaGraph's Set Var is filtered out", !eventNodes.contains(SetVarNode.class));
         // the entry event is fixed, like Output Pose: created with the graph, never spawnable
         assertTrue(
                 helper,
                 "entry event not spawnable",
-                !eventGraph
-                        .getLibrarySupportNodes()
-                        .contains(com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.Entry.class));
+                !eventGraph.getLibrarySupportNodes().contains(EsEventNodes.Entry.class));
         assertTrue(helper, "the graph came with its fixed entry", eventGraph.entryNode() != null);
         // and the pose vocabulary stays out of it: an Event Graph produces numbers, not poses
         assertTrue(
@@ -1184,8 +1092,7 @@ public final class AnimGraphGameTest {
     public static void unresolvedBlendSpaceDegradesInsteadOfCrashing(GameTestHelper helper) {
         CompiledAnimGraph compiled = compile(helper, blendSpaceBlueprint(buildBlendSpaceGraph()), "missing space");
         // someone deleted the shared asset out from under a saved blueprint: it must still bind
-        var binding = com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(
-                compiled, skeleton3(), resolver(), name -> null);
+        var binding = AnimGraphBinding.bind(compiled, skeleton3(), resolver(), name -> null);
         assertTrue(
                 helper,
                 "a missing blend space is reported",
@@ -1221,7 +1128,7 @@ public final class AnimGraphGameTest {
                         new BlendSpace.Smoothing(0.1f, BlendSpace.SmoothingType.SPRING_DAMPER, 0.7f, 90f)),
                 List.of(new BlendSpace.Sample("idle", 0f, 0f), new BlendSpace.Sample("run", 600f, 90f)));
 
-        var resource = com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource.INSTANCE;
+        var resource = BlendSpaceResource.INSTANCE;
         var registries = Platform.getFrozenRegistry();
         BlendSpace loaded = resource.deserializeResource(resource.serializeResource(original, registries), registries);
 
@@ -1540,9 +1447,9 @@ public final class AnimGraphGameTest {
         assertTrue(helper, "transition exists up front", transition != null);
         GraphModel rule = smModel.ruleGraphFor(transition.getUid());
         assertTrue(helper, "rule graph exists up front", rule != null);
-        java.util.UUID ruleUid = rule.getUid();
+        UUID ruleUid = rule.getUid();
 
-        smModel.deleteElements(java.util.List.of(transition));
+        smModel.deleteElements(List.of(transition));
 
         assertTrue(helper, "wire → rule mapping released", smModel.ruleGraphFor(transition.getUid()) == null);
         assertTrue(
@@ -1572,49 +1479,44 @@ public final class AnimGraphGameTest {
         setOption(seq, "clip", "a");
         NodeModel bone = addNode(model, AnimDynamicsEditorNode.class);
         // ---- Setup ----
-        setOption(bone, "rootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
-        setOption(bone, "tipBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("head"));
+        setOption(bone, "rootBone", BoneName.of("spine"));
+        setOption(bone, "tipBone", BoneName.of("head"));
         setOption(bone, "chain", false);
         setOption(bone, "simulationSpace", "BoneRelative");
-        setOption(bone, "relativeSpaceBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("root"));
+        setOption(bone, "relativeSpaceBone", BoneName.of("root"));
         // ---- Physics Parameters ----
         setOption(bone, "doUpdate", false);
         setOption(bone, "gravityScale", 0.25f);
         setOption(bone, "useGravityOverride", true);
-        setOption(bone, "gravityOverride", new org.joml.Vector3f(1f, -2f, 3f));
+        setOption(bone, "gravityOverride", new Vector3f(1f, -2f, 3f));
         setOption(bone, "gravityOverrideInSimSpace", true);
         setOption(bone, "linearSpringConstant", 7f);
         setOption(bone, "angularSpringConstant", 41f);
         setOption(bone, "angularBiasOverride", 0.45f);
-        setOption(bone, "externalForce", new org.joml.Vector3f(0f, 0f, 3f));
+        setOption(bone, "externalForce", new Vector3f(0f, 0f, 3f));
         setOption(bone, "componentLinearVelScale", 0.5f);
-        setOption(bone, "externalAngularVelocity", new org.joml.Vector3f(0f, 4f, 0f));
+        setOption(bone, "externalAngularVelocity", new Vector3f(0f, 4f, 0f));
         setOption(bone, "maxAngularVelocity", 12f);
         setOption(bone, "maxAngularAcceleration", 34f);
         setOption(bone, "substepHz", 90);
         // ---- the lists ----
-        var rootBody = new com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition();
-        rootBody.boundBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine");
+        var rootBody = new AnimPhysBodyDefinition();
+        rootBody.boundBone = BoneName.of("spine");
         rootBody.coneAngle = 37f;
         rootBody.sphereCollisionRadius = 0.09f;
-        var tipBody = new com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition();
-        tipBody.boundBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("head");
-        tipBody.angularConstraintType =
-                com.lowdragmc.entitystudio.core.animdynamics.AnimPhysAngularConstraintType.Angular;
-        tipBody.twistAxis = com.lowdragmc.entitystudio.core.animdynamics.AnimPhysTwistAxis.AxisZ;
+        var tipBody = new AnimPhysBodyDefinition();
+        tipBody.boundBone = BoneName.of("head");
+        tipBody.angularConstraintType = AnimPhysAngularConstraintType.Angular;
+        tipBody.twistAxis = AnimPhysTwistAxis.AxisZ;
         tipBody.angularLimitsMin.set(-10f, -20f, -30f);
         tipBody.angularLimitsMax.set(10f, 20f, 30f);
-        tipBody.linearYLimitType = com.lowdragmc.entitystudio.core.animdynamics.AnimPhysLinearConstraintType.Free;
+        tipBody.linearYLimitType = AnimPhysLinearConstraintType.Free;
         tipBody.linearAxesMin.set(0f, 0f, -0.1f);
         tipBody.linearAxesMax.set(0f, 0f, 0.2f);
         tipBody.boxExtents.set(0.1f, 0.2f, 0.3f);
         tipBody.localJointOffset.set(0f, -0.15f, 0f);
-        tipBody.collisionType = com.lowdragmc.entitystudio.core.animdynamics.AnimPhysCollisionType.InnerSphere;
-        setOption(
-                bone,
-                "bodies",
-                com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition.write(rootBody) + ";"
-                        + com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition.write(tipBody));
+        tipBody.collisionType = AnimPhysCollisionType.InnerSphere;
+        setOption(bone, "bodies", AnimPhysBodyDefinition.write(rootBody) + ";" + AnimPhysBodyDefinition.write(tipBody));
         setOption(bone, "sphericalLimits", "spine|0,0.5,0|0.75|false");
         setOption(bone, "planarLimits", "spine|0,-0.3,0|0,1,0");
         wire(model, seq, "pose", bone, "source");
@@ -1631,7 +1533,7 @@ public final class AnimGraphGameTest {
                 !instance.animDynamicsNodes().isEmpty());
         var node = instance.animDynamicsNodes().get(0);
         var settings = node.settings();
-        var defaults = new com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings();
+        var defaults = new AnimDynamicsSettings();
         // ---- Setup ----
         assertEq(helper, "the root bone arrived", "spine", node.rootBone());
         assertEq(helper, "the tip bone arrived", "head", node.tipBone());
@@ -1639,8 +1541,7 @@ public final class AnimGraphGameTest {
         assertTrue(
                 helper,
                 "the simulation space arrived (an enum, by name)",
-                settings.simulationSpace
-                        == com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSimSpaceType.BoneRelative);
+                settings.simulationSpace == AnimPhysSimSpaceType.BoneRelative);
         assertEq(helper, "the relative space bone arrived", "root", settings.relativeSpaceBone.name());
         // ---- Physics Parameters ----
         assertTrue(helper, "bDoUpdate arrived", !settings.doUpdate);
@@ -1679,30 +1580,16 @@ public final class AnimGraphGameTest {
         assertTrue(
                 helper,
                 "the tip row's angular type arrived",
-                tip.angularConstraintType
-                        == com.lowdragmc.entitystudio.core.animdynamics.AnimPhysAngularConstraintType.Angular);
-        assertTrue(
-                helper,
-                "and its twist axis",
-                tip.twistAxis == com.lowdragmc.entitystudio.core.animdynamics.AnimPhysTwistAxis.AxisZ);
+                tip.angularConstraintType == AnimPhysAngularConstraintType.Angular);
+        assertTrue(helper, "and its twist axis", tip.twistAxis == AnimPhysTwistAxis.AxisZ);
         assertEq(helper, "and its angular limits", -20f, tip.angularLimitsMin.y, EPS);
         assertEq(helper, "…both ends", 30f, tip.angularLimitsMax.z, EPS);
-        assertTrue(
-                helper,
-                "and its free Y axis",
-                tip.linearYLimitType == com.lowdragmc.entitystudio.core.animdynamics.AnimPhysLinearConstraintType.Free);
-        assertTrue(
-                helper,
-                "while X stays limited",
-                tip.linearXLimitType
-                        == com.lowdragmc.entitystudio.core.animdynamics.AnimPhysLinearConstraintType.Limited);
+        assertTrue(helper, "and its free Y axis", tip.linearYLimitType == AnimPhysLinearConstraintType.Free);
+        assertTrue(helper, "while X stays limited", tip.linearXLimitType == AnimPhysLinearConstraintType.Limited);
         assertEq(helper, "and its linear range", 0.2f, tip.linearAxesMax.z, EPS);
         assertEq(helper, "and its box", 0.3f, tip.boxExtents.z, EPS);
         assertEq(helper, "and its joint offset", -0.15f, tip.localJointOffset.y, EPS);
-        assertTrue(
-                helper,
-                "and its collision type",
-                tip.collisionType == com.lowdragmc.entitystudio.core.animdynamics.AnimPhysCollisionType.InnerSphere);
+        assertTrue(helper, "and its collision type", tip.collisionType == AnimPhysCollisionType.InnerSphere);
         assertEq(helper, "the limit row was parsed", 1, node.sphericalLimits().size());
         assertEq(helper, "with its radius", 0.75f, node.sphericalLimits().get(0).radius, EPS);
         assertEq(helper, "the plane row was parsed", 1, node.planarLimits().size());
@@ -1727,10 +1614,10 @@ public final class AnimGraphGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void everyAnimDynamicsPropertyIsInACategoryWithTips(GameTestHelper helper) {
-        java.util.Set<String> named = langKeys(helper);
+        Set<String> named = langKeys(helper);
         assertTrue(helper, "the lang file was readable", named.size() > 100);
-        java.util.List<String> inCategories = AnimDynamicsEditorNode.settingsFields();
-        for (var field : com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings.class.getFields()) {
+        List<String> inCategories = AnimDynamicsEditorNode.settingsFields();
+        for (var field : AnimDynamicsSettings.class.getFields()) {
             if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                 continue;
             }
@@ -1740,7 +1627,7 @@ public final class AnimGraphGameTest {
         }
         assertEq(helper, "and every category row is a property", inCategories.size(), (int)
                 inCategories.stream().distinct().count());
-        for (var field : com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition.class.getFields()) {
+        for (var field : AnimPhysBodyDefinition.class.getFields()) {
             if (java.lang.reflect.Modifier.isStatic(field.getModifiers())
                     // the row's title, kept in step with the chain rather than typed — see BodyListConfigurator
                     || field.getName().equals("boundBone")) {
@@ -1770,10 +1657,9 @@ public final class AnimGraphGameTest {
         NodeModel output = findCustom(model, OutputPoseEditorNode.class);
         NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
         setOption(seq, "clip", "a");
-        NodeModel observe =
-                addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.class);
+        NodeModel observe = addNode(model, ObserveBoneEditorNode.class);
         // ---- the node's own ----
-        setOption(observe, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        setOption(observe, "bone", BoneName.of("spine"));
         setOption(observe, "displaySpace", "ParentBoneSpace");
         setOption(observe, "relativeToRefPose", true);
         // ---- the shared alpha table, one of every kind it holds ----
@@ -1782,14 +1668,11 @@ public final class AnimGraphGameTest {
         setOption(observe, "alphaScaleBias/scale", 0.5f);
         setOption(observe, "alphaBoolBlend/blendOutTime", 0.35f);
         setOption(observe, "alphaBoolBlend/blendOption", "CUBIC_IN_OUT");
-        var drawn = new com.lowdragmc.entitystudio.core.curve.RichCurve();
+        var drawn = new RichCurve();
         drawn.addKey(0f, 0f);
         drawn.addKey(0.5f, 0.9f);
         drawn.addKey(1f, 1f);
-        setOption(
-                observe,
-                "alphaBoolBlend/customCurve",
-                com.lowdragmc.entitystudio.core.curve.RichCurveCodec.toText(drawn));
+        setOption(observe, "alphaBoolBlend/customCurve", RichCurveCodec.toText(drawn));
         setOption(observe, "alphaScaleBiasClamp/clampResult", true);
         setOption(observe, "alphaScaleBiasClamp/clampMin", 0.25f);
         setOption(observe, "alphaScaleBiasClamp/interpSpeedDecreasing", 3f);
@@ -1799,30 +1682,22 @@ public final class AnimGraphGameTest {
 
         CompiledAnimGraph compiled = compile(helper, blueprint(roundTrip(graph)), "observe bone options");
         var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
-        var nodes = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.ObserveBoneNode.class);
+        var nodes = instance.nodesOf(ObserveBoneNode.class);
         assertEq(helper, "the compiled graph has the observe bone node", 1, nodes.size());
         var node = nodes.getFirst();
         var alpha = node.alpha();
-        var defaults = new com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha();
+        var defaults = new SkeletalControlAlpha();
         assertEq(helper, "the bone arrived", "spine", node.bone());
         assertTrue(
                 helper,
                 "the display space arrived (an enum, by name)",
-                node.displaySpace()
-                        == com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace.ParentBoneSpace);
+                node.displaySpace() == BoneControlSpace.ParentBoneSpace);
         assertTrue(helper, "the ref-pose switch arrived", node.relativeToRefPose());
-        assertTrue(
-                helper,
-                "the alpha input type arrived",
-                alpha.alphaInputType == com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.Curve);
+        assertTrue(helper, "the alpha input type arrived", alpha.alphaInputType == AlphaInputType.Curve);
         assertEq(helper, "the curve name arrived (a String)", "FootIK", alpha.alphaCurveName);
         assertEq(helper, "a nested float arrived", 0.5f, alpha.alphaScaleBias.scale, EPS);
         assertEq(helper, "and one two tables over", 0.35f, alpha.alphaBoolBlend.blendOutTime, EPS);
-        assertTrue(
-                helper,
-                "a nested enum arrived",
-                alpha.alphaBoolBlend.blendOption
-                        == com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUBIC_IN_OUT);
+        assertTrue(helper, "a nested enum arrived", alpha.alphaBoolBlend.blendOption == AlphaBlendOption.CUBIC_IN_OUT);
         assertTrue(helper, "a drawn curve arrived, key for key", alpha.alphaBoolBlend.customCurve.equals(drawn));
         assertTrue(helper, "a nested boolean arrived", alpha.alphaScaleBiasClamp.clampResult);
         assertEq(helper, "and the number beside it", 0.25f, alpha.alphaScaleBiasClamp.clampMin, EPS);
@@ -1847,35 +1722,27 @@ public final class AnimGraphGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void everySkeletalControlPropertyIsNamedAndExplained(GameTestHelper helper) {
-        java.util.Set<String> named = langKeys(helper);
+        Set<String> named = langKeys(helper);
         assertTrue(helper, "the lang file was readable", named.size() > 100);
-        assertTableNamedAndExplained(
-                helper,
-                named,
-                "SkeletalControlAlpha",
-                com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha.class);
-        assertTableNamedAndExplained(
-                helper,
-                named,
-                "ObserveBoneSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.ObserveBoneSettings.class);
-        for (var type : com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.values()) {
+        assertTableNamedAndExplained(helper, named, "SkeletalControlAlpha", SkeletalControlAlpha.class);
+        assertTableNamedAndExplained(helper, named, "ObserveBoneSettings", ObserveBoneSettings.class);
+        for (var type : AlphaInputType.values()) {
             assertTrue(
                     helper,
                     "alpha input type " + type + " has a translated choice",
                     named.contains("es.skeletal_control.alpha_input_type." + type.name()));
         }
-        for (var space : com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace.values()) {
+        for (var space : BoneControlSpace.values()) {
             assertTrue(
                     helper,
                     "display space " + space + " has a translated choice",
                     named.contains("es.observe_bone.display_space." + space.name()));
         }
         for (String key : List.of(
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SkeletalControlEditorNode.ALPHA_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SkeletalControlEditorNode.PERFORMANCE_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.SKELETAL_CONTROL_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.OBSERVED_CATEGORY,
+                SkeletalControlEditorNode.ALPHA_CATEGORY,
+                SkeletalControlEditorNode.PERFORMANCE_CATEGORY,
+                ObserveBoneEditorNode.SKELETAL_CONTROL_CATEGORY,
+                ObserveBoneEditorNode.OBSERVED_CATEGORY,
                 "es.observe_bone.translation",
                 "es.observe_bone.rotation",
                 "es.observe_bone.scale")) {
@@ -1893,14 +1760,13 @@ public final class AnimGraphGameTest {
             assertTrue(helper, key + " is in the lang file", named.contains(key));
         }
         // every shared option id is an option the node declares — the two reflective walks agree
-        var shared = com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SkeletalControlEditorNode.sharedOptionIds();
+        var shared = SkeletalControlEditorNode.sharedOptionIds();
         assertTrue(
                 helper,
                 "the shared table produces nested ids: " + shared,
                 shared.contains("alphaScaleBiasClamp/clampMin") && shared.contains("alphaBoolBlend/customCurve"));
         AnimGraph graph = new AnimGraph(true);
-        NodeModel observe = addNode(
-                graph.graphModel, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.class);
+        NodeModel observe = addNode(graph.graphModel, ObserveBoneEditorNode.class);
         var node = (AnimEditorNode) ((ICustomNodeModel) observe).getNode();
         for (String id : shared) {
             assertTrue(helper, "the node declares the option " + id, node.getNodeOptionById(id) != null);
@@ -1921,8 +1787,7 @@ public final class AnimGraphGameTest {
     @PrefixGameTestTemplate(false)
     public static void theAlphaPinFollowsTheInputType(GameTestHelper helper) {
         AnimGraph graph = new AnimGraph(true);
-        NodeModel modify = addNode(
-                graph.graphModel, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.class);
+        NodeModel modify = addNode(graph.graphModel, ModifyBoneEditorNode.class);
         assertTrue(helper, "Float: an alpha pin", modify.getInputsById().containsKey("alpha"));
         assertTrue(helper, "and no enabled pin", !modify.getInputsById().containsKey("enabled"));
         AnimEditorNode.writeOption(modify, "alphaInputType", "Bool");
@@ -1943,8 +1808,7 @@ public final class AnimGraphGameTest {
                 modify.getInputsById().containsKey("translation")
                         && modify.getInputsById().containsKey("rotation")
                         && modify.getInputsById().containsKey("scale"));
-        NodeModel observe = addNode(
-                graph.graphModel, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.class);
+        NodeModel observe = addNode(graph.graphModel, ObserveBoneEditorNode.class);
         assertTrue(
                 helper,
                 "Observe Bone has no alpha pin of any kind",
@@ -1967,39 +1831,37 @@ public final class AnimGraphGameTest {
         NodeModel output = findCustom(model, OutputPoseEditorNode.class);
         NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
         setOption(seq, "clip", "a");
-        NodeModel modify =
-                addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.class);
-        setOption(modify, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("arm"));
+        NodeModel modify = addNode(model, ModifyBoneEditorNode.class);
+        setOption(modify, "bone", BoneName.of("arm"));
         setOption(modify, "translationMode", "Replace");
         setOption(modify, "translationSpace", "BoneSpace");
         setOption(modify, "scaleMode", "Additive");
-        setInputConstant(modify, "translation", new org.joml.Vector3f(0.1f, 0.2f, 0.3f));
-        NodeModel ik = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.class);
-        setOption(ik, "ikBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("arm"));
-        setOption(ik, "lowerBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        setInputConstant(modify, "translation", new Vector3f(0.1f, 0.2f, 0.3f));
+        NodeModel ik = addNode(model, TwoBoneIKEditorNode.class);
+        setOption(ik, "ikBone", BoneName.of("arm"));
+        setOption(ik, "lowerBone", BoneName.of("spine"));
         setOption(ik, "effectorLocationSpace", "BoneSpace");
-        setOption(ik, "effectorTarget", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("root"));
+        setOption(ik, "effectorTarget", BoneName.of("root"));
         setOption(ik, "allowStretching", true);
         setOption(ik, "maxStretchScale", 1.5f);
         setOption(ik, "allowTwist", false);
-        setOption(ik, "twistAxis", new org.joml.Vector3f(0f, 0f, 1f));
-        setInputConstant(ik, "effectorLocation", new org.joml.Vector3f(0.3f, 0.2f, 0f));
-        NodeModel legs = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class);
+        setOption(ik, "twistAxis", new Vector3f(0f, 0f, 1f));
+        setInputConstant(ik, "effectorLocation", new Vector3f(0.3f, 0.2f, 0f));
+        NodeModel legs = addNode(model, LegIKEditorNode.class);
         setOption(legs, "reachPrecision", 0.01f);
         setOption(legs, "softPercentLength", 0.97f);
-        var left = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition();
-        left.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ik_l");
-        left.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("foot_l");
-        left.hingeRotationAxis = com.lowdragmc.entitystudio.core.animgraph.control.BoneAxis.X;
+        var left = new LegIKDefinition();
+        left.ikFootBone = BoneName.of("ik_l");
+        left.fkFootBone = BoneName.of("foot_l");
+        left.hingeRotationAxis = BoneAxis.X;
         left.minRotationAngle = 20f;
-        var right = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition();
-        right.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ik_r");
-        right.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ik_r");
-        right.lowerBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("shin_r");
+        var right = new LegIKDefinition();
+        right.ikFootBone = BoneName.of("ik_r");
+        right.fkFootBone = BoneName.of("ik_r");
+        right.lowerBone = BoneName.of("shin_r");
         right.enableKneeTwistCorrection = false;
         right.twistOffsetCurveName = "KneeTwist";
-        ((com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode) ((ICustomNodeModel) legs).getNode())
-                .setLegs(List.of(left, right));
+        ((LegIKEditorNode) ((ICustomNodeModel) legs).getNode()).setLegs(List.of(left, right));
         wire(model, seq, "pose", modify, "source");
         wire(model, modify, "pose", ik, "source");
         wire(model, ik, "pose", legs, "source");
@@ -2009,38 +1871,29 @@ public final class AnimGraphGameTest {
         var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
         instance.update(0.1f);
 
-        var modifyNode = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.ModifyBoneNode.class)
-                .getFirst();
+        var modifyNode = instance.nodesOf(ModifyBoneNode.class).getFirst();
         assertEq(helper, "the bone arrived", "arm", modifyNode.bone());
         assertTrue(
                 helper,
                 "the translation mode arrived",
-                modifyNode.settings().translationMode
-                        == com.lowdragmc.entitystudio.core.animgraph.control.BoneModificationMode.Replace);
+                modifyNode.settings().translationMode == BoneModificationMode.Replace);
         assertTrue(
                 helper,
                 "the translation space arrived",
-                modifyNode.settings().translationSpace
-                        == com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace.BoneSpace);
-        assertTrue(
-                helper,
-                "the scale mode arrived",
-                modifyNode.settings().scaleMode
-                        == com.lowdragmc.entitystudio.core.animgraph.control.BoneModificationMode.Additive);
-        var translation = modifyNode.lastTranslation(instance, new org.joml.Vector3f());
+                modifyNode.settings().translationSpace == BoneControlSpace.BoneSpace);
+        assertTrue(helper, "the scale mode arrived", modifyNode.settings().scaleMode == BoneModificationMode.Additive);
+        var translation = modifyNode.lastTranslation(instance, new Vector3f());
         assertEq(helper, "the vector pin's default arrived: x", 0.1f, translation.x, EPS);
         assertEq(helper, "…y", 0.2f, translation.y, EPS);
         assertEq(helper, "…z", 0.3f, translation.z, EPS);
 
-        var ikNode = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.TwoBoneIKNode.class)
-                .getFirst();
+        var ikNode = instance.nodesOf(TwoBoneIKNode.class).getFirst();
         assertEq(helper, "the IK bone arrived", "arm", ikNode.ikBone());
         assertEq(helper, "the lower bone arrived", "spine", ikNode.lowerBone());
         assertTrue(
                 helper,
                 "the effector space arrived",
-                ikNode.settings().effectorLocationSpace
-                        == com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace.BoneSpace);
+                ikNode.settings().effectorLocationSpace == BoneControlSpace.BoneSpace);
         assertEq(
                 helper,
                 "a BoneName in a settings table arrived",
@@ -2051,8 +1904,7 @@ public final class AnimGraphGameTest {
         assertTrue(helper, "allow twist arrived", !ikNode.settings().allowTwist);
         assertEq(helper, "a vector in a settings table arrived", 1f, ikNode.settings().twistAxis.z, EPS);
 
-        var legNode = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.LegIKNode.class)
-                .getFirst();
+        var legNode = instance.nodesOf(LegIKNode.class).getFirst();
         assertEq(helper, "reach precision arrived", 0.01f, legNode.settings().reachPrecision, EPS);
         assertEq(helper, "soft percent arrived", 0.97f, legNode.settings().softPercentLength, EPS);
         assertEq(helper, "both legs arrived", 2, legNode.legs().size());
@@ -2062,10 +1914,7 @@ public final class AnimGraphGameTest {
                 "ik_l",
                 legNode.legs().get(0).ikFootBone.name());
         assertTrue(
-                helper,
-                "and its hinge axis (an enum in a row)",
-                legNode.legs().get(0).hingeRotationAxis
-                        == com.lowdragmc.entitystudio.core.animgraph.control.BoneAxis.X);
+                helper, "and its hinge axis (an enum in a row)", legNode.legs().get(0).hingeRotationAxis == BoneAxis.X);
         assertEq(helper, "and its angle", 20f, legNode.legs().get(0).minRotationAngle, EPS);
         assertEq(
                 helper,
@@ -2096,55 +1945,20 @@ public final class AnimGraphGameTest {
     @PrefixGameTestTemplate(false)
     public static void everySkeletalControlSettingsFieldHasAHomeInTheInspector(GameTestHelper helper) {
         assertEveryFieldListed(
-                helper,
-                "ObserveBoneSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.ObserveBoneSettings.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.settingsFields());
+                helper, "ObserveBoneSettings", ObserveBoneSettings.class, ObserveBoneEditorNode.settingsFields());
         assertEveryFieldListed(
-                helper,
-                "ModifyBoneSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.ModifyBoneSettings.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.settingsFields());
+                helper, "ModifyBoneSettings", ModifyBoneSettings.class, ModifyBoneEditorNode.settingsFields());
         assertEveryFieldListed(
-                helper,
-                "TwoBoneIKSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.TwoBoneIKSettings.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.settingsFields());
+                helper, "TwoBoneIKSettings", TwoBoneIKSettings.class, TwoBoneIKEditorNode.settingsFields());
+        assertEveryFieldListed(helper, "LegIKSettings", LegIKSettings.class, LegIKEditorNode.settingsFields());
+        assertEveryFieldListed(helper, "FabrikSettings", FabrikSettings.class, FabrikEditorNode.settingsFields());
+        assertEveryFieldListed(helper, "CcdIkSettings", CcdIkSettings.class, CcdIkEditorNode.settingsFields());
+        assertEveryFieldListed(helper, "SplineIkSettings", SplineIkSettings.class, SplineIkEditorNode.settingsFields());
+        assertEveryFieldListed(helper, "LookAtSettings", LookAtSettings.class, LookAtEditorNode.settingsFields());
         assertEveryFieldListed(
-                helper,
-                "LegIKSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.settingsFields());
+                helper, "FootPlacementSettings", FootPlacementSettings.class, FootPlacementEditorNode.settingsFields());
         assertEveryFieldListed(
-                helper,
-                "FabrikSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.FabrikSettings.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FabrikEditorNode.settingsFields());
-        assertEveryFieldListed(
-                helper,
-                "CcdIkSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.CcdIkSettings.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CcdIkEditorNode.settingsFields());
-        assertEveryFieldListed(
-                helper,
-                "SplineIkSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.SplineIkSettings.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SplineIkEditorNode.settingsFields());
-        assertEveryFieldListed(
-                helper,
-                "LookAtSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.settingsFields());
-        assertEveryFieldListed(
-                helper,
-                "FootPlacementSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementSettings.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.settingsFields());
-        assertEveryFieldListed(
-                helper,
-                "StrideWarpingSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingSettings.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode.settingsFields());
+                helper, "StrideWarpingSettings", StrideWarpingSettings.class, StrideWarpingEditorNode.settingsFields());
         assertEveryControlDiscovered(helper);
         helper.succeed();
     }
@@ -2166,10 +1980,8 @@ public final class AnimGraphGameTest {
      */
     private static void assertEveryControlDiscovered(GameTestHelper helper) {
         int checked = 0;
-        for (Class<?> nodeClass :
-                com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph.NODE_REGISTRY.getNodeClasses()) {
-            if (!com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SkeletalControlEditorNode.class.isAssignableFrom(
-                    nodeClass)) {
+        for (Class<?> nodeClass : AnimGraph.NODE_REGISTRY.getNodeClasses()) {
+            if (!SkeletalControlEditorNode.class.isAssignableFrom(nodeClass)) {
                 continue;
             }
             java.lang.reflect.Field defaults = null;
@@ -2207,7 +2019,7 @@ public final class AnimGraphGameTest {
     /** Both directions: every field of the class is listed once, and every name listed is a field. */
     private static void assertEveryFieldListed(
             GameTestHelper helper, String label, Class<?> settings, List<String> listed) {
-        java.util.Set<String> fields = new java.util.LinkedHashSet<>();
+        Set<String> fields = new LinkedHashSet<>();
         for (var field : settings.getFields()) {
             if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                 continue;
@@ -2226,72 +2038,37 @@ public final class AnimGraphGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void everyIKPropertyIsNamedAndExplained(GameTestHelper helper) {
-        java.util.Set<String> named = langKeys(helper);
-        assertTableNamedAndExplained(
-                helper,
-                named,
-                "ModifyBoneSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.ModifyBoneSettings.class);
-        assertTableNamedAndExplained(
-                helper,
-                named,
-                "TwoBoneIKSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.TwoBoneIKSettings.class);
-        assertTableNamedAndExplained(
-                helper, named, "LegIKSettings", com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings.class);
-        assertTableNamedAndExplained(
-                helper,
-                named,
-                "LegIKDefinition",
-                com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition.class);
-        assertTableNamedAndExplained(
-                helper,
-                named,
-                "FabrikSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.FabrikSettings.class);
-        assertTableNamedAndExplained(
-                helper, named, "CcdIkSettings", com.lowdragmc.entitystudio.core.animgraph.control.CcdIkSettings.class);
-        assertTableNamedAndExplained(
-                helper,
-                named,
-                "SplineIkSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.SplineIkSettings.class);
+        Set<String> named = langKeys(helper);
+        assertTableNamedAndExplained(helper, named, "ModifyBoneSettings", ModifyBoneSettings.class);
+        assertTableNamedAndExplained(helper, named, "TwoBoneIKSettings", TwoBoneIKSettings.class);
+        assertTableNamedAndExplained(helper, named, "LegIKSettings", LegIKSettings.class);
+        assertTableNamedAndExplained(helper, named, "LegIKDefinition", LegIKDefinition.class);
+        assertTableNamedAndExplained(helper, named, "FabrikSettings", FabrikSettings.class);
+        assertTableNamedAndExplained(helper, named, "CcdIkSettings", CcdIkSettings.class);
+        assertTableNamedAndExplained(helper, named, "SplineIkSettings", SplineIkSettings.class);
         // ⚠️ The two row types have no settings class of their own, so `assertEveryFieldListed`
         // cannot reach them — this is the only guard they get.
-        assertTableNamedAndExplained(
-                helper,
-                named,
-                "AngularRangeLimit",
-                com.lowdragmc.entitystudio.core.animgraph.control.AngularRangeLimit.class);
-        assertTableNamedAndExplained(
-                helper,
-                named,
-                "SplineControlPoint",
-                com.lowdragmc.entitystudio.core.animgraph.control.SplineControlPoint.class);
-        assertTableNamedAndExplained(
-                helper,
-                named,
-                "OrientationWarpingSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.OrientationWarpingSettings.class);
-        assertTableNamedAndExplained(
-                helper, named, "WarpBoneRow", com.lowdragmc.entitystudio.core.animgraph.control.WarpBoneRow.class);
+        assertTableNamedAndExplained(helper, named, "AngularRangeLimit", AngularRangeLimit.class);
+        assertTableNamedAndExplained(helper, named, "SplineControlPoint", SplineControlPoint.class);
+        assertTableNamedAndExplained(helper, named, "OrientationWarpingSettings", OrientationWarpingSettings.class);
+        assertTableNamedAndExplained(helper, named, "WarpBoneRow", WarpBoneRow.class);
         for (String key : List.of(
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.TRANSLATION_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.ROTATION_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.SCALE_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.IK_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.EFFECTOR_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.JOINT_TARGET_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.SETTINGS_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.LEGS_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FabrikEditorNode.EFFECTOR_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FabrikEditorNode.SOLVER_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CcdIkEditorNode.EFFECTOR_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CcdIkEditorNode.SOLVER_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ApplyLimitsEditorNode.LIMITS_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SplineIkEditorNode.CURVE_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SplineIkEditorNode.TWIST_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SplineIkEditorNode.POINTS_CATEGORY,
+                ModifyBoneEditorNode.TRANSLATION_CATEGORY,
+                ModifyBoneEditorNode.ROTATION_CATEGORY,
+                ModifyBoneEditorNode.SCALE_CATEGORY,
+                TwoBoneIKEditorNode.IK_CATEGORY,
+                TwoBoneIKEditorNode.EFFECTOR_CATEGORY,
+                TwoBoneIKEditorNode.JOINT_TARGET_CATEGORY,
+                LegIKEditorNode.SETTINGS_CATEGORY,
+                LegIKEditorNode.LEGS_CATEGORY,
+                FabrikEditorNode.EFFECTOR_CATEGORY,
+                FabrikEditorNode.SOLVER_CATEGORY,
+                CcdIkEditorNode.EFFECTOR_CATEGORY,
+                CcdIkEditorNode.SOLVER_CATEGORY,
+                ApplyLimitsEditorNode.LIMITS_CATEGORY,
+                SplineIkEditorNode.CURVE_CATEGORY,
+                SplineIkEditorNode.TWIST_CATEGORY,
+                SplineIkEditorNode.POINTS_CATEGORY,
                 "es.leg_ik.leg",
                 // ⚠️ These two are the row titles the list editor turns into a tooltip key at
                 // RUNTIME (`RowListConfigurator` appends ".tips"), which the lang coverage test's
@@ -2300,12 +2077,11 @@ public final class AnimGraphGameTest {
                 "es.spline_ik.point",
                 "es.orientation_warping.spine_bone",
                 "es.orientation_warping.ik_foot_bone",
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode.SETTINGS_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode.SPINE_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode.FEET_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode.INTERP_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode
-                        .EXPERIMENTAL_CATEGORY)) {
+                OrientationWarpingEditorNode.SETTINGS_CATEGORY,
+                OrientationWarpingEditorNode.SPINE_CATEGORY,
+                OrientationWarpingEditorNode.FEET_CATEGORY,
+                OrientationWarpingEditorNode.INTERP_CATEGORY,
+                OrientationWarpingEditorNode.EXPERIMENTAL_CATEGORY)) {
             assertTrue(helper, key + " has a name", named.contains(key));
             assertTrue(helper, key + " says what it is for", named.contains(key + ".tips"));
         }
@@ -2354,13 +2130,13 @@ public final class AnimGraphGameTest {
         // every option a node exports is one it declares, and every declared table field is exported
         AnimGraph graph = new AnimGraph(true);
         for (Class<? extends Node> type : List.of(
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FabrikEditorNode.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CcdIkEditorNode.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ApplyLimitsEditorNode.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SplineIkEditorNode.class)) {
+                ModifyBoneEditorNode.class,
+                TwoBoneIKEditorNode.class,
+                LegIKEditorNode.class,
+                FabrikEditorNode.class,
+                CcdIkEditorNode.class,
+                ApplyLimitsEditorNode.class,
+                SplineIkEditorNode.class)) {
             var node = (AnimEditorNode) ((ICustomNodeModel) addNode(graph.graphModel, type)).getNode();
             for (String id : node.exportedOptions()) {
                 assertTrue(
@@ -2385,10 +2161,9 @@ public final class AnimGraphGameTest {
         NodeModel output = findCustom(model, OutputPoseEditorNode.class);
         NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
         setOption(seq, "clip", "a");
-        NodeModel feet =
-                addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class);
-        setOption(feet, "pelvisBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
-        setOption(feet, "ikFootRootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("root"));
+        NodeModel feet = addNode(model, FootPlacementEditorNode.class);
+        setOption(feet, "pelvisBone", BoneName.of("spine"));
+        setOption(feet, "ikFootRootBone", BoneName.of("root"));
         setOption(feet, "plantSpeedMode", "Graph");
         setOption(feet, "plantSettings/lockType", "LockRotation");
         setOption(feet, "plantSettings/unplantRadius", 0.5f);
@@ -2399,20 +2174,18 @@ public final class AnimGraphGameTest {
         setOption(feet, "traceSettings/enabled", false);
         setOption(feet, "pelvisSettings/actorMovementCompensationMode", "WorldSpace");
         setOption(feet, "pelvisSettings/disablePelvisCurveName", "NoPelvis");
-        var left = new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition();
-        left.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("foot_l");
-        left.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ik_l");
-        left.ballBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ball_l");
+        var left = new FootPlacementLegDefinition();
+        left.fkFootBone = BoneName.of("foot_l");
+        left.ikFootBone = BoneName.of("ik_l");
+        left.ballBone = BoneName.of("ball_l");
         left.speedCurveName = "FootSpeed_L";
-        var right = new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition();
-        right.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ik_r");
-        right.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ik_r");
-        right.lowerBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("shin_r");
+        var right = new FootPlacementLegDefinition();
+        right.fkFootBone = BoneName.of("ik_r");
+        right.ikFootBone = BoneName.of("ik_r");
+        right.lowerBone = BoneName.of("shin_r");
         right.numBonesInLimb = 3;
         right.disableLegCurveName = "NoLeg_R";
-        ((com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode)
-                        ((ICustomNodeModel) feet).getNode())
-                .setLegs(List.of(left, right));
+        ((FootPlacementEditorNode) ((ICustomNodeModel) feet).getNode()).setLegs(List.of(left, right));
         wire(model, seq, "pose", feet, "source");
         wire(model, feet, "pose", output, "result");
 
@@ -2420,21 +2193,15 @@ public final class AnimGraphGameTest {
         var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
         instance.update(0.1f);
 
-        var node = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.FootPlacementNode.class)
-                .getFirst();
+        var node = instance.nodesOf(FootPlacementNode.class).getFirst();
         var settings = node.settings();
         assertEq(helper, "the pelvis arrived", "spine", settings.pelvisBone.name());
         assertEq(helper, "the IK root arrived", "root", settings.ikFootRootBone.name());
-        assertTrue(
-                helper,
-                "the speed mode arrived",
-                settings.plantSpeedMode
-                        == com.lowdragmc.entitystudio.core.animgraph.control.WarpingEvaluationMode.Graph);
+        assertTrue(helper, "the speed mode arrived", settings.plantSpeedMode == WarpingEvaluationMode.Graph);
         assertTrue(
                 helper,
                 "an enum in a nested table arrived",
-                settings.plantSettings.lockType
-                        == com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLockType.LockRotation);
+                settings.plantSettings.lockType == FootPlacementLockType.LockRotation);
         assertEq(helper, "a number in a nested table arrived", 0.5f, settings.plantSettings.unplantRadius, EPS);
         assertTrue(
                 helper, "a flag in a nested table arrived", settings.plantSettings.reconstructWorldPlantFromVelocity);
@@ -2445,8 +2212,7 @@ public final class AnimGraphGameTest {
         assertTrue(
                 helper,
                 "the pelvis table's enum",
-                settings.pelvisSettings.actorMovementCompensationMode
-                        == com.lowdragmc.entitystudio.core.animgraph.control.ActorMovementCompensationMode.WorldSpace);
+                settings.pelvisSettings.actorMovementCompensationMode == ActorMovementCompensationMode.WorldSpace);
         assertEq(helper, "and its curve", "NoPelvis", settings.pelvisSettings.disablePelvisCurveName);
         assertEq(
                 helper,
@@ -2480,24 +2246,16 @@ public final class AnimGraphGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void everyFootPlacementPropertyIsNamedAndExplained(GameTestHelper helper) {
-        java.util.Set<String> named = langKeys(helper);
-        assertTableNamedAndExplained(
-                helper,
-                named,
-                "FootPlacementSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementSettings.class);
-        assertTableNamedAndExplained(
-                helper,
-                named,
-                "FootPlacementLegDefinition",
-                com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition.class);
+        Set<String> named = langKeys(helper);
+        assertTableNamedAndExplained(helper, named, "FootPlacementSettings", FootPlacementSettings.class);
+        assertTableNamedAndExplained(helper, named, "FootPlacementLegDefinition", FootPlacementLegDefinition.class);
         for (String key : List.of(
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.SETTINGS_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.LEGS_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.PLANT_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.INTERPOLATION_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.TRACE_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.PELVIS_CATEGORY,
+                FootPlacementEditorNode.SETTINGS_CATEGORY,
+                FootPlacementEditorNode.LEGS_CATEGORY,
+                FootPlacementEditorNode.PLANT_CATEGORY,
+                FootPlacementEditorNode.INTERPOLATION_CATEGORY,
+                FootPlacementEditorNode.TRACE_CATEGORY,
+                FootPlacementEditorNode.PELVIS_CATEGORY,
                 "es.foot_placement.leg")) {
             assertTrue(helper, key + " has a name", named.contains(key));
             assertTrue(helper, key + " says what it is for", named.contains(key + ".tips"));
@@ -2506,10 +2264,8 @@ public final class AnimGraphGameTest {
             assertTrue(helper, key + " is in the lang file", named.contains(key));
         }
         AnimGraph graph = new AnimGraph(true);
-        var node = (AnimEditorNode) ((ICustomNodeModel) addNode(
-                        graph.graphModel,
-                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class))
-                .getNode();
+        var node = (AnimEditorNode)
+                ((ICustomNodeModel) addNode(graph.graphModel, FootPlacementEditorNode.class)).getNode();
         for (String id : node.exportedOptions()) {
             assertTrue(
                     helper, "Foot Placement declares the option it exports: " + id, node.getNodeOptionById(id) != null);
@@ -2530,16 +2286,16 @@ public final class AnimGraphGameTest {
         NodeModel output = findCustom(model, OutputPoseEditorNode.class);
         NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
         setOption(seq, "clip", "a");
-        NodeModel look = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.class);
-        setOption(look, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("arm"));
-        setOption(look, "lookAtTarget", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("root"));
-        setOption(look, "lookAtAxis/axis", new org.joml.Vector3f(0f, 0f, 1f));
+        NodeModel look = addNode(model, LookAtEditorNode.class);
+        setOption(look, "bone", BoneName.of("arm"));
+        setOption(look, "lookAtTarget", BoneName.of("root"));
+        setOption(look, "lookAtAxis/axis", new Vector3f(0f, 0f, 1f));
         setOption(look, "lookAtAxis/inLocalSpace", false);
         setOption(look, "useLookUpAxis", true);
         setOption(look, "interpolationType", "Sinusoidal");
         setOption(look, "lookAtClamp", 30f);
         setOption(look, "interpolationTime", 0.25f);
-        setInputConstant(look, "lookAtLocation", new org.joml.Vector3f(0.5f, 0.25f, 0f));
+        setInputConstant(look, "lookAtLocation", new Vector3f(0.5f, 0.25f, 0f));
         wire(model, seq, "pose", look, "source");
         wire(model, look, "pose", output, "result");
 
@@ -2547,8 +2303,7 @@ public final class AnimGraphGameTest {
         var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
         instance.update(0.1f);
 
-        var node = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode.class)
-                .getFirst();
+        var node = instance.nodesOf(LookAtNode.class).getFirst();
         assertEq(helper, "the bone arrived", "arm", node.boneToModify());
         assertEq(
                 helper,
@@ -2559,14 +2314,10 @@ public final class AnimGraphGameTest {
         assertTrue(helper, "and its flag", !node.settings().lookAtAxis.inLocalSpace);
         assertTrue(helper, "the other axis keeps its default", node.settings().lookUpAxis.inLocalSpace);
         assertTrue(helper, "the look-up switch", node.settings().useLookUpAxis);
-        assertTrue(
-                helper,
-                "the easing arrived",
-                node.settings().interpolationType
-                        == com.lowdragmc.entitystudio.core.animgraph.control.InterpolationBlend.Sinusoidal);
+        assertTrue(helper, "the easing arrived", node.settings().interpolationType == InterpolationBlend.Sinusoidal);
         assertEq(helper, "the clamp", 30f, node.settings().lookAtClamp, EPS);
         assertEq(helper, "the time", 0.25f, node.settings().interpolationTime, EPS);
-        var location = node.lastLocation(instance, new org.joml.Vector3f());
+        var location = node.lastLocation(instance, new Vector3f());
         assertEq(helper, "the pin's default arrived: x", 0.5f, location.x, EPS);
         assertEq(helper, "…y", 0.25f, location.y, EPS);
         helper.succeed();
@@ -2576,15 +2327,9 @@ public final class AnimGraphGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void everyLookAtPropertyIsNamedAndExplained(GameTestHelper helper) {
-        java.util.Set<String> named = langKeys(helper);
-        assertTableNamedAndExplained(
-                helper,
-                named,
-                "LookAtSettings",
-                com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings.class);
-        for (String key : List.of(
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.TARGET_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.CONTROL_CATEGORY)) {
+        Set<String> named = langKeys(helper);
+        assertTableNamedAndExplained(helper, named, "LookAtSettings", LookAtSettings.class);
+        for (String key : List.of(LookAtEditorNode.TARGET_CATEGORY, LookAtEditorNode.CONTROL_CATEGORY)) {
             assertTrue(helper, key + " has a name", named.contains(key));
             assertTrue(helper, key + " says what it is for", named.contains(key + ".tips"));
         }
@@ -2597,9 +2342,7 @@ public final class AnimGraphGameTest {
             assertTrue(helper, key + " is in the lang file", named.contains(key));
         }
         AnimGraph graph = new AnimGraph(true);
-        var node = (AnimEditorNode) ((ICustomNodeModel) addNode(
-                        graph.graphModel, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.class))
-                .getNode();
+        var node = (AnimEditorNode) ((ICustomNodeModel) addNode(graph.graphModel, LookAtEditorNode.class)).getNode();
         for (String id : node.exportedOptions()) {
             assertTrue(helper, "Look At declares the option it exports: " + id, node.getNodeOptionById(id) != null);
         }
@@ -2618,20 +2361,15 @@ public final class AnimGraphGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void everyBlendListPropertyIsNamedAndExplained(GameTestHelper helper) {
-        java.util.Set<String> named = langKeys(helper);
+        Set<String> named = langKeys(helper);
         assertTrue(helper, "the lang file was readable", named.size() > 100);
-        assertTableNamedAndExplained(
-                helper, named, "BlendListSettings", com.lowdragmc.entitystudio.core.animgraph.BlendListSettings.class);
+        assertTableNamedAndExplained(helper, named, "BlendListSettings", BlendListSettings.class);
         // and the two-way Blend's: the alpha recipe it shares with the skeletal controls, and its Option two
-        assertTableNamedAndExplained(
-                helper,
-                named,
-                "TwoWayBlendSettings",
-                com.lowdragmc.entitystudio.core.animgraph.TwoWayBlendSettings.class);
+        assertTableNamedAndExplained(helper, named, "TwoWayBlendSettings", TwoWayBlendSettings.class);
         for (String key : List.of(
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.BLEND_TYPE_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.OPTION_CATEGORY,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode.SETTINGS_CATEGORY,
+                BlendByEditorNodes.BLEND_TYPE_CATEGORY,
+                BlendByEditorNodes.OPTION_CATEGORY,
+                BlendEditorNode.SETTINGS_CATEGORY,
                 "es.blend_list.blend_profile",
                 "es.blend_list.separate_false_profile",
                 "es.blend_list.false_blend_profile")) {
@@ -2640,9 +2378,7 @@ public final class AnimGraphGameTest {
         }
         AnimGraph graph = new AnimGraph(true);
         for (Class<? extends Node> type : List.<Class<? extends Node>>of(
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.ByBool.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.ByInt.class,
-                BlendEditorNode.class)) {
+                BlendByEditorNodes.ByBool.class, BlendByEditorNodes.ByInt.class, BlendEditorNode.class)) {
             var node = (AnimEditorNode) ((ICustomNodeModel) addNode(graph.graphModel, type)).getNode();
             for (String id : node.exportedOptions()) {
                 assertTrue(
@@ -2656,22 +2392,20 @@ public final class AnimGraphGameTest {
 
     /** Every {@code @Configurable} field of a settings table, nested tables walked, is named and explained. */
     private static void assertTableNamedAndExplained(
-            GameTestHelper helper, java.util.Set<String> named, String what, Class<?> table) {
+            GameTestHelper helper, Set<String> named, String what, Class<?> table) {
         for (var field : table.getFields()) {
             if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                 continue;
             }
             assertNamedAndExplained(helper, named, what + "." + field.getName(), field);
-            if (com.lowdragmc.entitystudio.core.animgraph.compile.SettingsOptions.isNested(field.getType())) {
+            if (SettingsOptions.isNested(field.getType())) {
                 assertTableNamedAndExplained(helper, named, what + "." + field.getName(), field.getType());
             }
             // an enum field's dropdown shows translated names: one key per constant, under the field's own or else
             // the enum's — EnumLabels' two places, in its order. ⚠️ The enum's spelled out rather than asked of
             // EnumAccessor, which answers with the bare name when the key is not loaded — and on a server none is
-            if (field.getType().isEnum()
-                    && field.getType() != com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.class) {
-                var configurable =
-                        field.getAnnotation(com.lowdragmc.lowdraglib2.configurator.annotation.Configurable.class);
+            if (field.getType().isEnum() && field.getType() != AlphaBlendOption.class) {
+                var configurable = field.getAnnotation(Configurable.class);
                 for (Object constant : field.getType().getEnumConstants()) {
                     String name = ((Enum<?>) constant).name();
                     assertTrue(
@@ -2686,8 +2420,8 @@ public final class AnimGraphGameTest {
 
     /** A property has a label and a tooltip, and the lang file has both of them. */
     private static void assertNamedAndExplained(
-            GameTestHelper helper, java.util.Set<String> named, String what, java.lang.reflect.Field field) {
-        var configurable = field.getAnnotation(com.lowdragmc.lowdraglib2.configurator.annotation.Configurable.class);
+            GameTestHelper helper, Set<String> named, String what, java.lang.reflect.Field field) {
+        var configurable = field.getAnnotation(Configurable.class);
         assertTrue(helper, what + " has a @Configurable", configurable != null);
         assertTrue(
                 helper,
@@ -2703,20 +2437,18 @@ public final class AnimGraphGameTest {
      * The keys our lang file defines, read off the classpath — the same way {@code LangCoverageTest}
      * does, and the reason this can assert about text on a server that draws none.
      */
-    static java.util.Set<String> langKeys(GameTestHelper helper) {
+    static Set<String> langKeys(GameTestHelper helper) {
         try (var stream = AnimGraphGameTest.class.getResourceAsStream("/assets/entitystudio/lang/en_us.json")) {
             if (stream == null) {
                 helper.fail("the lang file is not on the classpath");
-                return java.util.Set.of();
+                return Set.of();
             }
-            try (var reader = new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8)) {
-                return com.google.gson.JsonParser.parseReader(reader)
-                        .getAsJsonObject()
-                        .keySet();
+            try (var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                return JsonParser.parseReader(reader).getAsJsonObject().keySet();
             }
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             helper.fail("the lang file could not be read: " + e);
-            return java.util.Set.of();
+            return Set.of();
         }
     }
 
@@ -2743,7 +2475,7 @@ public final class AnimGraphGameTest {
         NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
         setOption(seq, "clip", "a");
         NodeModel bone = addNode(model, AnimDynamicsEditorNode.class);
-        setOption(bone, "rootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        setOption(bone, "rootBone", BoneName.of("spine"));
         setOption(bone, "doEval", doEval);
         wire(model, seq, "pose", bone, "source");
         wire(model, bone, "pose", output, "result");
@@ -2756,8 +2488,8 @@ public final class AnimGraphGameTest {
         return node.sim(instance).posesApplied();
     }
 
-    private static boolean canDelete(com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph graph, NodeModel node) {
-        return graph.canExecuteCommand(new GraphCommands.DeleteElementsCommand(java.util.List.of(node)));
+    private static boolean canDelete(Graph graph, NodeModel node) {
+        return graph.canExecuteCommand(new GraphCommands.DeleteElementsCommand(List.of(node)));
     }
 
     // ---- builders
@@ -2795,9 +2527,8 @@ public final class AnimGraphGameTest {
                 List.of(new BlendSpace.Sample("slow", 0f, 0f), new BlendSpace.Sample("fast", 100f, 0f)));
     }
 
-    private static com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance bindWithSpace(
-            CompiledAnimGraph compiled, BlendSpace space) {
-        return com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(
+    private static AnimGraphInstance bindWithSpace(CompiledAnimGraph compiled, BlendSpace space) {
+        return AnimGraphBinding.bind(
                         compiled,
                         skeleton3(),
                         resolver(constX("slow", "spine", 1f, 1f, true), constX("fast", "spine", 3f, 1f, true)),

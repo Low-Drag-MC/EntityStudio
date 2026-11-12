@@ -2,9 +2,12 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -527,7 +530,7 @@ public final class AresMoves {
 
         /** The tag its cooldown holds — {@code cooldown.ares.<move>}. */
         public String cooldownTag() {
-            return COOLDOWN + "." + name.toLowerCase(java.util.Locale.ROOT);
+            return COOLDOWN + "." + name.toLowerCase(Locale.ROOT);
         }
 
         /**
@@ -535,7 +538,7 @@ public final class AresMoves {
          * parry wait out of a skill, and the ultimate out of anything (and refuses to restart inside, its own).
          */
         public String committedTag() {
-            return kind.committedTag + "." + name.toLowerCase(java.util.Locale.ROOT);
+            return kind.committedTag + "." + name.toLowerCase(Locale.ROOT);
         }
 
         /** Whether a chain goes on from it — whether it has a {@link #NEXT} window. */
@@ -1286,10 +1289,9 @@ public final class AresMoves {
      * A tag used without being declared still works (it is made the first time it is named), and that
      * is exactly how these were invisible in the editor.
      */
-    public static List<com.lowdragmc.entitystudio.core.tags.GameplayTagTable.Entry> tagTable() {
-        List<com.lowdragmc.entitystudio.core.tags.GameplayTagTable.Entry> rows = new ArrayList<>();
-        java.util.function.BiConsumer<String, String> row = (name, comment) ->
-                rows.add(new com.lowdragmc.entitystudio.core.tags.GameplayTagTable.Entry(name, comment));
+    public static List<GameplayTagTable.Entry> tagTable() {
+        List<GameplayTagTable.Entry> rows = new ArrayList<>();
+        BiConsumer<String, String> row = (name, comment) -> rows.add(new GameplayTagTable.Entry(name, comment));
 
         row.accept(ATTACK_TAP, "The attack key, tapped");
         row.accept(ATTACK_HOLD, "The attack key, held past the hold threshold");

@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTrace;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.runtime.ai.BrainComponent;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
@@ -85,7 +86,7 @@ import org.jetbrains.annotations.Nullable;
  * is, as Unreal's keeps the tree it holds.
  */
 @ScriptClass(category = "es_ai/es_state_tree")
-public class StateTreeComponent extends ESComponent implements com.lowdragmc.entitystudio.runtime.ai.BrainComponent {
+public class StateTreeComponent extends ESComponent implements BrainComponent {
 
     public static final String TYPE = "state_tree";
     /** Where the linked state tree overrides are saved beside the parameters set here ({@link #serializeAdditionalNBT}). */

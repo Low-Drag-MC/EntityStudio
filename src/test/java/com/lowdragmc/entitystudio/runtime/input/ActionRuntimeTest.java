@@ -7,10 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.ScalarModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
-import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
-import com.lowdragmc.entitystudio.runtime.input.triggers.DownTrigger;
-import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
-import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.*;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -195,8 +192,7 @@ class ActionRuntimeTest {
     @Test
     void anActionWithheldFromTheInputNeverTriggersAndEndsWhatWasGoingOn() {
         TestContext context = new TestContext();
-        com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger tap =
-                new com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger();
+        TapTrigger tap = new TapTrigger();
         tap.releaseSeconds = 0.3f;
         ActionRuntime attack = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
         Mapping pressed = new Mapping(List.of(tap), List.of(), InputValue.of(1f));

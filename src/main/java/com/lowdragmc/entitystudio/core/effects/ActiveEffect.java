@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import java.util.ArrayList;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -83,8 +86,7 @@ public final class ActiveEffect {
      * The tags its application grants on top of its effect's ({@link EffectSpec#dynamicGrantedTags}) that this effect
      * holds on the body right now — what it lets go of is what it took, whichever application it is made of by then.
      */
-    private final com.lowdragmc.entitystudio.core.tags.GameplayTagContainer heldDynamicTags =
-            new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+    private final GameplayTagContainer heldDynamicTags = new GameplayTagContainer();
 
     public ActiveEffect(int handle, EffectSpec spec, int sourceId, float durationSeconds, float periodSeconds) {
         this.handle = handle;
@@ -162,9 +164,9 @@ public final class ActiveEffect {
      * ({@code GameplayEffect.h:1425-1427}): replicated with it, so a client's copy says which effect granted an ability
      * as the authority's does ({@code FindActiveGameplayEffectHandle}, {@code AbilitySystemComponent.cpp:1401-1423}).
      */
-    private java.util.List<Integer> grantedAbilityHandles = java.util.List.of();
+    private List<Integer> grantedAbilityHandles = List.of();
 
-    public java.util.List<Integer> grantedAbilityHandles() {
+    public List<Integer> grantedAbilityHandles() {
         return grantedAbilityHandles;
     }
 
@@ -174,24 +176,24 @@ public final class ActiveEffect {
      */
     public void addGrantedAbilityHandle(int handle) {
         if (!grantedAbilityHandles.contains(handle)) {
-            java.util.List<Integer> more = new java.util.ArrayList<>(grantedAbilityHandles);
+            List<Integer> more = new ArrayList<>(grantedAbilityHandles);
             more.add(handle);
-            grantedAbilityHandles = java.util.List.copyOf(more);
+            grantedAbilityHandles = List.copyOf(more);
         }
     }
 
     /** A grant this effect made is gone — Unreal's {@code Remove} in {@code OnRemoveAbility} ({@code :721-735}). */
     public void removeGrantedAbilityHandle(int handle) {
         if (grantedAbilityHandles.contains(handle)) {
-            java.util.List<Integer> fewer = new java.util.ArrayList<>(grantedAbilityHandles);
+            List<Integer> fewer = new ArrayList<>(grantedAbilityHandles);
             fewer.remove(Integer.valueOf(handle));
-            grantedAbilityHandles = java.util.List.copyOf(fewer);
+            grantedAbilityHandles = List.copyOf(fewer);
         }
     }
 
     /** A client's copy's, as the authority last sent them. */
-    public void setGrantedAbilityHandles(@Nullable java.util.List<Integer> handles) {
-        grantedAbilityHandles = handles == null ? java.util.List.of() : java.util.List.copyOf(handles);
+    public void setGrantedAbilityHandles(@Nullable List<Integer> handles) {
+        grantedAbilityHandles = handles == null ? List.of() : List.copyOf(handles);
     }
 
     public EffectDef def() {
@@ -384,7 +386,7 @@ public final class ActiveEffect {
     }
 
     /** See the field — the container's to keep, one tag at a time. */
-    com.lowdragmc.entitystudio.core.tags.GameplayTagContainer heldDynamicTags() {
+    GameplayTagContainer heldDynamicTags() {
         return heldDynamicTags;
     }
 

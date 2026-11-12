@@ -1,16 +1,22 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityTicker;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -140,8 +146,7 @@ public final class ESFrameDriver {
      * Written only on the render thread; read by the workers between the fork and the join, which is
      * why nothing may touch it again until {@link ESAnimParallel#await()} has returned.
      */
-    private static final java.util.List<com.lowdragmc.entitystudio.runtime.prefab.ESComponent> WORKERS =
-            new java.util.ArrayList<>();
+    private static final List<ESComponent> WORKERS = new ArrayList<>();
 
     @SubscribeEvent
     public static void onRenderFrame(RenderFrameEvent.Pre event) {
@@ -159,7 +164,7 @@ public final class ESFrameDriver {
         finishFrame(minecraft.level);
         frame++;
         lastDeltaSeconds = measurePassSeconds();
-        long started = com.lowdragmc.entitystudio.runtime.StudioProfiler.begin();
+        long started = StudioProfiler.begin();
         long now = System.nanoTime();
         boolean parallel = ESAnimParallel.enabled();
         // ⚠️ The world's trees stand still while the game is paused — advanced by zero, so the pose
@@ -173,13 +178,13 @@ public final class ESFrameDriver {
         // ⚠️ and a world frozen — /tick freeze, a simulation's pause, a breakpoint — stands still as its ticks do
         // (deltaFor); a Frame Skip runs it normally for that tick
         boolean frozen = !minecraft.level.tickRateManager().runsNormally();
-        com.lowdragmc.entitystudio.runtime.prefab.FrameTime.advanceWorld(frozen ? 0f : worldDelta);
+        FrameTime.advanceWorld(frozen ? 0f : worldDelta);
         if (frozen) {
             beginWhatArrivedFrozen(minecraft.level);
         }
         // Rigid Body nodes not evaluated for a while give their physics worlds back — whoever is not drawn is not
         // updated at all, so this is the one place that sees them (no pose is being evaluated: awaited above)
-        com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation.sweepIdle();
+        RigidBodySimulation.sweepIdle();
         WORKERS.clear();
         for (ESEntityRuntime handle : ESLevelRuntime.tracked(minecraft.level)) {
             boolean seen = now - handle.lastDrawnNanos() < ESEntityRuntime.SEEN_WINDOW_NANOS;
@@ -194,7 +199,7 @@ public final class ESFrameDriver {
         if (parallel) {
             ESAnimParallel.submit(WORKERS);
         }
-        com.lowdragmc.entitystudio.runtime.StudioProfiler.endPass(started);
+        StudioProfiler.endPass(started);
     }
 
     /**
@@ -214,8 +219,8 @@ public final class ESFrameDriver {
      * frozen world — or whose trees a reload dropped, waits for a tick that does not come, with nothing built to draw
      * or list: given that tick, as Unreal's client begins what arrives whether it is paused or not.
      */
-    private static void beginWhatArrivedFrozen(net.minecraft.world.level.Level level) {
-        if (!(level instanceof net.minecraft.client.multiplayer.ClientLevel client)) {
+    private static void beginWhatArrivedFrozen(Level level) {
+        if (!(level instanceof ClientLevel client)) {
             return;
         }
         List<Entity> waiting = null;
@@ -270,7 +275,7 @@ public final class ESFrameDriver {
      * <p>Idempotent per frame on the entity's side, so calling it from both ends of the frame costs
      * a comparison per entity and never a second delivery.
      */
-    private static void finishFrame(net.minecraft.world.level.Level level) {
+    private static void finishFrame(Level level) {
         for (ESEntityRuntime handle : ESLevelRuntime.tracked(level)) {
             handle.afterFrame(frame, lastDeltaSeconds);
         }

@@ -6,13 +6,8 @@ import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
 import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunctions;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
+import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -472,21 +467,17 @@ final class ExprCompiler {
             return constReg(0f);
         }
         String reading = node.stringOption("reading", "");
-        int slot = com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext.slotOf(reading);
+        int slot = MoveGraphContext.slotOf(reading);
         if (slot < 0) {
             report.error(
                     node.id(),
                     "nothing about a moving body is called '" + reading
                             + "'. It reads: "
-                            + String.join(
-                                    ", ",
-                                    new java.util.TreeSet<>(
-                                            com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext
-                                                    .readings())));
+                            + String.join(", ", new TreeSet<>(MoveGraphContext.readings())));
             failed = true;
             return constReg(0f);
         }
-        int width = com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext.widthOf(reading);
+        int width = MoveGraphContext.widthOf(reading);
         int base = allocBlock(width);
         for (int i = 0; i < width; i++) {
             emitRaw(ExprProgram.OP_LOAD_CTX, slot + i, 0, base + i);
@@ -596,7 +587,7 @@ final class ExprCompiler {
      * Narrowing a wide value to one component costs no instruction at all — the component already
      * <i>is</i> a register. This is why Break Vector compiles to nothing.
      */
-    private static final java.util.List<String> COMPONENT_ORDER = java.util.List.of("x", "y", "z", "w");
+    private static final List<String> COMPONENT_ORDER = List.of("x", "y", "z", "w");
 
     private Val constReg(float value) {
         Integer pooled = constantIndex.get(value);

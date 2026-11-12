@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /** What gameplay decides and the graph reads by name (design doc 16 §2). */
@@ -147,7 +150,7 @@ class AnimContextTest {
     void onlyTickedVariablesAreSent() {
         AnimContext sent = new AnimContext();
         sent.setFloat("Armed", 1f).setFloat("Scratch", 9f);
-        sent.setReplicated(java.util.Set.of("Armed"));
+        sent.setReplicated(Set.of("Armed"));
 
         AnimContext got = roundTrip(sent);
         assertEquals(1f, got.getFloat("Armed", -1f), "the ticked one arrived");
@@ -174,10 +177,10 @@ class AnimContextTest {
                 roundTrip(sent).getFloat("Charge", -1f),
                 "untold means untold: a number is not on the wire by being a number");
 
-        sent.setReplicated(java.util.Set.of());
+        sent.setReplicated(Set.of());
         assertEquals(-1f, roundTrip(sent).getFloat("Charge", -1f), "told 'nothing' is the same answer");
 
-        sent.setReplicated(java.util.Set.of("Charge"));
+        sent.setReplicated(Set.of("Charge"));
         assertEquals(2f, roundTrip(sent).getFloat("Charge", -1f), "and it goes as soon as it is asked for");
     }
 
@@ -193,7 +196,7 @@ class AnimContextTest {
     void aVectorKeepsEveryComponentAcrossTheWire() {
         AnimContext sent = new AnimContext();
         sent.set("Facing", new AnimContext.Value(VarType.VECTOR, new float[] {0.25f, -2f, 1f}, null));
-        sent.setReplicated(java.util.Set.of("Facing"));
+        sent.setReplicated(Set.of("Facing"));
 
         AnimContext.Value got = roundTrip(sent).get("Facing");
         assertNotNull(got, "the vector arrived");
@@ -215,7 +218,7 @@ class AnimContextTest {
         AnimContext sent = new AnimContext();
         sent.set("Facing", new AnimContext.Value(VarType.VECTOR, new float[] {1f, 2f, 3f}, null));
         sent.setFloat("zAfter", 7.5f); // sorts after "Facing", so it really does follow it
-        sent.setReplicated(java.util.Set.of("Facing", "zAfter"));
+        sent.setReplicated(Set.of("Facing", "zAfter"));
 
         assertEquals(
                 7.5f,
@@ -224,10 +227,10 @@ class AnimContextTest {
     }
 
     private static AnimContext roundTrip(AnimContext sent) {
-        var wire = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
+        var wire = new ESStateBytes();
         sent.write(wire);
         AnimContext got = new AnimContext();
-        got.read(com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(wire.toByteArray()));
+        got.read(ESStateBytes.reading(wire.toByteArray()));
         return got;
     }
 
@@ -238,12 +241,12 @@ class AnimContextTest {
         // ⚠️ Asked for by name, because nothing is on the wire by default any more. This test is
         // about the encoding — that a float, a bool and an int survive the trip — so it ticks all
         // three rather than measuring the gate, which nothingIsSentUntilSomebodyTicksIt does.
-        sent.setReplicated(java.util.Set.of("Charge", "IsRolling", "Combo"));
+        sent.setReplicated(Set.of("Charge", "IsRolling", "Combo"));
 
-        var wire = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
+        var wire = new ESStateBytes();
         sent.write(wire);
         AnimContext got = new AnimContext();
-        got.read(com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(wire.toByteArray()));
+        got.read(ESStateBytes.reading(wire.toByteArray()));
 
         assertEquals(3.5f, got.getFloat("Charge", -1f));
         assertEquals(true, got.getBool("IsRolling", false));
@@ -266,12 +269,12 @@ class AnimContextTest {
         // ⚠️ BOTH ticked, which is the whole point: the author asked for the object as loudly as for
         // the float, and it still does not go — nothing in this process has a form to send. A test
         // that ticked only Speed would pass whether or not the guard existed.
-        sent.setReplicated(java.util.Set.of("Target", "Speed"));
+        sent.setReplicated(Set.of("Target", "Speed"));
 
-        var wire = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
+        var wire = new ESStateBytes();
         sent.write(wire);
         AnimContext got = new AnimContext();
-        got.read(com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(wire.toByteArray()));
+        got.read(ESStateBytes.reading(wire.toByteArray()));
 
         assertNull(got.get("Target"), "an object of this process has no form to send");
         assertEquals(1f, got.getFloat("Speed", -1f), "and it did not derail the rest of the block");
@@ -325,11 +328,11 @@ class AnimContextTest {
         AnimContext two = new AnimContext();
         two.setBool("mmm", true).setFloat("aaa", 2f).setFloat("zzz", 1f);
 
-        var first = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
-        var second = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
+        var first = new ESStateBytes();
+        var second = new ESStateBytes();
         one.write(first);
         two.write(second);
-        org.junit.jupiter.api.Assertions.assertArrayEquals(
+        Assertions.assertArrayEquals(
                 first.toByteArray(), second.toByteArray(), "written in a different order, encoded the same");
     }
 }

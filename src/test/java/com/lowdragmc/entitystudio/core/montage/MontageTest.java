@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.core.notify.TestNotifies;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +21,7 @@ class MontageTest {
     private static final float EPS = 1e-5f;
 
     private static MontageSlotTrack track(String slot, float... clipLengths) {
-        List<MontageSegment> segments = new java.util.ArrayList<>();
+        List<MontageSegment> segments = new ArrayList<>();
         float cursor = 0f;
         for (int i = 0; i < clipLengths.length; i++) {
             segments.add(new MontageSegment("clip" + i, cursor, clipLengths[i]));

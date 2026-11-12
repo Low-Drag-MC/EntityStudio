@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -62,7 +63,7 @@ public final class ReplayBackend implements MoveBackend {
      * that starts over may be a new object on a new player, with nothing to count from, while the
      * server's copy is the one it always was.
      */
-    private final int session = java.util.concurrent.ThreadLocalRandom.current().nextInt();
+    private final int session = ThreadLocalRandom.current().nextInt();
 
     /** One tick's record: what it started from, and what it was asked to do. */
     private static final class Frame {

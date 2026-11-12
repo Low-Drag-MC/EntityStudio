@@ -6,9 +6,11 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTags;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
+import com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -70,7 +72,7 @@ public class TagEditorScenario implements UIScenario {
 
         s.settleMs(400).step("write a tag table into the project", ctx -> {
             GameplayTags.resetForTests();
-            com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags.bootstrap();
+            EsGameplayTags.bootstrap();
             IResourceProvider<TagTableDocument> tables = EsUiTest.fileProvider(TagTableResource.INSTANCE);
             ctx.require("the project has a writable tag table library", tables != null);
             IResourcePath path = tables.createSubPath(TABLE_NAME);
@@ -365,7 +367,7 @@ public class TagEditorScenario implements UIScenario {
         return (TagTableDocument) view(ctx).working();
     }
 
-    private static com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument document(TestContext ctx) {
+    private static MontageDocument document(TestContext ctx) {
         return EsUiTest.montageView(ctx).state().document;
     }
 

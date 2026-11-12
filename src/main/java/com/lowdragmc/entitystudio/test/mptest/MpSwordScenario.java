@@ -7,8 +7,11 @@ import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
+import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordInputExample;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -105,23 +108,18 @@ public class MpSwordScenario implements MPScenario {
                 blueprint.montages().addListener(windowListener[0]);
                 // and the tag windows — the combo window is one — off the ability system component,
                 // with the playing montage's section at the moment the tag was taken
-                var system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(blueprint.owner());
+                var system = AbilitySystems.of(blueprint.owner());
                 sc.check("the server's copy has its ability system", system != null);
                 if (system != null) {
-                    system.addTagListener(
-                            com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
-                            (tag, now, was) -> {
-                                if (now > was) {
-                                    MontageInstance playing = blueprint
-                                                    .montages()
-                                                    .instances()
-                                                    .isEmpty()
+                    system.addTagListener(GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE, (tag, now, was) -> {
+                        if (now > was) {
+                            MontageInstance playing =
+                                    blueprint.montages().instances().isEmpty()
                                             ? null
                                             : blueprint.montages().instances().get(0);
-                                    serverWindows.add(
-                                            tag.name() + "@" + (playing == null ? "?" : playing.currentSection()));
-                                }
-                            });
+                            serverWindows.add(tag.name() + "@" + (playing == null ? "?" : playing.currentSection()));
+                        }
+                    });
                 }
             }
         });
@@ -360,8 +358,7 @@ public class MpSwordScenario implements MPScenario {
         // stage 1's own damage window opened before the second click; stage 2's is the one tagged @2
         s.serverWaitUntil(
                 "and stage 2's damage window opened there",
-                sc -> serverWindows.contains(
-                        com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DAMAGE_WINDOW + "@2"));
+                sc -> serverWindows.contains(CharacterExample.DAMAGE_WINDOW + "@2"));
 
         // 3. V standing still: the back-flip, and its travel as a layered move on every copy
         s.serverWaitUntil("the chain is over on the server", sc -> {

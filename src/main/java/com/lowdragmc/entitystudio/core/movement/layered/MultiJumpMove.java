@@ -1,16 +1,10 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
-import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
-import com.lowdragmc.entitystudio.core.movement.FloorCheckResult;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import org.joml.Vector3f;
 
 /**
  * <b>Jumps without touching the ground — a double jump</b> — Unreal's {@code FLayeredMove_MultiJump}
@@ -125,8 +119,7 @@ public final class MultiJumpMove extends LayeredMove {
             case OVERRIDE_VELOCITY, OVERRIDE_ALL -> {
                 out.velocity.set(state.velocity.x, upwardsSpeed, state.velocity.z);
                 if (env.baseVelocity.lengthSquared() > 0f) {
-                    out.velocity.add(com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(
-                            env.up, new org.joml.Vector3f(env.baseVelocity)));
+                    out.velocity.add(MovementUtils.worldToLocal(env.up, new Vector3f(env.baseVelocity)));
                 }
             }
             default -> {

@@ -26,6 +26,7 @@ import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -247,7 +248,7 @@ public final class EffectEditApiGameTest {
     public static void whatComesOnAsAnEffectComesOffSeesItsApplierAsItIsThen(GameTestHelper helper) {
         Entity pig = pig(helper, new BlockPos(1, 2, 1));
         AbilitySystemComponent system = MoverPrefabs.giveBody(pig, () -> {
-                    var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
+                    var root = new ESObject();
                     AbilitySystemComponent fresh = new AbilitySystemComponent();
                     fresh.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT));
                     root.addComponent(fresh);

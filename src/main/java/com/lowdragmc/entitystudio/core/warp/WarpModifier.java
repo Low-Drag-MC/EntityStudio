@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.warp;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -180,7 +181,7 @@ public abstract class WarpModifier extends RootMotionModifier {
         if (subtractRemainingRootMotion) {
             ctx.extract(window.end(), ctx.montageLength, state.remainingAfterNotify);
         } else {
-            java.util.Arrays.fill(state.remainingAfterNotify, 0f);
+            Arrays.fill(state.remainingAfterNotify, 0f);
         }
         state.derivedReady = true;
     }

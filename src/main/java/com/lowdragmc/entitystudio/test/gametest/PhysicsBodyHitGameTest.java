@@ -7,7 +7,9 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataTypes;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
@@ -16,7 +18,11 @@ import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
 import com.lowdragmc.entitystudio.runtime.combat.Attacks;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
+import com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
@@ -34,6 +40,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -79,7 +86,7 @@ public final class PhysicsBodyHitGameTest {
 
             @Nullable
             @Override
-            public com.lowdragmc.entitystudio.runtime.collision.ColliderComponent collider() {
+            public ColliderComponent collider() {
                 return null;
             }
 
@@ -112,13 +119,10 @@ public final class PhysicsBodyHitGameTest {
         CollisionProfiles.bootstrap();
         ESGameTestHelpers.buildFloor(helper);
         Pig attacker = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 3));
-        var crate = helper.spawn(
-                com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
-        MoverPrefabs.giveBody(
-                crate, () -> com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample.crate("Crate"));
+        var crate = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
+        MoverPrefabs.giveBody(crate, () -> PhysicsAssetExample.crate("Crate"));
         helper.runAfterDelay(4, () -> {
-            var body = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(
-                    crate, com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.class);
+            var body = ESEntityRuntime.find(crate, RigidBodyComponent.class);
             Vec3 from = attacker.position().add(0, 0.5, 0);
             Vec3 to = from.add(4, 0, 0);
             Hit hit = swing(attacker, from, to).stream()
@@ -183,7 +187,7 @@ public final class PhysicsBodyHitGameTest {
             assertTrue(
                     helper,
                     "on its near face: " + hit.point(),
-                    Math.abs(hit.point().x - (crate.position(new org.joml.Vector3d()).x - 0.5)) < 0.05);
+                    Math.abs(hit.point().x - (crate.position(new Vector3d()).x - 0.5)) < 0.05);
             assertTrue(helper, "the same crate, the same object", hit.physicsBody() == PhysicsBody.of(crate, null));
 
             assertTrue(
@@ -275,8 +279,7 @@ public final class PhysicsBodyHitGameTest {
         float mass = crate.getMass();
         assertEq(helper, "a block of 200 a cube: 200", 200f, mass, 0.5f);
         // on its back face, high up: pushed along +x, turned about z
-        crate.addImpulseAtLocation(
-                new Vector3f(mass * 3f, 0f, 0f), new org.joml.Vector3d(at.x - 0.5, at.y + 0.4, at.z));
+        crate.addImpulseAtLocation(new Vector3f(mass * 3f, 0f, 0f), new Vector3d(at.x - 0.5, at.y + 0.4, at.z));
         crate.addImpulse(new Vector3f(0f, 0f, 2f), true);
         assertEq(helper, "three blocks a second along x at once", 3f, crate.getPhysicsLinearVelocity().x, 0.01f);
         assertEq(helper, "and two along z, whatever it weighs", 2f, crate.getPhysicsLinearVelocity().z, 0.01f);
@@ -423,7 +426,7 @@ public final class PhysicsBodyHitGameTest {
             PhysicsBody deck = PhysicsBody.of(body, helper.getLevel());
             assertTrue(helper, "it does not simulate", !deck.isSimulatingPhysics());
             deck.addImpulse(new Vector3f(3f, 0f, 0f), true);
-            deck.addImpulseAtLocation(new Vector3f(600f, 0f, 0f), new org.joml.Vector3d(at.x, at.y, at.z));
+            deck.addImpulseAtLocation(new Vector3f(600f, 0f, 0f), new Vector3d(at.x, at.y, at.z));
             deck.addAngularImpulseInRadians(new Vector3f(0f, 2f, 0f), true);
             assertEq(
                     helper,
@@ -461,8 +464,7 @@ public final class PhysicsBodyHitGameTest {
         Pig attacker = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 3));
         Vec3 blade = attacker.position().add(0.5, 0.6, 0);
         Vec3 point = attacker.position().add(4.5, 0.6, 0);
-        var query = new com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery(
-                helper.getLevel(), CollisionChannels.ATTACK_ID, List.of(), null);
+        var query = new LevelSweepQuery(helper.getLevel(), CollisionChannels.ATTACK_ID, List.of(), null);
         assertTrue(helper, "nothing between", !query.rigidBodyBetween(blade, point));
         Body deck = crate(helper, attacker.position().add(2.5, 0.6, 0), BodyType.KINEMATIC);
         assertTrue(helper, "a deck between does not count", !query.rigidBodyBetween(blade, point));

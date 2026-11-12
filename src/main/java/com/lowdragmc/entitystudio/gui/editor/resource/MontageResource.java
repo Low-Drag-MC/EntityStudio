@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.montage.MontageProviderContainer;
 import com.lowdragmc.entitystudio.runtime.asset.MontageCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -51,8 +53,7 @@ public class MontageResource extends Resource<Montage> {
                 // loops zero times, two sections of one name) and the library reads every file in
                 // a folder to list it — so without this one bad file throws out of the listing and
                 // the whole panel is empty, naming nothing.
-                com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
-                        "montage: a file could not be read and is listed as empty", malformed);
+                EntityStudio.LOGGER.warn("montage: a file could not be read and is listed as empty", malformed);
                 return empty("Montage");
             }
         }
@@ -77,6 +78,6 @@ public class MontageResource extends Resource<Montage> {
 
     @Override
     public ResourceProviderContainer<Montage> createResourceProviderContainer(IResourceProvider<Montage> provider) {
-        return new com.lowdragmc.entitystudio.gui.editor.montage.MontageProviderContainer(provider);
+        return new MontageProviderContainer(provider);
     }
 }

@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+import java.util.function.Consumer;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -224,7 +226,7 @@ class CharacterIntentBlockTest {
     @Test
     void twoRequestsThatDifferOnlyInTheNewFieldsDoNotMatch() {
         CharacterIntentBlock base = new CharacterIntentBlock();
-        java.util.List<java.util.function.Consumer<CharacterIntentBlock>> changes = java.util.List.of(
+        List<Consumer<CharacterIntentBlock>> changes = List.of(
                 b -> b.moveInputType = MoveInputType.VELOCITY,
                 b -> b.velocity.x = 1f,
                 b -> b.velocity.y = 1f,

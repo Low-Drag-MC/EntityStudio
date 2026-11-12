@@ -8,17 +8,14 @@ import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
+import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
-import com.lowdragmc.entitystudio.runtime.movement.MoveBatch;
-import com.lowdragmc.entitystudio.runtime.movement.MoveCorrection;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.ServerPrediction;
+import com.lowdragmc.entitystudio.runtime.movement.*;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -267,7 +264,7 @@ public final class PlayerControlGameTest {
         // only honest way to ask is to decode the thing a client would decode. Measured before, so
         // the comparison could not become a tautology if decoding ever moved the entity again.
         double serverX = entity.getX();
-        var restored = new com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot();
+        var restored = new MoveSnapshot();
         assertTrue(helper, "and decodes", correction.into(restored, mover, entity));
         assertEq(helper, "and carries where the server really was", (float) serverX, (float) restored.x(), 1e-4f);
         helper.succeed();
@@ -329,7 +326,7 @@ public final class PlayerControlGameTest {
         // (MovementModifier.cpp:557-578)
         slowedMover.prediction().receive(batch(slowed, MoveIntent.NONE.withSeq(4)));
         ESGameTestHelpers.tick(slowed);
-        slowedMover.queueModifier(com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier.of(0.5f, -1f));
+        slowedMover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f));
         assertTrue(
                 helper,
                 "a modifier the client does not have is corrected",
@@ -585,7 +582,7 @@ public final class PlayerControlGameTest {
             ESObject root = new ESObject("Root");
             root.addComponent(new CharacterMovementComponent());
             root.addComponent(new PlayerInputComponent());
-            root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
+            root.addComponent(new ControllerComponent());
             return root;
         });
         return entity;

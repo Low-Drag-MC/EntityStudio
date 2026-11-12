@@ -1,9 +1,11 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe;
 import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
 import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.LinkedAnimLayerNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.*;
+import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.notify.NamedNotifyTarget;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
@@ -13,10 +15,24 @@ import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.notify.NotifyQueue;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.PosePool;
+import com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The mutable evaluation state of one bound graph — the core of the future AnimInstance.
@@ -70,15 +86,14 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * bone is. Written by the host on the game thread before the frame ({@link #setRigToWorld}),
      * read on whichever thread evaluates; identity for a graph nothing has placed in a level.
      */
-    private final org.joml.Matrix4f rigToWorld = new org.joml.Matrix4f();
+    private final Matrix4f rigToWorld = new Matrix4f();
     /**
      * What Foot Placement asks about the ground — Unreal's world trace and the movement component's
      * floor, behind one interface the host implements ({@link #setGroundProbe}): the block column
      * under a foot in a level, a flat plane in a preview, nothing at all for a graph nobody placed.
      * Read on whichever thread evaluates; see {@code GroundProbe} for what that demands of it.
      */
-    private com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe groundProbe =
-            com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe.NONE;
+    private GroundProbe groundProbe = GroundProbe.NONE;
 
     /**
      * What derives this graph's parameters each update, or null when the blueprint has no Event
@@ -202,9 +217,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * any point in the walk and get the same answer — whereas Unreal solves the same problem by
      * sorting the tick records so the leader ticks first, which a fixed graph topology cannot do.
      */
-    private final com.lowdragmc.entitystudio.core.clip.Clip[] syncLeaderClip;
+    private final Clip[] syncLeaderClip;
 
-    private final com.lowdragmc.entitystudio.core.clip.Clip[] syncNextClip;
+    private final Clip[] syncNextClip;
 
     AnimGraphInstance(AnimGraphBinding binding) {
         this.binding = binding;
@@ -241,8 +256,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         this.syncLeaderDuration = new float[groups];
         this.syncBestWeight = new float[groups];
         this.syncNextDuration = new float[groups];
-        this.syncLeaderClip = new com.lowdragmc.entitystudio.core.clip.Clip[groups];
-        this.syncNextClip = new com.lowdragmc.entitystudio.core.clip.Clip[groups];
+        this.syncLeaderClip = new Clip[groups];
+        this.syncNextClip = new Clip[groups];
         int cacheCount = graph.cacheCount();
         this.cachePoses = new LocalPose[cacheCount];
         this.cacheEvaluated = new boolean[cacheCount];
@@ -346,23 +361,23 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * actually put the bones. ⚠️ Cached because the first runs every frame and a subtree walk per
      * frame per chain is exactly the kind of cost that never shows up in a profile as itself.
      */
-    public java.util.List<com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode> animDynamicsNodes() {
+    public List<AnimDynamicsNode> animDynamicsNodes() {
         if (animDynamicsNodes == null) {
-            var found = new java.util.ArrayList<com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode>();
+            var found = new ArrayList<AnimDynamicsNode>();
             for (AnimNode graphRoot : binding.graph().allRoots()) {
                 graphRoot.visitSubtree(node -> {
-                    if (node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode chain) {
+                    if (node instanceof AnimDynamicsNode chain) {
                         found.add(chain);
                     }
                 });
             }
-            animDynamicsNodes = java.util.List.copyOf(found);
+            animDynamicsNodes = List.copyOf(found);
         }
         return animDynamicsNodes;
     }
 
     @Nullable
-    private java.util.List<com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode> animDynamicsNodes;
+    private List<AnimDynamicsNode> animDynamicsNodes;
 
     /**
      * Lets go of what this instance's nodes hold outside the heap — the Rigid Body nodes' physics worlds (doc 56 §18). By
@@ -370,7 +385,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * their own instances' to let go.
      */
     public void releaseNodes() {
-        for (var node : nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode.class)) {
+        for (var node : nodesOf(RigidBodyNode.class)) {
             node.release(this);
         }
     }
@@ -384,38 +399,35 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * its own answer, and whoever draws for both asks both ({@link #linkedInstances()}).
      */
     @SuppressWarnings("unchecked")
-    public <T extends com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode> java.util.List<T> nodesOf(
-            Class<T> type) {
-        java.util.List<?> cached = nodesByType.get(type);
+    public <T extends AnimNode> List<T> nodesOf(Class<T> type) {
+        List<?> cached = nodesByType.get(type);
         if (cached == null) {
-            java.util.List<T> found = new java.util.ArrayList<>();
-            for (com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode root :
-                    binding.graph().allRoots()) {
+            List<T> found = new ArrayList<>();
+            for (AnimNode root : binding.graph().allRoots()) {
                 root.visitSubtree(node -> {
                     if (type.isInstance(node)) {
                         found.add(type.cast(node));
                     }
                 });
             }
-            cached = java.util.List.copyOf(found);
+            cached = List.copyOf(found);
             nodesByType.put(type, cached);
         }
-        return (java.util.List<T>) cached;
+        return (List<T>) cached;
     }
 
-    private final java.util.Map<Class<?>, java.util.List<?>> nodesByType = new java.util.HashMap<>();
+    private final Map<Class<?>, List<?>> nodesByType = new HashMap<>();
 
     /**
      * The first Blend Space node in the graph, for tooling that wants to look inside one — the
      * blend space editor's preview, whose synthesized blueprint holds exactly one.
      */
     @Nullable
-    public com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode debugFindBlendSpaceNode() {
-        var found = new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode[1];
+    public BlendSpaceNode debugFindBlendSpaceNode() {
+        var found = new BlendSpaceNode[1];
         for (AnimNode graphRoot : binding.graph().allRoots()) {
             graphRoot.visitSubtree(node -> {
-                if (found[0] == null
-                        && node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode blendSpace) {
+                if (found[0] == null && node instanceof BlendSpaceNode blendSpace) {
                     found[0] = blendSpace;
                 }
             });
@@ -436,11 +448,10 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * machine is in entirely the wrong state.
      */
     public String activeStateName() {
-        var found = new com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode[1];
+        var found = new StateMachineNode[1];
         for (AnimNode graphRoot : binding.graph().allRoots()) {
             graphRoot.visitSubtree(node -> {
-                if (found[0] == null
-                        && node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode machine) {
+                if (found[0] == null && node instanceof StateMachineNode machine) {
                     found[0] = machine;
                 }
             });
@@ -462,12 +473,11 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * (as a layered blend's base and as an upper-body slot's source) is still the machine playing,
      * and a walk of the main roots alone said such a graph had none.
      */
-    public java.util.List<String> activeStateNames() {
-        java.util.List<String> names = new ArrayList<>();
+    public List<String> activeStateNames() {
+        List<String> names = new ArrayList<>();
         for (AnimNode graphRoot : binding.graph().allRoots()) {
             graphRoot.visitSubtree(node -> {
-                if (node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode machine
-                        && machine.updatedThisFrame(this)) {
+                if (node instanceof StateMachineNode machine && machine.updatedThisFrame(this)) {
                     names.add(machine.activeStateName(this));
                 }
             });
@@ -491,7 +501,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         int[] max = {graph.syncGroupCount() - 1};
         for (AnimNode root : graph.allRoots()) {
             root.visitSubtree(node -> {
-                if (node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer player) {
+                if (node instanceof PhasedPlayer player) {
                     max[0] = Math.max(max[0], player.syncGroup());
                 }
             });
@@ -525,8 +535,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      *             which one's markers would be the group's is a question with no answer. Such a
      *             candidate can still lead; the group simply falls back to phase sync under it.
      */
-    public void reportSyncCandidate(
-            int group, float weight, float duration, @Nullable com.lowdragmc.entitystudio.core.clip.Clip clip) {
+    public void reportSyncCandidate(int group, float weight, float duration, @Nullable Clip clip) {
         int hosted = hostSyncGroup(group);
         if (hosted >= 0) {
             syncHost.reportSyncCandidate(hosted, weight, duration, clip);
@@ -708,7 +717,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * {@code RootMotionTransformDelta.SetTranslation(...)} and leaves the delta's rotation alone.
      * The yaw here is that rotation, and turning it as well would double the animation's own turn.
      */
-    public void rotateRootMotion(org.joml.Vector3fc axis, float radians) {
+    public void rotateRootMotion(Vector3fc axis, float radians) {
         if (radians == 0f) {
             return;
         }
@@ -716,7 +725,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         rotateTranslation(drivenRootMotion, axis, radians);
     }
 
-    private static void rotateTranslation(float[] motion, org.joml.Vector3fc axis, float radians) {
+    private static void rotateTranslation(float[] motion, Vector3fc axis, float radians) {
         // Rodrigues by hand rather than a JOML call on a temporary: this runs inside the per-frame
         // evaluation, where the rule is that a frame allocates nothing (doc 08 §6).
         float x = motion[0];
@@ -752,8 +761,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     /** Time owed to the Event Graph since it last ran — never dropped, only deferred. */
     private float eventPendingDt;
 
-    private static final java.util.concurrent.atomic.AtomicLong EVENT_GRAPH_NANOS =
-            new java.util.concurrent.atomic.AtomicLong();
+    private static final AtomicLong EVENT_GRAPH_NANOS = new AtomicLong();
 
     /**
      * Run the Event Graph once every N updates instead of every one — Unreal's Update Rate
@@ -902,19 +910,19 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         // that never does loses one update's notifies rather than accumulating them for ever.
         notifyQueue.reset();
         updatedLayerRootCount = 0;
-        java.util.Arrays.fill(rootMotion, 0f);
-        java.util.Arrays.fill(drivenRootMotion, 0f);
+        Arrays.fill(rootMotion, 0f);
+        Arrays.fill(drivenRootMotion, 0f);
         System.arraycopy(curveValues, 0, previousCurveValues, 0, curveCount);
-        java.util.Arrays.fill(curveValues, 0, curveCount, 0f);
+        Arrays.fill(curveValues, 0, curveCount, 0f);
         // pruned branches are simply never recorded, so the arrays have to start from zero. Read once
         // into a local: a tool switching debugging off nulls the field, and two reads could straddle it
         float[] weights = debugWeights;
         if (weights != null) {
-            java.util.Arrays.fill(weights, 0f);
+            Arrays.fill(weights, 0f);
         }
         float[] nodeWeights = debugNodeWeights;
         if (nodeWeights != null) {
-            java.util.Arrays.fill(nodeWeights, 0f);
+            Arrays.fill(nodeWeights, 0f);
         }
         beginSyncFrame(dt);
         // Linked layers open their frame before ANY of our tree walks into them — and that means
@@ -933,7 +941,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             cacheLastMax[i] = cacheThisMax[i];
             cacheThisMax[i] = 0f;
             cacheEvaluated[i] = false;
-            if (cacheLastMax[i] >= com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode.RELEVANCY_EPS) {
+            if (cacheLastMax[i] >= AnimNode.RELEVANCY_EPS) {
                 graph.cache(i).root().update(this, cacheLastMax[i], dt);
             }
         }
@@ -958,12 +966,12 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     public void resetToInitial() {
         // a window the playhead was inside is cut short, not left open across a rewind
         endNotifyStates();
-        java.util.Arrays.fill(syncPhase, 0f);
-        java.util.Arrays.fill(syncLeaderDuration, 0f);
+        Arrays.fill(syncPhase, 0f);
+        Arrays.fill(syncLeaderDuration, 0f);
         // nor do the curves of before the rewind reach its first update (a Blend's Curve alpha reads the previous
         // one) — Unreal's proxy drops its curves on Uninitialize (AnimInstanceProxy.cpp:463)
-        java.util.Arrays.fill(curveValues, 0, curveCount, 0f);
-        java.util.Arrays.fill(previousCurveValues, 0, curveCount, 0f);
+        Arrays.fill(curveValues, 0, curveCount, 0f);
+        Arrays.fill(previousCurveValues, 0, curveCount, 0f);
         CompiledAnimGraph graph = binding.graph();
         for (int i = 0; i < cachePoses.length; i++) {
             cacheLastMax[i] = 0f;
@@ -1031,8 +1039,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      */
     public boolean implementsLayer(String layerName, String[] inputNames) {
         var declared = binding.graph().layer(layerName);
-        return declared != null
-                && declared.matches(com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer.of(layerName, inputNames));
+        return declared != null && declared.matches(IRLayer.of(layerName, inputNames));
     }
 
     /**
@@ -1061,7 +1068,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             }
         }
         if (updatedLayerRootCount == updatedLayerRoots.length) {
-            updatedLayerRoots = java.util.Arrays.copyOf(updatedLayerRoots, Math.max(4, updatedLayerRootCount * 2));
+            updatedLayerRoots = Arrays.copyOf(updatedLayerRoots, Math.max(4, updatedLayerRootCount * 2));
         }
         updatedLayerRoots[updatedLayerRootCount++] = layerName;
         return true;
@@ -1141,8 +1148,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         if (impl == this) {
             return true;
         }
-        java.util.Set<AnimGraphInstance> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        java.util.ArrayDeque<AnimGraphInstance> pending = new java.util.ArrayDeque<>(impl.linkedInstances);
+        Set<AnimGraphInstance> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        ArrayDeque<AnimGraphInstance> pending = new ArrayDeque<>(impl.linkedInstances);
         while (!pending.isEmpty()) {
             AnimGraphInstance next = pending.pop();
             if (next == this) {
@@ -1346,7 +1353,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      */
     public int beginLayerInputs(int count) {
         if (layerInputTop + count > layerInputs.length) {
-            layerInputs = java.util.Arrays.copyOf(layerInputs, Math.max(4, (layerInputTop + count) * 2));
+            layerInputs = Arrays.copyOf(layerInputs, Math.max(4, (layerInputTop + count) * 2));
         }
         int previous = layerInputBase;
         layerInputBase = layerInputTop;
@@ -1408,30 +1415,27 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     // ---- pose snapshots (UE's PoseSnapshots on the anim instance)
 
     /** Saved by name; replaced whole on a save, so an evaluation on another thread reads one map */
-    private volatile java.util.Map<String, com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot> poseSnapshots =
-            java.util.Map.of();
+    private volatile Map<String, PoseSnapshot> poseSnapshots = Map.of();
 
     /** Keeps {@code snapshot} under its name for the Pose Snapshot node — UE's {@code SavePoseSnapshot}, one per name. */
-    public synchronized void savePoseSnapshot(com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot snapshot) {
-        java.util.Map<String, com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot> next =
-                new java.util.HashMap<>(poseSnapshots);
+    public synchronized void savePoseSnapshot(PoseSnapshot snapshot) {
+        Map<String, PoseSnapshot> next = new HashMap<>(poseSnapshots);
         next.put(snapshot.snapshotName(), snapshot);
-        poseSnapshots = java.util.Map.copyOf(next);
+        poseSnapshots = Map.copyOf(next);
     }
 
     /** The snapshot saved under {@code name}, or null — UE's {@code GetPoseSnapshot}. */
     @Nullable
-    public com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot poseSnapshot(String name) {
+    public PoseSnapshot poseSnapshot(String name) {
         return poseSnapshots.get(name);
     }
 
     /** UE's {@code RemovePoseSnapshot}. */
     public synchronized void removePoseSnapshot(String name) {
         if (poseSnapshots.containsKey(name)) {
-            java.util.Map<String, com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot> next =
-                    new java.util.HashMap<>(poseSnapshots);
+            Map<String, PoseSnapshot> next = new HashMap<>(poseSnapshots);
             next.remove(name);
-            poseSnapshots = java.util.Map.copyOf(next);
+            poseSnapshots = Map.copyOf(next);
         }
     }
 
@@ -1502,9 +1506,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         }
         if (curveCount == curveNames.length) {
             int grown = Math.max(4, curveNames.length * 2);
-            curveNames = java.util.Arrays.copyOf(curveNames, grown);
-            curveValues = java.util.Arrays.copyOf(curveValues, grown);
-            previousCurveValues = java.util.Arrays.copyOf(previousCurveValues, grown);
+            curveNames = Arrays.copyOf(curveNames, grown);
+            curveValues = Arrays.copyOf(curveValues, grown);
+            previousCurveValues = Arrays.copyOf(previousCurveValues, grown);
         }
         curveNames[curveCount] = name;
         curveValues[curveCount] = 0f;
@@ -1620,11 +1624,11 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /** Observes every delivery this instance makes, after the notify has had it. */
-    public void addNotifyListener(java.util.function.Consumer<NotifyFire> listener) {
+    public void addNotifyListener(Consumer<NotifyFire> listener) {
         notifyDispatcher.addListener(listener);
     }
 
-    public void removeNotifyListener(java.util.function.Consumer<NotifyFire> listener) {
+    public void removeNotifyListener(Consumer<NotifyFire> listener) {
         notifyDispatcher.removeListener(listener);
     }
 
@@ -1692,7 +1696,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         }
     }
 
-    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(AnimGraphInstance.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(AnimGraphInstance.class);
 
     /**
      * Whether a player in {@code group} playing {@code clip} is the group's leader — the one whose
@@ -1703,7 +1707,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * {@link #syncMarkerPosition}). A group whose leader reported no clip — a blend space — has no
      * single clip to name, and then every member counts as leading rather than none of them.
      */
-    public boolean isSyncLeader(int group, @Nullable com.lowdragmc.entitystudio.core.clip.Clip clip) {
+    public boolean isSyncLeader(int group, @Nullable Clip clip) {
         int hosted = hostSyncGroup(group);
         if (hosted >= 0) {
             return syncHost.isSyncLeader(hosted, clip);
@@ -1803,7 +1807,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /** See {@link #rigToWorld}. The host sets it once per frame, before the update. */
-    public void setRigToWorld(org.joml.Matrix4f matrix) {
+    public void setRigToWorld(Matrix4f matrix) {
         rigToWorld.set(matrix);
         for (AnimGraphInstance linked : linkedInstances) {
             linked.setRigToWorld(matrix);
@@ -1811,19 +1815,19 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /** ⚠️ Read-only by contract: the nodes read it on a worker while nothing writes it. */
-    public org.joml.Matrix4f rigToWorld() {
+    public Matrix4f rigToWorld() {
         return rigToWorld;
     }
 
     /** See {@link #groundProbe}. The host installs it when it binds the graph; linked layers share it. */
-    public void setGroundProbe(com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe probe) {
-        this.groundProbe = probe == null ? com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe.NONE : probe;
+    public void setGroundProbe(GroundProbe probe) {
+        this.groundProbe = probe == null ? GroundProbe.NONE : probe;
         for (AnimGraphInstance linked : linkedInstances) {
             linked.setGroundProbe(probe);
         }
     }
 
-    public com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe groundProbe() {
+    public GroundProbe groundProbe() {
         return groundProbe;
     }
 
@@ -1865,7 +1869,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * evaluates. The compiler guarantees the width ({@code vectorPin}); a narrower program read
      * here would hand back whatever the registers past its result happen to hold.
      */
-    public org.joml.Vector3f runExprVector(ExprProgram program, org.joml.Vector3f dest) {
+    public Vector3f runExprVector(ExprProgram program, Vector3f dest) {
         program.run(params, exprCtx, exprRegs, host);
         int base = program.resultRegister();
         return dest.set(exprRegs[base], exprRegs[base + 1], exprRegs[base + 2]);

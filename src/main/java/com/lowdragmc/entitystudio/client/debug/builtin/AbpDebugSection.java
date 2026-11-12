@@ -25,6 +25,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -308,7 +309,7 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
         }
     }
 
-    private void open(com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph graph, Supplier<Component> name) {
+    private void open(Graph graph, Supplier<Component> name) {
         // Details folded at every level: a debugger is for watching the graph, and the panel would cover a
         // third of it — one click on its arrow opens it (read only, like the rest)
         AbpGraphEditorView view = new AbpGraphEditorView(document, name, () -> {

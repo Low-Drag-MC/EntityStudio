@@ -8,7 +8,11 @@ import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.NavLinkComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationPath;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.warp.WarpEvents;
 
 /** EntityStudio's own events — each declared on the class that raises it, listed here to be registered. */
@@ -61,21 +65,20 @@ final class BuiltInEvents {
         // AI and navigation (doc 50 §5.11)
         ESEvents.register(AIControllerComponent.ON_MOVE_COMPLETED);
         ESEvents.register(NavigationPath.ON_PATH_UPDATED);
-        ESEvents.register(com.lowdragmc.entitystudio.runtime.navigation.NavLinkComponent.ON_SMART_LINK_REACHED);
+        ESEvents.register(NavLinkComponent.ON_SMART_LINK_REACHED);
         // perception (doc 50 §6)
         ESEvents.register(AIPerceptionComponent.ON_PERCEPTION_UPDATED);
         ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_UPDATED);
         ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_INFO_UPDATED);
         ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_FORGOTTEN);
         // state trees (doc 52)
-        ESEvents.register(
-                com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.ON_STATE_TREE_RUN_STATUS_CHANGED);
+        ESEvents.register(StateTreeComponent.ON_STATE_TREE_RUN_STATUS_CHANGED);
         // a pose source's physics (doc 56 §20)
-        ESEvents.register(com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent.ON_CONSTRAINT_BROKEN);
-        ESEvents.register(com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent.ON_PLASTIC_DEFORMATION);
+        ESEvents.register(PoseSourceComponent.ON_CONSTRAINT_BROKEN);
+        ESEvents.register(PoseSourceComponent.ON_PLASTIC_DEFORMATION);
         // a physics constraint's (doc 56 §21.7 #8)
-        ESEvents.register(com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.ON_CONSTRAINT_BROKEN);
-        ESEvents.register(com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.ON_PLASTIC_DEFORMATION);
+        ESEvents.register(PhysicsConstraintComponent.ON_CONSTRAINT_BROKEN);
+        ESEvents.register(PhysicsConstraintComponent.ON_PLASTIC_DEFORMATION);
         // a target actor's reticle
         ESEvents.register(WorldReticleComponent.ON_VALID_TARGET_CHANGED);
         ESEvents.register(WorldReticleComponent.ON_TARGETING_AN_ACTOR);

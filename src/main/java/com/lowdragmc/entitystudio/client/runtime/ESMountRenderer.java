@@ -3,12 +3,15 @@ package com.lowdragmc.entitystudio.client.runtime;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -67,7 +70,7 @@ public final class ESMountRenderer {
             return;
         }
         // past its distance only its never-distance-culled renderers are drawn, not its own model (bNeverDistanceCull)
-        if (com.lowdragmc.entitystudio.client.prefab.RenderBounds.drawnBeyondReach(entity)) {
+        if (RenderBounds.drawnBeyondReach(entity)) {
             event.setCanceled(true);
             drawMounts(
                     studio,
@@ -124,7 +127,7 @@ public final class ESMountRenderer {
     public static void drawMounts(
             IESEntity studio,
             PoseStack poseStack,
-            net.minecraft.client.renderer.MultiBufferSource bufferSource,
+            MultiBufferSource bufferSource,
             int packedLight,
             float partialTicks) {
         drawMounts(studio, poseStack, bufferSource, packedLight, partialTicks, false);
@@ -141,7 +144,7 @@ public final class ESMountRenderer {
     public static void drawMounts(
             IESEntity studio,
             PoseStack poseStack,
-            net.minecraft.client.renderer.MultiBufferSource bufferSource,
+            MultiBufferSource bufferSource,
             int packedLight,
             float partialTicks,
             boolean allowInstancing) {
@@ -168,9 +171,7 @@ public final class ESMountRenderer {
         // in the world a renderer out of view or out of its draw distances is skipped, in a shader pack's shadow pass
         // one
         // out of its draw distances — the same world, seen from the sun
-        com.lowdragmc.entitystudio.client.prefab.RenderBounds.Cull cull =
-                com.lowdragmc.entitystudio.client.prefab.RenderBounds.cullFor(
-                        entity, com.lowdragmc.entitystudio.client.render.iris.IrisCompat.isShadowPass());
+        RenderBounds.Cull cull = RenderBounds.cullFor(entity, IrisCompat.isShadowPass());
         for (ESMount mount : studio.esMounts()) {
             PrefabInstance instance = handle.instance(mount.id());
             // A hidden mount is skipped here and nowhere else: it keeps its tree, its components and

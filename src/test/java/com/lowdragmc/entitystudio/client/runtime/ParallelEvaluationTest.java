@@ -25,10 +25,7 @@ import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.animation.EntityAnimator;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -154,7 +151,7 @@ class ParallelEvaluationTest {
     }
 
     /** Which threads ran a worker half, so "it was parallel" is asserted rather than assumed. */
-    private static final java.util.Set<String> THREADS = ConcurrentHashMap.newKeySet();
+    private static final Set<String> THREADS = ConcurrentHashMap.newKeySet();
 
     private static List<Subject> crowd(AnimGraphBinding shared) {
         List<Subject> subjects = new ArrayList<>(CROWD);

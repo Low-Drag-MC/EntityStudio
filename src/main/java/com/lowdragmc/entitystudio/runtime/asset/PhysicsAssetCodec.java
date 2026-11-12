@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.core.physics.Provenance;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.physics.SwingShape;
 import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.nbt.CompoundTag;
@@ -565,7 +566,7 @@ public final class PhysicsAssetCodec {
 
     private static List<CompoundTag> compounds(CompoundTag tag, String key) {
         ListTag list = tag.getList(key, Tag.TAG_COMPOUND);
-        List<CompoundTag> out = new java.util.ArrayList<>(list.size());
+        List<CompoundTag> out = new ArrayList<>(list.size());
         for (int i = 0; i < list.size(); i++) {
             out.add(list.getCompound(i));
         }
@@ -580,7 +581,7 @@ public final class PhysicsAssetCodec {
 
     private static List<String> strings(CompoundTag tag, String key) {
         ListTag list = tag.getList(key, Tag.TAG_STRING);
-        List<String> out = new java.util.ArrayList<>(list.size());
+        List<String> out = new ArrayList<>(list.size());
         for (int i = 0; i < list.size(); i++) {
             String value = list.getString(i);
             if (!value.isEmpty()) {

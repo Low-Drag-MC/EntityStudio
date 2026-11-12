@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -128,7 +129,7 @@ final class StateTreeTypePicker extends ItemLibraryPanel<StateTreeTypePicker.Ent
                     false,
                     choice.icon(),
                     choice.name(),
-                    choice.type().getName().replace('.', '_').replace('$', '_').toLowerCase(java.util.Locale.ROOT));
+                    choice.type().getName().replace('.', '_').replace('$', '_').toLowerCase(Locale.ROOT));
         }
 
         static Entry none() {

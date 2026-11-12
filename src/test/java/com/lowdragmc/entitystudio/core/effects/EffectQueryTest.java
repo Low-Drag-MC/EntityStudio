@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -191,7 +192,7 @@ class EffectQueryTest {
         EffectDef plate = EffectDef.builder("es:plate")
                 .lasting(10f)
                 .modifier(new EffectModifier(
-                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.ARMOR),
+                        AttributeRef.of(AttributeSets.ARMOR),
                         ModOp.ADD_BASE,
                         EffectMagnitude.scalable(2f, byLevel),
                         null,
@@ -246,7 +247,7 @@ class EffectQueryTest {
                         GameplayTagContainer.of(ENRAGED)))
                 .component(new EffectComponents.TargetTagRequirements(
                         null,
-                        new com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements(
+                        new GameplayTagRequirements(
                                 GameplayTagContainer.of(WEAK), GameplayTagContainer.EMPTY, GameplayTagQuery.EMPTY),
                         null))
                 .build();

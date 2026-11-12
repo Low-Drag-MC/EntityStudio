@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
 import org.junit.jupiter.api.Test;
 
@@ -109,7 +110,7 @@ class HitLedgerTest {
      */
     @Test
     void aSeenTargetCostsNothingToRefuse() {
-        var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        var threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
         HitLedger ledger = new HitLedger();
         ledger.admit(a, 0.05f, 0);
         ledger.admit(b, 0.05f, 0);

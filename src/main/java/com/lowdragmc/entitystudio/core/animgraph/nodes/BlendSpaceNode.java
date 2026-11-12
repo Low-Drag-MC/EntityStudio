@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -174,7 +175,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         // the whole space every time a state is re-entered (Unreal re-initialises its filter here too)
         s.filterX.reset();
         s.filterY.reset();
-        java.util.Arrays.fill(s.weights, 0f);
+        Arrays.fill(s.weights, 0f);
         for (SampleCursors cursors : s.cursors) {
             if (cursors != null) {
                 cursors.reset();
@@ -519,6 +520,6 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
             }
             phases[n++] = clip.normalizeTime(s.phase * clip.duration()) / clip.duration();
         }
-        return java.util.Arrays.copyOf(phases, n);
+        return Arrays.copyOf(phases, n);
     }
 }

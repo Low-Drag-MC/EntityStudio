@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.jetbrains.annotations.Nullable;
@@ -36,7 +38,7 @@ public final class IrisDrawCall {
     private static final Matrix4f MODEL_VIEW = new Matrix4f();
     private static final Matrix4f SPRITE_MATRIX = new Matrix4f();
     /** The shaders already reported as drawn by the pack's entity program — said once, not built per draw. */
-    private static final java.util.Set<String> DEGRADED_SHADERS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<String> DEGRADED_SHADERS = ConcurrentHashMap.newKeySet();
 
     /**
      * Draws that went out while Iris was building the shadow map, this frame and last.

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.movement;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -62,7 +63,7 @@ public final class MoverBlackboard {
      * writer fills in what this returns, and the next tick it gets the same object back. A reader
      * then holds the live value — see {@link FloorCheckResult}.
      */
-    public <T> T getOrAdd(String name, Class<T> type, java.util.function.Supplier<T> create) {
+    public <T> T getOrAdd(String name, Class<T> type, Supplier<T> create) {
         T found = tryGet(name, type);
         if (found == null) {
             found = create.get();

@@ -9,18 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorValidation;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
-import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyFunctions;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeText;
+import com.lowdragmc.entitystudio.core.statetree.*;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.io.IOException;
@@ -30,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
+import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -169,7 +159,7 @@ class StateTreeFunctionEditorTest {
         // not
         // offered it
         assertTrue(
-                com.lowdragmc.entitystudio.core.statetree.StateTreeEditorStructs.accessible(t.data(), add.id).stream()
+                StateTreeEditorStructs.accessible(t.data(), add.id).stream()
                         .anyMatch(struct -> struct.id().equals(times.id)),
                 "the Multiply is one the Add's inputs can read");
         for (StateTreeEditorBindings.Section section :
@@ -299,11 +289,7 @@ class StateTreeFunctionEditorTest {
         moved.forEach(t.data()::addPropertyBinding);
         StateTreeEditorNode<?> copied = fragment.states().getFirst().tasks.getFirst();
         assertOwnCopy(t.data(), path(copied.id, "duration"), add, 2.5f);
-        assertNotNull(
-                new com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler(
-                                new com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog())
-                        .compile(t.data()),
-                "and it compiles");
+        assertNotNull(new StateTreeCompiler(new StateTreeCompilerLog()).compile(t.data()), "and it compiles");
     }
 
     /** Copy and paste of a transition: its condition's function its own. */
@@ -311,11 +297,9 @@ class StateTreeFunctionEditorTest {
     void aCopiedTransitionsConditionTakesItsFunctionAsItsOwn() {
         Tree t = tree();
         StateTreeEditorState root = t.data().subTrees.getFirst();
-        com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition transition = root.addTransition(
-                com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger.ON_TICK,
-                com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType.SUCCEEDED);
-        StateTreeEditorNode<?> condition = transition.addCondition(
-                new com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareFloat());
+        StateTreeEditorTransition transition =
+                root.addTransition(StateTreeTypes.TransitionTrigger.ON_TICK, StateTreeTypes.TransitionType.SUCCEEDED);
+        StateTreeEditorNode<?> condition = transition.addCondition(new StateTreeCommonConditions.CompareFloat());
         StateTreeEditorNode<StateTreePropertyFunctions.AddFloat> add = addWithMultiply(t.data(), condition, "left");
         StateTreeCodec.EditorDataFragment fragment = StateTreeCodec.readEditorData(StateTreeCodec.writeEditorData(
                 List.of(),
@@ -336,7 +320,7 @@ class StateTreeFunctionEditorTest {
     void pastedNodesTakeTheirFunctionsAsTheirOwn() {
         Tree t = tree();
         StateTreeEditorNode<StateTreePropertyFunctions.AddFloat> add = addWithMultiply(t.data(), t.first(), "duration");
-        net.minecraft.nbt.CompoundTag copied = StateTreeCodec.writeEditorData(
+        CompoundTag copied = StateTreeCodec.writeEditorData(
                 List.of(t.first()), List.of(), StateTreeEditorOps.bindingsIntoNodes(t.data(), List.of(t.first())));
         StateTreeEditorState b = t.data().subTrees.getFirst().addChildState("B");
         StateTreeEditorState c = t.data().subTrees.getFirst().addChildState("C");

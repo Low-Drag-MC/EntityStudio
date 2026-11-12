@@ -9,14 +9,12 @@ import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberProperty;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberStruct;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.BlockNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.*;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import java.util.ArrayList;
 import java.util.List;
@@ -199,19 +197,17 @@ public final class GraphAuthoring {
      * afterwards it would carry the untyped ports of a block with no context.
      */
     public static NodeModel addBlock(
-            CustomGraphModelImpl model,
-            NodeModel context,
-            Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.BlockNode> blockClass) {
-        if (!(context instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ContextNodeModel contextModel)) {
+            CustomGraphModelImpl model, NodeModel context, Class<? extends BlockNode> blockClass) {
+        if (!(context instanceof ContextNodeModel contextModel)) {
             throw new IllegalArgumentException("not a context node: " + context.getName());
         }
-        com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.BlockNode node;
+        BlockNode node;
         try {
             node = blockClass.getConstructor().newInstance();
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("cannot instantiate block " + blockClass.getName(), e);
         }
-        var block = new com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.CustomBlockNodeModelImpl();
+        var block = new CustomBlockNodeModelImpl();
         block.setGraphModel(model);
         block.setSpawnFlags(SpawnFlags.DEFAULT);
         block.initCustomNode(node);

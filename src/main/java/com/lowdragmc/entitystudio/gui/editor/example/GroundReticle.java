@@ -33,6 +33,7 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
@@ -144,7 +145,7 @@ public final class GroundReticle {
 
     /** Unlit, white, see-through, both sides: the colour is the {@code Tint} the script sets. */
     static MaterialData ringMaterial(String name) {
-        return new MaterialData(name, BuiltinShaders.UNLIT_ID, java.util.Map.of(), RenderStateOverrides.NONE)
+        return new MaterialData(name, BuiltinShaders.UNLIT_ID, Map.of(), RenderStateOverrides.NONE)
                 .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.WHITE))
                 .withParam(
                         BuiltinShaders.TINT,

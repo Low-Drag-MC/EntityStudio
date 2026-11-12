@@ -8,8 +8,10 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.OrientationWarpingNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
@@ -40,8 +42,7 @@ class OrientationWarpingNodeTest {
     private static final float SIN60 = (float) Math.sin(Math.toRadians(60));
     private static final float COS60 = (float) Math.cos(Math.toRadians(60));
     private static final String ANGLE_VAR = "Angle";
-    private static final com.lowdragmc.entitystudio.core.animgraph.ir.VarType CLIP_REF =
-            com.lowdragmc.entitystudio.core.animgraph.ir.VarType.reference("test:warp_clip", "Clip", String.class, 0);
+    private static final VarType CLIP_REF = VarType.reference("test:warp_clip", "Clip", String.class, 0);
 
     @Test
     void theRootTurnsAndTheSpineTurnsItBackSoTheChestStillFacesForward() {
@@ -244,7 +245,7 @@ class OrientationWarpingNodeTest {
     @Test
     void aWiredAlphaIsReadFromTheVariableEachUpdate() {
         Graph g = new Graph();
-        g.g.var("Split", com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT, 1f);
+        g.g.var("Split", VarType.FLOAT, 1f);
         IRNode split = g.g.add(NodeTypeIds.VAR_GET, opts("var", "Split"));
         IRNode warp = g.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 0f));
         g.g.wire(split, "out", warp, "distributedBoneOrientationAlpha");
@@ -276,7 +277,7 @@ class OrientationWarpingNodeTest {
                 () -> "a Clip variable is what the pin takes: " + wired.report().messages());
 
         GB byNumber = new GB(IRGraph.ANIMGRAPH);
-        byNumber.var("Speed", com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT, 0f);
+        byNumber.var("Speed", VarType.FLOAT, 0f);
         IRNode out2 = byNumber.add(NodeTypeIds.OUTPUT_POSE);
         IRNode play2 = byNumber.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
         IRNode warp2 = byNumber.add(NodeTypeIds.ORIENTATION_WARPING, opts("spineBones", "bone=spine_01"));
@@ -586,7 +587,7 @@ class OrientationWarpingNodeTest {
          * frame snaps and the rest do not.
          */
         IRNode warpDrivenByVariable(Map<String, Object> options) {
-            g.var(ANGLE_VAR, com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT, 0f);
+            g.var(ANGLE_VAR, VarType.FLOAT, 0f);
             IRNode angle = g.add(NodeTypeIds.VAR_GET, opts("var", ANGLE_VAR));
             IRNode node = warp(options);
             g.wire(angle, "out", node, "orientationAngle");
@@ -639,7 +640,7 @@ class OrientationWarpingNodeTest {
 
         /** A clip that holds the rig exactly where the bind pose has it. */
         private Clip bindClip() {
-            return new Clip("a", 1f, true, new com.lowdragmc.entitystudio.core.clip.Track[0], Clip.NO_NOTIFIES, null);
+            return new Clip("a", 1f, true, new Track[0], Clip.NO_NOTIFIES, null);
         }
     }
 

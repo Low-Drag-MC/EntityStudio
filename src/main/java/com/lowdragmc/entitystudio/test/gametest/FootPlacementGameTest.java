@@ -4,6 +4,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.collision.BlockColumnProbe;
+import com.sun.management.ThreadMXBean;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -228,7 +229,7 @@ public final class FootPlacementGameTest {
                 2500,
                 hits);
         var bean = java.lang.management.ManagementFactory.getThreadMXBean();
-        if (!(bean instanceof com.sun.management.ThreadMXBean threads) || !threads.isThreadAllocatedMemoryEnabled()) {
+        if (!(bean instanceof ThreadMXBean threads) || !threads.isThreadAllocatedMemoryEnabled()) {
             helper.succeed(); // this JVM cannot measure per-thread allocation; the scan above still ran
             return;
         }

@@ -6,9 +6,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
@@ -109,14 +114,14 @@ public final class AssetFile {
 
         /** Every {@code <name>.<type>.nbt} under the assets directory, at any depth. */
         @Override
-        public java.util.List<String> refs(ESAssetKind<?> kind) {
+        public List<String> refs(ESAssetKind<?> kind) {
             File root = LDLib2.getAssetsDir();
             if (kind.fileType() == null || !serves.test(kind) || !root.isDirectory()) {
-                return java.util.List.of();
+                return List.of();
             }
             String suffix = "." + kind.fileType() + ".nbt";
-            java.util.List<String> refs = new java.util.ArrayList<>();
-            try (var files = java.nio.file.Files.walk(root.toPath())) {
+            List<String> refs = new ArrayList<>();
+            try (var files = Files.walk(root.toPath())) {
                 files.filter(path -> path.getFileName().toString().endsWith(suffix))
                         .forEach(path -> {
                             String ref = refFor(path.toFile());
@@ -124,7 +129,7 @@ public final class AssetFile {
                                 refs.add(ref);
                             }
                         });
-            } catch (IOException | java.io.UncheckedIOException e) {
+            } catch (IOException | UncheckedIOException e) {
                 EntityStudio.LOGGER.warn("[es] could not list the {} assets", kind.fileType(), e);
             }
             return refs;
@@ -139,7 +144,7 @@ public final class AssetFile {
         private record Entry<T>(long modified, T asset) {}
 
         private final String type;
-        private final java.util.function.BiFunction<String, CompoundTag, T> decode;
+        private final BiFunction<String, CompoundTag, T> decode;
         private final Map<String, Entry<T>> parsed = new HashMap<>();
 
         public Cache(String type, Function<CompoundTag, T> decode) {
@@ -151,7 +156,7 @@ public final class AssetFile {
          * reference that names it rather than a field inside the payload. Renaming such a file
          * renames the thing, and nothing in it has to be kept in agreement.
          */
-        public Cache(String type, java.util.function.BiFunction<String, CompoundTag, T> decode) {
+        public Cache(String type, BiFunction<String, CompoundTag, T> decode) {
             this.type = type;
             this.decode = decode;
         }

@@ -28,6 +28,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import org.joml.Quaternionf;
@@ -133,7 +134,7 @@ class PhysicsAssetCodecTest {
         GeneratorSettings headOnly = new GeneratorSettings();
         headOnly.includeChildBones = false;
         PhysicsAsset asset = PhysicsAssetGenerator.generateBones(
-                new PhysicsAsset(), braid.skeleton(), braid.meshes(), headOnly, java.util.List.of("head"));
+                new PhysicsAsset(), braid.skeleton(), braid.meshes(), headOnly, List.of("head"));
         PhysicsChain chain = new PhysicsChain();
         chain.id = "c1";
         chain.name = "Ponytail";

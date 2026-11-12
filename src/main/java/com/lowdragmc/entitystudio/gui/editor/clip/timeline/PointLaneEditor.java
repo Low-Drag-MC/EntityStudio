@@ -4,11 +4,13 @@ import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineCo
 
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
@@ -16,13 +18,10 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -89,7 +88,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     /** Everything a lane of draggable points has to remember between frames. */
     public static class PointUIState<T> extends ClipTrackUIState {
         /** Selected points, by identity: an index would move under a drag that re-sorts the list. */
-        final Set<T> selected = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        final Set<T> selected = Collections.newSetFromMap(new IdentityHashMap<>());
 
         boolean explicitSelection;
         // marquee
@@ -118,7 +117,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         float resizeFixedEnd;
         float resizeGrabOffset;
         /** The points the lane's elements were built for — a different set means a rebuild. */
-        final Set<T> built = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        final Set<T> built = Collections.newSetFromMap(new IdentityHashMap<>());
     }
 
     @Override
@@ -248,11 +247,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     }
 
     /** The Details rows for exactly one selected point. */
-    protected abstract void inspectOne(
-            ClipTimelineContext ctx,
-            ClipTrack track,
-            T point,
-            com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group);
+    protected abstract void inspectOne(ClipTimelineContext ctx, ClipTrack track, T point, ConfiguratorGroup group);
 
     /** Element id prefix and history/menu keys, so the two lanes stay individually addressable. */
     protected abstract String laneId();
@@ -509,7 +504,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
      * this item is the hovered element and hands the text to the tooltip layer.
      */
     private void onItemTooltips(T point, UIEvent event) {
-        event.hoverTooltips = new com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips(
+        event.hoverTooltips = new HoverTooltips(
                 List.of(
                         Component.literal(labelOf(point)),
                         Component.translatable(atKey(), String.format(Locale.ROOT, "%.3f", timeOf(point)))),
@@ -651,7 +646,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
      */
     @SuppressWarnings("unchecked")
     private List<T> selectedAcrossSiblings(ClipTimelineContext ctx) {
-        List<T> all = new java.util.ArrayList<>();
+        List<T> all = new ArrayList<>();
         for (ClipTrack row : ctx.rows()) {
             if (row.editor() == this) {
                 all.addAll(((PointUIState<T>) ctx.stateOf(row)).selected);
@@ -937,7 +932,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
      * absolute times and adding a delta at paste is the same arithmetic done later and one place
      * more to get it wrong.
      */
-    protected record Copied(float offset, String label, @Nullable net.minecraft.nbt.CompoundTag extra) {}
+    protected record Copied(float offset, String label, @Nullable CompoundTag extra) {}
 
     /**
      * ⚠️ <b>Static, and shared by every lane of every open clip.</b> That is deliberate: copying a
@@ -952,12 +947,12 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
 
     /** What a subclass wants remembered beyond name and time; null for a lane with nothing else. */
     @Nullable
-    protected net.minecraft.nbt.CompoundTag extraOf(T point) {
+    protected CompoundTag extraOf(T point) {
         return null;
     }
 
     /** Puts back what {@link #extraOf} saved, on a point that has just been added. */
-    protected void applyExtra(TimelineDocument document, T point, @Nullable net.minecraft.nbt.CompoundTag extra) {}
+    protected void applyExtra(TimelineDocument document, T point, @Nullable CompoundTag extra) {}
 
     /** Renames a freshly pasted point to the label it was copied under. */
     protected abstract void relabel(TimelineDocument document, T point, String label);
@@ -973,11 +968,11 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         for (T point : st.selected) {
             earliest = Math.min(earliest, timeOf(point));
         }
-        List<Copied> copied = new java.util.ArrayList<>();
+        List<Copied> copied = new ArrayList<>();
         for (T point : st.selected) {
             copied.add(new Copied(timeOf(point) - earliest, copyLabelOf(point), extraOf(point)));
         }
-        copied.sort(java.util.Comparator.comparingDouble(Copied::offset));
+        copied.sort(Comparator.comparingDouble(Copied::offset));
         CLIPBOARD.put(getClass(), copied);
         return true;
     }

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * Wavefront OBJ, imported as a <b>static</b> model: geometry, materials, textures, and no rig.
@@ -216,7 +217,7 @@ public final class ObjImporter implements ModelImporter {
 
     private static float[] transformPositions(float[] positions, Matrix4f bake) {
         float[] out = new float[positions.length];
-        org.joml.Vector3f scratch = new org.joml.Vector3f();
+        Vector3f scratch = new Vector3f();
         for (int i = 0; i < positions.length; i += 3) {
             scratch.set(positions[i], positions[i + 1], positions[i + 2]);
             bake.transformPosition(scratch);
@@ -234,7 +235,7 @@ public final class ObjImporter implements ModelImporter {
      */
     private static float[] transformNormals(float[] normals, Matrix4f bake) {
         float[] out = new float[normals.length];
-        org.joml.Vector3f scratch = new org.joml.Vector3f();
+        Vector3f scratch = new Vector3f();
         for (int i = 0; i < normals.length; i += 3) {
             scratch.set(normals[i], normals[i + 1], normals[i + 2]);
             bake.transformDirection(scratch);

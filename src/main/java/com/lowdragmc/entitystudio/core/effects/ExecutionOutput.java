@@ -101,9 +101,7 @@ public final class ExecutionOutput {
      */
     @ScriptCallable(name = "addOutputModifier")
     public void addOutputModifierFromScript(
-            com.lowdragmc.entitystudio.core.attributes.AttributeRef attribute,
-            @ScriptPin(defaultValue = "ADD_BASE") ModOp op,
-            float magnitude) {
+            AttributeRef attribute, @ScriptPin(defaultValue = "ADD_BASE") ModOp op, float magnitude) {
         if (attribute != null && !attribute.isEmpty()) {
             addOutputModifier(attribute.id(), op == null ? ModOp.ADD_BASE : op, magnitude);
         }

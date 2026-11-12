@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
  * <b>Which Linked Asset states run another tree</b> — Unreal's {@code FStateTreeReferenceOverrides}
@@ -42,7 +43,7 @@ public final class StateTreeReferenceOverrides {
      * Unreal's {@code AddOverride} on any list of rows by state tag ({@code StateTreeReference.h:188-221}): {@code item}
      * where the row for its tag is, else one more at the end.
      */
-    public static <T> void put(List<T> rows, T item, java.util.function.Function<T, GameplayTag> tagOf) {
+    public static <T> void put(List<T> rows, T item, Function<T, GameplayTag> tagOf) {
         for (int i = 0; i < rows.size(); i++) {
             if (Objects.equals(tagOf.apply(rows.get(i)), tagOf.apply(item))) {
                 rows.set(i, item);
@@ -56,8 +57,7 @@ public final class StateTreeReferenceOverrides {
      * Unreal's {@code RemoveOverride} on any list of rows by state tag ({@code StateTreeReference.h:224-238}): the row
      * for {@code stateTag} taken off, the last one moved into its place ({@code RemoveAtSwap}); false when none.
      */
-    public static <T> boolean remove(
-            List<T> rows, GameplayTag stateTag, java.util.function.Function<T, GameplayTag> tagOf) {
+    public static <T> boolean remove(List<T> rows, GameplayTag stateTag, Function<T, GameplayTag> tagOf) {
         for (int i = 0; i < rows.size(); i++) {
             if (Objects.equals(tagOf.apply(rows.get(i)), stateTag)) {
                 int last = rows.size() - 1;

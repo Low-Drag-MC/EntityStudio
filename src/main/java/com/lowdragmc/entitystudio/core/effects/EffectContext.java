@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.util.Destroyable;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.combat.Hit;
+import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +42,7 @@ public record EffectContext(
         int causerId,
         String abilityId,
         int abilityLevel,
-        @Nullable com.lowdragmc.entitystudio.runtime.combat.KeptHit hit,
+        @Nullable KeptHit hit,
         @Nullable Vec3 origin,
         List<Integer> actorIds,
         @Nullable WeakReference<Object> sourceObjectRef) {
@@ -78,17 +81,13 @@ public record EffectContext(
      * An attack's hit, replacing any hit already there — Unreal's {@code AddHitResult(hit, bReset=true)}:
      * the origin is reset with it and becomes the hit's trace start.
      */
-    public EffectContext withHit(@Nullable com.lowdragmc.entitystudio.runtime.combat.Hit newHit) {
-        return newHit == null
-                ? withKeptHit(null, true)
-                : withKeptHit(com.lowdragmc.entitystudio.runtime.combat.KeptHit.of(newHit), true);
+    public EffectContext withHit(@Nullable Hit newHit) {
+        return newHit == null ? withKeptHit(null, true) : withKeptHit(KeptHit.of(newHit), true);
     }
 
     /** A trace's hit, the same way. */
-    public EffectContext withHitResult(@Nullable com.lowdragmc.entitystudio.runtime.collision.HitResult result) {
-        return result == null
-                ? withKeptHit(null, true)
-                : withKeptHit(com.lowdragmc.entitystudio.runtime.combat.KeptHit.of(result), true);
+    public EffectContext withHitResult(@Nullable HitResult result) {
+        return result == null ? withKeptHit(null, true) : withKeptHit(KeptHit.of(result), true);
     }
 
     /**
@@ -96,8 +95,7 @@ public record EffectContext(
      * {@code reset} the old hit and origin go; without it a context that already has a hit keeps it —
      * where Unreal asserts — and the origin becomes the trace start only if there was none.
      */
-    public EffectContext withKeptHit(
-            @Nullable com.lowdragmc.entitystudio.runtime.combat.KeptHit newHit, boolean reset) {
+    public EffectContext withKeptHit(@Nullable KeptHit newHit, boolean reset) {
         if (!reset && hit != null) {
             return this;
         }

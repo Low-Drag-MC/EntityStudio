@@ -11,6 +11,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PrintValue;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.FinishTaskType;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.BiConsumer;
 import org.junit.jupiter.api.Test;
 
 /** <b>Unreal's {@code StateTreeWeakContextTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.12). */
@@ -25,11 +30,11 @@ class StateTreeWeakContextTest extends StateTreeTestBase {
         boolean secondTree2Trigger;
 
         InstanceDataContexts() {
-            java.util.Arrays.fill(contexts, StateTreeWeakExecutionContext.EMPTY);
+            Arrays.fill(contexts, StateTreeWeakExecutionContext.EMPTY);
         }
 
         /** Which are evaluators — read as Eval Custom's IntA — and which tasks — Print Value's Value. */
-        private static final java.util.Set<Integer> EVALUATORS = java.util.Set.of(0, 1, 6, 7, 12, 13);
+        private static final Set<Integer> EVALUATORS = Set.of(0, 1, 6, 7, 12, 13);
 
         int[] readAll() {
             int[] values = new int[contexts.length];
@@ -59,7 +64,7 @@ class StateTreeWeakContextTest extends StateTreeTestBase {
 
         /** Unreal's {@code ExepectData}: every value, −1 but where {@code valid} lists it. */
         static String expect(int[] all, int... valid) {
-            java.util.Set<Integer> set = new java.util.HashSet<>();
+            Set<Integer> set = new HashSet<>();
             for (int index : valid) {
                 set.add(index);
             }
@@ -126,8 +131,7 @@ class StateTreeWeakContextTest extends StateTreeTestBase {
         StateTreeEditorState state21 = root2.addChildState("Tree2State1");
         StateTreeEditorNode<PrintValue> state21Task1 = state21.addTask(new PrintValue("Tree2State1Task1"));
         printTask(state21Task1, 221, test, 10, 16);
-        java.util.function.BiConsumer<StateTreeExecutionContext, PrintValue> enter21 =
-                state21Task1.getNode().customEnterStateFunc;
+        BiConsumer<StateTreeExecutionContext, PrintValue> enter21 = state21Task1.getNode().customEnterStateFunc;
         state21Task1.getNode().customEnterStateFunc = (context, node) -> {
             enter21.accept(context, node);
             if (!test.secondTree2Trigger) {
@@ -211,8 +215,8 @@ class StateTreeWeakContextTest extends StateTreeTestBase {
                 exec.expect("Tree2State1Task2", InstanceDataContexts.expect(all, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)),
                 "Tree2State1Task2 is not entered: Task1 failed");
         assertEquals(
-                java.util.List.of(101, 102, 103, 104, 121, 122, 201, 202, 203, 204, 221, -1, -1, -1, -1, -1, -1, -1),
-                java.util.Arrays.stream(test.readAll()).boxed().toList(),
+                List.of(101, 102, 103, 104, 121, 122, 201, 202, 203, 204, 221, -1, -1, -1, -1, -1, -1, -1),
+                Arrays.stream(test.readAll()).boxed().toList(),
                 "After enter");
 
         exec = new TestContext(tree1, instanceData);
@@ -251,8 +255,8 @@ class StateTreeWeakContextTest extends StateTreeTestBase {
                 .then("Tree2State1Task2", InstanceDataContexts.expect(all, 0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17));
         assertLog(exec, order, "Enter second tree2");
         assertEquals(
-                java.util.List.of(101, 102, 103, 104, 121, 122, -1, -1, -1, -1, -1, -1, 201, 202, 203, 204, 221, 222),
-                java.util.Arrays.stream(test.readAll()).boxed().toList(),
+                List.of(101, 102, 103, 104, 121, 122, -1, -1, -1, -1, -1, -1, 201, 202, 203, 204, 221, 222),
+                Arrays.stream(test.readAll()).boxed().toList(),
                 "After the tick");
         new TestContext(tree1, instanceData).stop();
     }

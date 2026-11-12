@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.animgraph.control;
 
+import com.lowdragmc.entitystudio.core.ik.CcdIk;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -75,7 +76,7 @@ public final class CcdIkSettings {
                 limits[i] = Float.parseFloat(parts[i].trim());
             } catch (NumberFormatException notANumber) {
                 // a typo in one entry must not freeze the joint it lands on, nor throw on a worker
-                limits[i] = com.lowdragmc.entitystudio.core.ik.CcdIk.DEFAULT_ROTATION_LIMIT_DEGREES;
+                limits[i] = CcdIk.DEFAULT_ROTATION_LIMIT_DEGREES;
             }
         }
         return limits;

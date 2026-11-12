@@ -6,6 +6,7 @@ import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -76,7 +77,7 @@ public class MontageDetailsPanel extends UIElement implements TimelineHost.Detai
                             group.addConfigurator(DetailsRows.readOnlyRow("es.montage.name", state.document::name));
                             group.addConfigurator(DetailsRows.readOnlyRow(
                                     "es.montage.length",
-                                    () -> String.format(java.util.Locale.ROOT, "%.3fs", state.document.duration())));
+                                    () -> String.format(Locale.ROOT, "%.3fs", state.document.duration())));
                             group.addConfigurator(
                                     DetailsRows.readOnlyRow("es.montage.summary", state.document::summary));
                         }));

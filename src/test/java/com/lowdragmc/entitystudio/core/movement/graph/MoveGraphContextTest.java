@@ -4,14 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
-import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MoveStateBlocks;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import java.util.Set;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
@@ -163,14 +156,14 @@ class MoveGraphContextTest {
     @Test
     void theMoveInputTypeIsReadable() {
         assertEquals(0f, read("move_input_type"), "a direction");
-        input.moveInputType = com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY;
+        input.moveInputType = MoveInputType.VELOCITY;
         assertEquals(1f, read("move_input_type"), "a velocity");
     }
 
     /** The MoveInput fields that had no slot at all — every turning move needs them. */
     @Test
     void theControlAnglesAreReadable() {
-        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+        input.flags |= MoveFlags.LOOK;
         input.controlYaw = 45f;
         input.controlPitch = -20f;
         input.orientationIntent.set(0.6f, 0f, -0.8f);

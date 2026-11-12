@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -116,7 +117,7 @@ public class PhysicsTreePanel extends UIElement {
     }
 
     private Runnable onFocus = () -> {};
-    private java.util.function.Consumer<float[]> onContextMenu = at -> {};
+    private Consumer<float[]> onContextMenu = at -> {};
 
     /** What a double-click on a row does — the view frames the selection. */
     public PhysicsTreePanel setOnFocus(Runnable onFocus) {
@@ -124,7 +125,7 @@ public class PhysicsTreePanel extends UIElement {
         return this;
     }
 
-    public PhysicsTreePanel setOnContextMenu(java.util.function.Consumer<float[]> onContextMenu) {
+    public PhysicsTreePanel setOnContextMenu(Consumer<float[]> onContextMenu) {
         this.onContextMenu = onContextMenu;
         return this;
     }

@@ -9,6 +9,9 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -53,8 +56,7 @@ public final class AnimAssetNodes {
     }
 
     @Nullable
-    private static <T> String refOf(
-            @Nullable Object payload, Class<T> type, com.lowdragmc.lowdraglib2.editor.resource.Resource<T> resource) {
+    private static <T> String refOf(@Nullable Object payload, Class<T> type, Resource<T> resource) {
         if (payload instanceof DraggedAsset dragged) {
             return type.isInstance(dragged.value()) ? dragged.path().getPathWithType() : null;
         }
@@ -83,16 +85,12 @@ public final class AnimAssetNodes {
 
     @Nullable
     private static NodeModel createPlayer(
-            GraphModel model,
-            Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> nodeClass,
-            String option,
-            String ref,
-            Vector2f position) {
+            GraphModel model, Class<? extends Node> nodeClass, String option, String ref, Vector2f position) {
         var data = new GraphNodeCreationData(model, position, SpawnFlags.DEFAULT, null);
         if (!(CustomGraphModelImpl.createNodeFromData(data, nodeClass) instanceof NodeModel node)) {
             return null;
         }
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(node, option, ref);
+        GraphAuthoring.setOption(node, option, ref);
         String name = AssetLookup.displayName(ref);
         if (!name.isEmpty()) {
             // the node is titled after the asset, so a graph full of players reads as the

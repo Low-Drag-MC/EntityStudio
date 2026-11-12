@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
 
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorState;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -153,8 +154,7 @@ public final class AdditiveTrackEditor {
                 return;
             }
             menu.leaf("es.clip.key", () -> {
-                ((com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorState) ctx.state())
-                        .setFocusedJoint(jointOf(track));
+                ((ClipEditorState) ctx.state()).setFocusedJoint(jointOf(track));
                 ctx.keyPosedBones();
             });
             menu.leaf("es.clip.additive.remove", () -> removeJoint(ctx, track));

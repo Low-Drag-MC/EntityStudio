@@ -46,11 +46,16 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingWindowData;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import com.lowdragmc.entitystudio.runtime.warp.WarpEvents;
+import com.lowdragmc.kilagraph.blueprint.nodes.list.ListGetNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.list.ListSizeNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.NearestEntityNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
+import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.List;
@@ -59,8 +64,10 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -106,11 +113,7 @@ public class MotionWarpingGameTest {
      * and reach nothing else in any suite.
      */
     private static AnimationBlueprintComponent onAWarpingPig(
-            GameTestHelper helper,
-            Montage montage,
-            boolean warping,
-            @org.jetbrains.annotations.Nullable CompoundTag script,
-            Clip... clips) {
+            GameTestHelper helper, Montage montage, boolean warping, @Nullable CompoundTag script, Clip... clips) {
         return onAWarpingPig(helper, montage, warping, script, false, clips);
     }
 
@@ -119,13 +122,13 @@ public class MotionWarpingGameTest {
             GameTestHelper helper,
             Montage montage,
             boolean warping,
-            @org.jetbrains.annotations.Nullable CompoundTag script,
+            @Nullable CompoundTag script,
             boolean onAWeapon,
             Clip... clips) {
         buildFloor(helper);
         var pig = pig(helper, new BlockPos(6, 2, 3));
         pig.setYRot(0f);
-        if (pig instanceof net.minecraft.world.entity.LivingEntity living) {
+        if (pig instanceof LivingEntity living) {
             living.yBodyRot = 0f;
             living.yBodyRotO = 0f;
         }
@@ -198,13 +201,12 @@ public class MotionWarpingGameTest {
 
         // ⚠️ So that "no warp event arrived" and "this graph never ran at all" are different
         // failures rather than the same null
-        NodeModel tick = addNode(
-                model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class, new Vector2f(0, 960));
+        NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 960));
         wire(model, tick, "next", setFrom(model, "ticked", tick, "deltaSeconds", 300, 960), "trigger");
-        return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private static Object scriptVariable(String name) {
         var runner = scripted == null ? null : scripted.runner();
         return runner == null ? null : runner.variable(name);
@@ -806,7 +808,7 @@ public class MotionWarpingGameTest {
         wire(model, giveUp, "next", found, "trigger");
         wire(model, found, "next", keep, "trigger");
         wire(model, keep, "next", setFrom(model, "ticked", tick, "deltaSeconds", 1500, 0), "trigger");
-        return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /**
@@ -906,7 +908,7 @@ public class MotionWarpingGameTest {
                 model, WarpEvents.RootMotionCall.class, "setRootMotion", new Vector2f(300, 600));
         wire(model, tick, "next", stray, "trigger");
         wire(model, stray, "next", setFrom(model, "ticked", tick, "deltaSeconds", 600, 600), "trigger");
-        return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     @GameTest(template = "empty")
@@ -1029,13 +1031,11 @@ public class MotionWarpingGameTest {
         GraphAuthoring.setInputConstant(toTarget, "warpTargetName", TARGET);
         NodeModel targeted = size(model, toTarget, 300, 1500);
         // ⚠️ the element type first: the output is defined from it
-        NodeModel first =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.list.ListGetNode.class, new Vector2f(300, 1700));
-        setOption(first, "type", com.lowdragmc.entitystudio.runtime.warp.MotionWarpingWindowData.class.getName());
+        NodeModel first = addNode(model, ListGetNode.class, new Vector2f(300, 1700));
+        setOption(first, "type", MotionWarpingWindowData.class.getName());
         wire(model, toTarget, MemberNodes.RESULT, first, "list");
         GraphAuthoring.setInputConstant(first, "index", 0);
-        NodeModel ends = GraphAuthoring.addBreak(
-                model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingWindowData.class, new Vector2f(600, 1700));
+        NodeModel ends = GraphAuthoring.addBreak(model, MotionWarpingWindowData.class, new Vector2f(600, 1700));
         wire(model, first, "value", ends, MemberNodes.STRUCT);
         NodeModel missing = extract(model, "no_such_montage", 1f, 0, 1900);
         NodeModel nowhere = length(model, missing, 300, 1900);
@@ -1064,7 +1064,7 @@ public class MotionWarpingGameTest {
             wire(model, last, "next", next, "trigger");
             last = next;
         }
-        return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     private static NodeModel extract(CustomGraphModelImpl model, String montage, float to, float x, float y) {
@@ -1077,15 +1077,13 @@ public class MotionWarpingGameTest {
     }
 
     private static NodeModel length(CustomGraphModelImpl model, NodeModel vector, float x, float y) {
-        NodeModel node = addNode(
-                model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class, new Vector2f(x, y));
+        NodeModel node = addNode(model, VectorNodes.Length.class, new Vector2f(x, y));
         wire(model, vector, MemberNodes.RESULT, node, "in");
         return node;
     }
 
     private static NodeModel size(CustomGraphModelImpl model, NodeModel list, float x, float y) {
-        NodeModel node =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.list.ListSizeNode.class, new Vector2f(x, y));
+        NodeModel node = addNode(model, ListSizeNode.class, new Vector2f(x, y));
         wire(model, list, MemberNodes.RESULT, node, "list");
         return node;
     }

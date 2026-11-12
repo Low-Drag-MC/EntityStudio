@@ -2,7 +2,9 @@ package com.lowdragmc.entitystudio.client;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
+import com.lowdragmc.entitystudio.gui.editor.resource.MeshThumbnails;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -32,7 +34,7 @@ public class EntityStudioClientListeners {
      */
     @SubscribeEvent
     public static void onRenderFramePre(RenderFrameEvent.Pre event) {
-        com.lowdragmc.entitystudio.gui.editor.resource.MeshThumbnails.onFrame();
+        MeshThumbnails.onFrame();
         if (Minecraft.getInstance().level == null) {
             WorldUIs.releaseAll();
             return;
@@ -54,9 +56,8 @@ public class EntityStudioClientListeners {
     /** Per-frame sampling for the performance bench; free when the profiler is not running. */
     @SubscribeEvent
     public static void onFrameRendered(RenderFrameEvent.Post event) {
-        var level = net.minecraft.client.Minecraft.getInstance().level;
-        StudioProfiler.onFrame(
-                level == null ? 0 : com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.activeCount(level));
+        var level = Minecraft.getInstance().level;
+        StudioProfiler.onFrame(level == null ? 0 : ESLevelRuntime.activeCount(level));
         FeetLog.onFrame();
     }
 }

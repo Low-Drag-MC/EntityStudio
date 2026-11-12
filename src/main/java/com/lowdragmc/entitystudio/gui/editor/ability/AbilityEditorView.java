@@ -2,11 +2,14 @@ package com.lowdragmc.entitystudio.gui.editor.ability;
 
 import com.google.common.util.concurrent.Runnables;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -14,6 +17,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 
@@ -93,10 +97,7 @@ public class AbilityEditorView extends View {
         addEventListener(UIEvents.ADDED, e -> inspector.inspect(document, null, () -> {}));
     }
 
-    private static View pane(
-            String name,
-            com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture icon,
-            com.lowdragmc.lowdraglib2.gui.ui.UIElement content) {
+    private static View pane(String name, IGuiTexture icon, UIElement content) {
         View view = new View(name, icon);
         view.addChild(content);
         return view;
@@ -138,11 +139,10 @@ public class AbilityEditorView extends View {
     }
 
     /** The asset's name, as a montage's or a blueprint's tab says it, with the unsaved marker. */
-    private net.minecraft.network.chat.Component tabName() {
-        String name = assetPath == null
-                ? net.minecraft.network.chat.Component.translatable(VIEW_NAME).getString()
-                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
-        return net.minecraft.network.chat.Component.literal(graphEditor.isDirty() ? name + " *" : name);
+    private Component tabName() {
+        String name =
+                assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
+        return Component.literal(graphEditor.isDirty() ? name + " *" : name);
     }
 
     /** Where it was opened from — and, renamed, where it is now; the tab follows. */

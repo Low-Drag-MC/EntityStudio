@@ -1,14 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.turn.TurnOverrideIntentBlock;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock;
+import java.util.*;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Every kind of {@link MoveIntentBlock} anyone has declared.
@@ -76,8 +73,7 @@ public final class MoveIntentBlocks {
      * @return the array to keep, which is {@code target} unless it had to grow
      */
     static MoveIntentBlock[] mirror(MoveIntentBlock[] target, MoveIntentBlock[] source) {
-        MoveIntentBlock[] into =
-                target.length < source.length ? java.util.Arrays.copyOf(target, source.length) : target;
+        MoveIntentBlock[] into = target.length < source.length ? Arrays.copyOf(target, source.length) : target;
         for (int i = 0; i < into.length; i++) {
             MoveIntentBlock from = i < source.length ? source[i] : null;
             if (from == null) {
@@ -97,7 +93,7 @@ public final class MoveIntentBlocks {
     }
 
     /** The kind registered under {@code id}, or null. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public static synchronized MoveIntentBlockType<?> byId(String id) {
         return BY_ID.get(id);
     }
@@ -106,7 +102,7 @@ public final class MoveIntentBlocks {
      * The field {@code "es:character/jump"} names, or null — how a saved graph refers to one from outside
      * its block ({@link MoveIntentBlockType#fieldsNamed}).
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public static MoveInputField field(String qualifiedId) {
         int slash = qualifiedId.lastIndexOf('/');
         MoveIntentBlockType<?> type = slash <= 0 ? null : byId(qualifiedId.substring(0, slash));
@@ -168,8 +164,8 @@ public final class MoveIntentBlocks {
         // MoveIntentBlocksBootstrapTest against the compiled classes.
         touch(CharacterIntentBlock.TYPE);
         touch(MontageMoveIntentBlock.TYPE);
-        touch(com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.TYPE);
-        touch(com.lowdragmc.entitystudio.core.movement.turn.TurnOverrideIntentBlock.TYPE);
+        touch(MotionWarpingIntentBlock.TYPE);
+        touch(TurnOverrideIntentBlock.TYPE);
     }
 
     /** Forces a type's declaring class to initialise, which is what registers it. */

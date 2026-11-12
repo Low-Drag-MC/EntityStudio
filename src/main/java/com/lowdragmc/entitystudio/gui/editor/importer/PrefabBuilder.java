@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
+import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -15,6 +16,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import java.io.File;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -286,7 +288,7 @@ public final class PrefabBuilder {
 
     /** The material slots the import manifest recorded for a mesh, or none when it has no manifest. */
     private static String[] manifestMaterials(String meshRef, String meshName) {
-        var path = com.lowdragmc.lowdraglib2.editor.resource.IResourcePath.parse(meshRef);
+        var path = IResourcePath.parse(meshRef);
         if (!(path instanceof FilePath filePath)) {
             return new String[0];
         }
@@ -390,7 +392,7 @@ public final class PrefabBuilder {
         try {
             CompoundTag wrapper = NbtIo.read(files[0].toPath());
             if (wrapper != null && wrapper.contains("data")) {
-                return com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec.read(wrapper.getCompound("data"));
+                return SkeletonCodec.read(wrapper.getCompound("data"));
             }
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to read cached skeleton {}", files[0], e);

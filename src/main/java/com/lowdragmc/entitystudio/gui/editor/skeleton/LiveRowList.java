@@ -5,6 +5,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A list of rows that keeps <b>itself</b> in step with the document.
@@ -33,7 +34,7 @@ public class LiveRowList extends UIElement {
      * raw NUL, which compiles and runs perfectly and makes the whole file <b>binary to git</b> —
      * a trap this package has walked into four times. {@code null} cannot be typed wrong.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private String built;
 
     public LiveRowList(Supplier<String> signature, Consumer<LiveRowList> build) {

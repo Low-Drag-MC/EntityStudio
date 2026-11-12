@@ -12,10 +12,8 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageDetailsPanel;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
-import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
-import com.lowdragmc.entitystudio.runtime.notify.InputLockWindowNotify;
-import com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify;
-import com.lowdragmc.entitystudio.runtime.notify.TurnWindowNotify;
+import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
+import com.lowdragmc.entitystudio.runtime.notify.*;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -45,9 +43,7 @@ public class MoveWindowsEditorScenario implements UIScenario {
     private final TurnWindowNotify turn = new TurnWindowNotify(TurnMode.CONTROL_ROTATION, 45f);
     private final InterruptWindowNotify interrupt = new InterruptWindowNotify(List.of("ability.dodge"));
     private final ComboWindowNotify combo = new ComboWindowNotify(GameplayTag.of("combo.next"));
-    private final com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify context =
-            new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify(
-                    com.lowdragmc.entitystudio.runtime.input.BuiltinInputs.DEFAULT_CONTROLS);
+    private final InputContextWindowNotify context = new InputContextWindowNotify(BuiltinInputs.DEFAULT_CONTROLS);
 
     @Override
     public void configure(ScenarioOptions options) {

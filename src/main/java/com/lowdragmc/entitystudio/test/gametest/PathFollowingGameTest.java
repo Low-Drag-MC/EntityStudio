@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.NavSearchTrace;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
@@ -35,12 +36,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -240,12 +243,7 @@ public final class PathFollowingGameTest {
         fill(helper, 12, DECK + 1, 2, 12, DECK + 3, 8, STONE);
         BlockPos door = new BlockPos(12, DECK + 1, 5);
         door(helper, Blocks.OAK_DOOR, door, Direction.EAST, false);
-        Walker walker = Walker.at(
-                helper,
-                4,
-                5,
-                mover -> mover.setCapability(
-                        com.lowdragmc.entitystudio.core.navigation.NavCapabilities.OPEN_DOORS, true));
+        Walker walker = Walker.at(helper, 4, 5, mover -> mover.setCapability(NavCapabilities.OPEN_DOORS, true));
         Vec3 goal = at(helper, 19.5, DECK + 1, 5.5);
         walker.goesTo(helper, goal, "through the door", 400, w -> {
             assertNear(helper, w.body.position(), goal, REACH, "beyond the door");
@@ -270,12 +268,7 @@ public final class PathFollowingGameTest {
                 gate.getY(),
                 gate.getZ(),
                 Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.EAST));
-        Walker walker = Walker.at(
-                helper,
-                4,
-                5,
-                mover -> mover.setCapability(
-                        com.lowdragmc.entitystudio.core.navigation.NavCapabilities.OPEN_GATES, true));
+        Walker walker = Walker.at(helper, 4, 5, mover -> mover.setCapability(NavCapabilities.OPEN_GATES, true));
         Vec3 goal = at(helper, 19.5, DECK + 1, 5.5);
         walker.goesTo(helper, goal, "through the gate", 400, w -> {
             assertNear(helper, w.body.position(), goal, REACH, "beyond the gate");
@@ -375,14 +368,8 @@ public final class PathFollowingGameTest {
                         .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "rebuilding after the door shut"))
                         .thenExecute(() -> {
                             Vec3 from = at(helper, 4.5, DECK + 1, 5.5);
-                            NavPathfinder.Result handed = system.findPathSync(NavPathQuery.of(
-                                    com.lowdragmc.entitystudio.core.navigation.NavAgent.HUMANOID,
-                                    from.x,
-                                    from.y,
-                                    from.z,
-                                    goal.x,
-                                    goal.y,
-                                    goal.z));
+                            NavPathfinder.Result handed = system.findPathSync(
+                                    NavPathQuery.of(NavAgent.HUMANOID, from.x, from.y, from.z, goal.x, goal.y, goal.z));
                             helper.assertTrue(
                                     handed.status() == NavPathfinder.Status.PARTIAL,
                                     "a body that opens doors and has no keycard stays out: " + handed.status());
@@ -787,10 +774,7 @@ public final class PathFollowingGameTest {
                 .thenExecute(
                         () -> helper.assertTrue(walker.ai.moveToLocation(goal).isSuccessful(), "asked again"))
                 .thenIdle(15)
-                .thenExecute(() -> helper.assertTrue(
-                        walker.following.pauseMove(
-                                com.lowdragmc.entitystudio.core.navigation.follow.PathFollower.ANY_REQUEST),
-                        "paused"))
+                .thenExecute(() -> helper.assertTrue(walker.following.pauseMove(PathFollower.ANY_REQUEST), "paused"))
                 .thenIdle(3)
                 .thenExecute(() -> {
                     helper.assertTrue(walker.following.status() == PathFollowingStatus.PAUSED, "still paused");
@@ -800,10 +784,7 @@ public final class PathFollowingGameTest {
                 .thenIdle(20)
                 .thenExecute(() -> {
                     helper.assertTrue(Math.abs(walker.body.getX() - paused[0]) < 0.05, "it stayed paused");
-                    helper.assertTrue(
-                            walker.following.resumeMove(
-                                    com.lowdragmc.entitystudio.core.navigation.follow.PathFollower.ANY_REQUEST),
-                            "resumed");
+                    helper.assertTrue(walker.following.resumeMove(PathFollower.ANY_REQUEST), "resumed");
                 })
                 .thenWaitUntil(() -> helper.assertTrue(walker.results.size() == 2, "the second ends"))
                 .thenExecute(() -> {
@@ -959,7 +940,7 @@ public final class PathFollowingGameTest {
                     float yaw = walker.ai.getControlRotation().y;
                     float pitch = walker.ai.getControlRotation().x;
                     helper.assertTrue(
-                            Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - toward)) < 3f,
+                            Math.abs(Mth.wrapDegrees(yaw - toward)) < 3f,
                             "looking at it: yaw " + yaw + " for " + toward);
                     helper.assertTrue(
                             Math.abs(pitch - up) < 1f, "at its eyes, a living body: pitch " + pitch + " for " + up);
@@ -1562,18 +1543,14 @@ public final class PathFollowingGameTest {
     private static String where(GameTestHelper helper, Vec3 at) {
         BlockPos origin = helper.absolutePos(BlockPos.ZERO);
         return String.format(
-                java.util.Locale.ROOT,
-                "(%.2f, %.2f, %.2f)",
-                at.x - origin.getX(),
-                at.y - origin.getY(),
-                at.z - origin.getZ());
+                Locale.ROOT, "(%.2f, %.2f, %.2f)", at.x - origin.getX(), at.y - origin.getY(), at.z - origin.getZ());
     }
 
     private static void assertNear(GameTestHelper helper, Vec3 at, Vec3 goal, double across, String what) {
         double d = Math.hypot(at.x - goal.x, at.z - goal.z);
         helper.assertTrue(
                 d <= across && Math.abs(at.y - goal.y) < 0.6,
-                what + ": " + String.format(java.util.Locale.ROOT, "%.2f across, %.2f up", d, at.y - goal.y));
+                what + ": " + String.format(Locale.ROOT, "%.2f across, %.2f up", d, at.y - goal.y));
     }
 
     private static String describe(@Nullable NavPath path) {

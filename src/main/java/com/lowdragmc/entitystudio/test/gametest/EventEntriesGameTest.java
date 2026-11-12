@@ -14,23 +14,35 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEvents;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.script.*;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.ForEachNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
+import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -58,19 +70,17 @@ public final class EventEntriesGameTest {
      * that says it was — heard on the script's own body's ability system. Their text is Tag Changed's, so the check that
      * every declared event has its text holds with them registered.
      */
-    private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> CLOSE_BREAKS =
+    private static final ESEvent<AbilitySystemComponent, Object> CLOSE_BREAKS =
             closingEvent("estest:close_breaks", () -> {
                 throw new UnsubscribeBreaks();
             });
 
-    private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> CLOSE_HEARD =
+    private static final ESEvent<AbilitySystemComponent, Object> CLOSE_HEARD =
             closingEvent("estest:close_heard", () -> CLOSED.add("the other closed"));
 
-    private static com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> closingEvent(
-            String id, Runnable onClose) {
+    private static ESEvent<AbilitySystemComponent, Object> closingEvent(String id, Runnable onClose) {
         var like = AbilitySystemComponent.ON_TAG_CHANGED;
-        return com.lowdragmc.entitystudio.runtime.event.ESEvent.builder(
-                        id, like.label(), AbilitySystemComponent.class, Object.class)
+        return ESEvent.builder(id, like.label(), AbilitySystemComponent.class, Object.class)
                 .docs(like.docs())
                 .category(like.category())
                 .providedBy(like.providedBy())
@@ -99,16 +109,11 @@ public final class EventEntriesGameTest {
     private static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel begin = GraphAuthoring.addEvent(
-                model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_ACTOR_BEGIN_OVERLAP, new Vector2f(0, 0));
+        NodeModel begin = GraphAuthoring.addEvent(model, Body.ON_ACTOR_BEGIN_OVERLAP, new Vector2f(0, 0));
         set(model, "met", begin, "other", 300, 0);
-        NodeModel end = GraphAuthoring.addEvent(
-                model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_ACTOR_END_OVERLAP, new Vector2f(0, 200));
+        NodeModel end = GraphAuthoring.addEvent(model, Body.ON_ACTOR_END_OVERLAP, new Vector2f(0, 200));
         set(model, "left", end, "other", 300, 200);
-        NodeModel dealt = GraphAuthoring.addEvent(
-                model,
-                com.lowdragmc.entitystudio.runtime.collision.Body.ON_INSTIGATED_ANY_DAMAGE,
-                new Vector2f(0, 400));
+        NodeModel dealt = GraphAuthoring.addEvent(model, Body.ON_INSTIGATED_ANY_DAMAGE, new Vector2f(0, 400));
         NodeModel amount = set(model, "dealt", dealt, "amount", 300, 400);
         NodeModel victim = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(600, 400));
         GraphAuthoring.setOption(victim, "varName", "victim");
@@ -227,34 +232,22 @@ public final class EventEntriesGameTest {
     private static CompoundTag poisonCloud() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel begin = GraphAuthoring.addNode(
-                model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel timer = GraphAuthoring.addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.script.TimerLibrary.class,
-                "setTimerByEvent",
-                new Vector2f(300, 0));
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel timer =
+                GraphAuthoring.addFunction(model, TimerLibrary.class, "setTimerByEvent", new Vector2f(300, 0));
         GraphAuthoring.wire(
                 model, GraphAuthoring.addCreateEvent(model, "pulse", new Vector2f(100, 150)), "event", timer, "event");
         GraphAuthoring.setInputConstant(timer, "time", 1f);
         GraphAuthoring.setInputConstant(timer, "looping", true);
         GraphAuthoring.wire(model, begin, "next", timer, "trigger");
 
-        NodeModel pulse = GraphAuthoring.addNode(
-                model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
-                new Vector2f(0, 300));
+        NodeModel pulse = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(pulse, "name", "pulse");
         NodeModel inside = GraphAuthoring.addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class,
-                "getOverlappingActors",
-                new Vector2f(0, 500));
-        NodeModel each = GraphAuthoring.addNode(
-                model, com.lowdragmc.kilagraph.blueprint.nodes.exec.ForEachNode.class, new Vector2f(300, 300));
+                model, ColliderComponent.class, "getOverlappingActors", new Vector2f(0, 500));
+        NodeModel each = GraphAuthoring.addNode(model, ForEachNode.class, new Vector2f(300, 300));
         GraphAuthoring.wire(model, pulse, "next", each, "in");
-        GraphAuthoring.wire(
-                model, inside, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, each, "list");
+        GraphAuthoring.wire(model, inside, MemberNodes.RESULT, each, "list");
         NodeModel bite = GraphAuthoring.addFunction(model, CombatLibrary.class, "applyDamage", new Vector2f(600, 300));
         GraphAuthoring.setInputConstant(bite, "baseDamage", 1f);
         GraphAuthoring.setInputConstant(bite, "damageType", "minecraft:magic");
@@ -292,9 +285,8 @@ public final class EventEntriesGameTest {
                     ScriptComponent script = new ScriptComponent();
                     script.setScriptRef(CLOUD_REF);
                     root.addComponent(script);
-                    var carrier = new com.lowdragmc.entitystudio.runtime.prefab.ESObject(CLOUD_VOLUME);
-                    carrier.addComponent(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.trigger(
-                            EsShape.sphere(1.5f)));
+                    var carrier = new ESObject(CLOUD_VOLUME);
+                    carrier.addComponent(ColliderComponent.trigger(EsShape.sphere(1.5f)));
                     root.addChild(carrier);
                 });
         ScriptComponent script = blueprint.owner().getComponent(ScriptComponent.class);
@@ -302,10 +294,8 @@ public final class EventEntriesGameTest {
         assertTrue(helper, "the cloud's script resolved", script != null && script.runner() != null);
 
         List<String> told = new ArrayList<>();
-        var in = com.lowdragmc.entitystudio.runtime.collision.Body.of(pig)
-                .onBeginOverlap(o -> told.add("+" + o.other().getId()));
-        var out = com.lowdragmc.entitystudio.runtime.collision.Body.of(pig)
-                .onEndOverlap(o -> told.add("-" + o.other().getId()));
+        var in = Body.of(pig).onBeginOverlap(o -> told.add("+" + o.other().getId()));
+        var out = Body.of(pig).onEndOverlap(o -> told.add("-" + o.other().getId()));
         List<Integer> bitten = new ArrayList<>();
         try {
             pig.moveTo(cloud.getX(), cloud.getY(), cloud.getZ() + 0.5);
@@ -376,7 +366,7 @@ public final class EventEntriesGameTest {
         assertTrue(
                 helper,
                 "the two overlap before the walker has any script",
-                com.lowdragmc.entitystudio.runtime.collision.Body.of(walker).isOverlapping(cloud));
+                Body.of(walker).isOverlapping(cloud));
 
         ScriptComponent script = scripted(helper, walker);
         assertEq(
@@ -422,18 +412,17 @@ public final class EventEntriesGameTest {
         assertTrue(
                 helper,
                 "the two overlap before the walker has any script",
-                com.lowdragmc.entitystudio.runtime.collision.Body.of(walker).isOverlapping(cloud));
+                Body.of(walker).isOverlapping(cloud));
         try {
             ScriptComponent script = scripted(helper, walker, new AtomicReference<>(leavingScript()));
             assertTrue(
                     helper,
                     "Begin Play took the walker out of collision",
-                    !com.lowdragmc.entitystudio.runtime.collision.Body.of(walker)
-                            .isCollisionEnabled());
+                    !Body.of(walker).isCollisionEnabled());
             assertEq(helper, "never told it began", null, script.runner().variable("met"));
             assertEq(helper, "nor that it ended", null, script.runner().variable("left"));
         } finally {
-            com.lowdragmc.entitystudio.runtime.collision.Body.of(walker).setCollisionEnabled(true);
+            Body.of(walker).setCollisionEnabled(true);
         }
         helper.succeed();
     }
@@ -471,15 +460,12 @@ public final class EventEntriesGameTest {
         ScriptComponent script = scripted(helper, walker, new AtomicReference<>(countingScript()));
         assertEq(helper, "told once that it is inside", 1f, begins(script), 1e-4f);
 
-        script.owner().root().addChild(new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Late"));
+        script.owner().root().addChild(new ESObject("Late"));
         for (int i = 0; i < 3; i++) {
             tick(cloud);
             frameThenTick(walker);
         }
-        assertTrue(
-                helper,
-                "still inside",
-                com.lowdragmc.entitystudio.runtime.collision.Body.of(walker).isOverlapping(cloud));
+        assertTrue(helper, "still inside", Body.of(walker).isOverlapping(cloud));
         assertEq(helper, "the tree grew under the overlap and it was not told again", 1f, begins(script), 1e-4f);
         helper.succeed();
     }
@@ -492,20 +478,12 @@ public final class EventEntriesGameTest {
     private static CompoundTag countingScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel begin = GraphAuthoring.addEvent(
-                model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_ACTOR_BEGIN_OVERLAP, new Vector2f(0, 0));
-        var begins = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                model.createVariable(
-                        "begins",
-                        float.class,
-                        0f,
-                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        NodeModel begin = GraphAuthoring.addEvent(model, Body.ON_ACTOR_BEGIN_OVERLAP, new Vector2f(0, 0));
+        var begins = (VariableDeclarationModelBase) model.createVariable("begins", float.class, 0f, VariableKind.LOCAL);
         var read = model.createVariableNode(begins, new Vector2f(0, 200), null, null);
-        NodeModel add = GraphAuthoring.addNode(
-                model, com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode.class, new Vector2f(200, 200));
-        model.createWire(
-                GraphAuthoring.port(add, com.lowdragmc.kilagraph.graph.core.PortIds.in(1), true), read.getOutputPort());
-        GraphAuthoring.setInputConstant(add, com.lowdragmc.kilagraph.graph.core.PortIds.in(2), 1f);
+        NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(200, 200));
+        model.createWire(GraphAuthoring.port(add, PortIds.in(1), true), read.getOutputPort());
+        GraphAuthoring.setInputConstant(add, PortIds.in(2), 1f);
         NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(400, 0));
         GraphAuthoring.setOption(set, "varName", "begins");
         GraphAuthoring.wire(model, add, "out", set, "value");
@@ -521,9 +499,9 @@ public final class EventEntriesGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void everyDeclaredEventHasItsText(GameTestHelper helper) {
-        java.util.Set<String> keys = AnimGraphGameTest.langKeys(helper);
+        Set<String> keys = AnimGraphGameTest.langKeys(helper);
         List<String> missing = new ArrayList<>();
-        for (var event : com.lowdragmc.entitystudio.runtime.event.ESEvents.all()) {
+        for (var event : ESEvents.all()) {
             need(keys, event.label(), missing);
             need(keys, event.category(), missing);
             need(keys, event.side().translationKey(), missing);
@@ -533,8 +511,7 @@ public final class EventEntriesGameTest {
                 need(keys, event.providedBy(), missing);
             }
             // what an author reads about where the script finds it
-            if (event.locator().describe().getContents()
-                    instanceof net.minecraft.network.chat.contents.TranslatableContents where) {
+            if (event.locator().describe().getContents() instanceof TranslatableContents where) {
                 need(keys, where.getKey(), missing);
             }
             // the ? beside the event list opens every pin's and every filter's own line
@@ -552,7 +529,7 @@ public final class EventEntriesGameTest {
         helper.succeed();
     }
 
-    private static void need(java.util.Set<String> keys, String key, List<String> missing) {
+    private static void need(Set<String> keys, String key, List<String> missing) {
         if (!keys.contains(key) && !missing.contains(key)) {
             missing.add(key);
         }
@@ -562,20 +539,13 @@ public final class EventEntriesGameTest {
     private static CompoundTag leavingScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel play = GraphAuthoring.addNode(
-                model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel off = GraphAuthoring.addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.collision.Body.class,
-                "setActorEnableCollision",
-                new Vector2f(300, 0));
+        NodeModel play = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel off = GraphAuthoring.addFunction(model, Body.class, "setActorEnableCollision", new Vector2f(300, 0));
         GraphAuthoring.wire(model, play, "next", off, "trigger");
         GraphAuthoring.setInputConstant(off, "enabled", false);
-        NodeModel begin = GraphAuthoring.addEvent(
-                model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_ACTOR_BEGIN_OVERLAP, new Vector2f(0, 200));
+        NodeModel begin = GraphAuthoring.addEvent(model, Body.ON_ACTOR_BEGIN_OVERLAP, new Vector2f(0, 200));
         set(model, "met", begin, "other", 300, 200);
-        NodeModel end = GraphAuthoring.addEvent(
-                model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_ACTOR_END_OVERLAP, new Vector2f(0, 400));
+        NodeModel end = GraphAuthoring.addEvent(model, Body.ON_ACTOR_END_OVERLAP, new Vector2f(0, 400));
         set(model, "left", end, "other", 300, 400);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -592,7 +562,7 @@ public final class EventEntriesGameTest {
         Pig victim = pig(helper, new BlockPos(7, 2, 4));
         var saved = new AtomicReference<>(script());
         ScriptComponent script = scripted(helper, attacker, saved);
-        var events = com.lowdragmc.entitystudio.runtime.collision.Body.events(attacker);
+        var events = Body.events(attacker);
         assertTrue(helper, "it listens", events != null && events.instigatedAnyDamage.size() == 1);
 
         saved.set(script()); // a new tag: what the library hands out when the author saves
@@ -631,8 +601,7 @@ public final class EventEntriesGameTest {
     private static CompoundTag onlyDealt() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel dealt = GraphAuthoring.addEvent(
-                model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_INSTIGATED_ANY_DAMAGE, new Vector2f(0, 0));
+        NodeModel dealt = GraphAuthoring.addEvent(model, Body.ON_INSTIGATED_ANY_DAMAGE, new Vector2f(0, 0));
         set(model, "dealt", dealt, "amount", 300, 0);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -645,8 +614,8 @@ public final class EventEntriesGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aScriptLetsGoOfEveryEventItHearsWhateverOnesUnsubscribeThrows(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.runtime.event.ESEvents.register(CLOSE_BREAKS);
-        com.lowdragmc.entitystudio.runtime.event.ESEvents.register(CLOSE_HEARD);
+        ESEvents.register(CLOSE_BREAKS);
+        ESEvents.register(CLOSE_HEARD);
         CLOSED.clear();
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -686,8 +655,8 @@ public final class EventEntriesGameTest {
         assertTrue(
                 helper,
                 "the throw said by the side and the event",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("script-event-close-threw-server-"
-                        + CLOSE_BREAKS.id() + "#" + UnsubscribeBreaks.class.getName()));
+                WarnOnce.saidAny("script-event-close-threw-server-" + CLOSE_BREAKS.id() + "#"
+                        + UnsubscribeBreaks.class.getName()));
         pig.discard();
         helper.succeed();
     }

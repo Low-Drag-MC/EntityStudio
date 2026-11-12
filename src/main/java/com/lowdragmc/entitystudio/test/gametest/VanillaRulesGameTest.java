@@ -16,11 +16,15 @@ import com.lowdragmc.entitystudio.core.effects.VanillaArmorExecution;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -70,10 +74,7 @@ public class VanillaRulesGameTest {
                         AttributeSets.HEALING, context.setByCaller(IncomingHealingExecution.HEALING_CALLER, 0f) * 2f));
     }
 
-    private record Fixture(
-            net.minecraft.world.entity.animal.Pig pig,
-            AbilitySystemComponent system,
-            net.minecraft.world.entity.animal.Pig attacker) {
+    private record Fixture(Pig pig, AbilitySystemComponent system, Pig attacker) {
         LivingEntity body() {
             return pig;
         }
@@ -116,7 +117,7 @@ public class VanillaRulesGameTest {
             AbilitySystemComponent system = new AbilitySystemComponent();
             system.setIncomingDamageEffect(incomingEffect);
             if (!vanillaSet) {
-                system.setAttributeSets(java.util.List.of(AttributeSets.VITALS, AttributeSets.COMBAT));
+                system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT));
             }
             root.addComponent(system);
         });
@@ -434,30 +435,15 @@ public class VanillaRulesGameTest {
                 helper,
                 "a body with nothing of ours: Minecraft's tilt",
                 1f,
-                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.attacker()),
+                CameraComponent.hurtTiltOf(f.attacker()),
                 0f);
-        assertEq(
-                helper,
-                "a body with no camera: Minecraft's tilt",
-                1f,
-                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.body()),
-                0f);
-        var camera = new com.lowdragmc.entitystudio.runtime.camera.CameraComponent();
+        assertEq(helper, "a body with no camera: Minecraft's tilt", 1f, CameraComponent.hurtTiltOf(f.body()), 0f);
+        var camera = new CameraComponent();
         camera.hurtTilt = 0f;
         f.system().owner().addComponent(camera);
-        assertEq(
-                helper,
-                "⭐ its camera's: none",
-                0f,
-                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.body()),
-                0f);
+        assertEq(helper, "⭐ its camera's: none", 0f, CameraComponent.hurtTiltOf(f.body()), 0f);
         camera.hurtTilt = 2f;
-        assertEq(
-                helper,
-                "⭐ and twice Minecraft's",
-                2f,
-                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.body()),
-                0f);
+        assertEq(helper, "⭐ and twice Minecraft's", 2f, CameraComponent.hurtTiltOf(f.body()), 0f);
         helper.succeed();
     }
 
@@ -610,10 +596,7 @@ public class VanillaRulesGameTest {
 
         assertTrue(helper, "the body is dead", f.body().isDeadOrDying());
         assertTrue(helper, "and carrying nothing", f.system.active().isEmpty());
-        assertTrue(
-                helper,
-                "and says so",
-                f.system.hasTag(com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags.STATE_DEAD));
+        assertTrue(helper, "and says so", f.system.hasTag(EsGameplayTags.STATE_DEAD));
         helper.succeed();
     }
 
@@ -631,10 +614,7 @@ public class VanillaRulesGameTest {
 
         assertTrue(helper, "the body is dead", f.body().isDeadOrDying());
         assertTrue(helper, "and still carrying its curse", !f.system.active().isEmpty());
-        assertTrue(
-                helper,
-                "and says it is dead all the same",
-                f.system.hasTag(com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags.STATE_DEAD));
+        assertTrue(helper, "and says it is dead all the same", f.system.hasTag(EsGameplayTags.STATE_DEAD));
         helper.succeed();
     }
 

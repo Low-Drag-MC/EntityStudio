@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import java.util.Arrays;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -278,7 +279,7 @@ public final class MoveIntent {
      */
     public void clear(int seq) {
         this.seq = seq;
-        java.util.Arrays.fill(blocks, null);
+        Arrays.fill(blocks, null);
     }
 
     public void copyFrom(MoveIntent other) {

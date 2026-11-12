@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.animdynamics;
 
+import java.util.Arrays;
 import org.joml.Vector3f;
 
 /**
@@ -49,8 +50,8 @@ public final class AnimDynamicsColliders {
     public void addSphere(Vector3f centre, float radius, boolean inside) {
         if (sphereCount == centres.length) {
             centres = grow(centres);
-            radii = java.util.Arrays.copyOf(radii, radii.length * 2);
-            inner = java.util.Arrays.copyOf(inner, inner.length * 2);
+            radii = Arrays.copyOf(radii, radii.length * 2);
+            inner = Arrays.copyOf(inner, inner.length * 2);
         }
         if (centres[sphereCount] == null) {
             centres[sphereCount] = new Vector3f();

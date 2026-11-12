@@ -8,6 +8,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
@@ -33,10 +34,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -44,8 +47,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -157,7 +162,7 @@ public final class TargetActorGameTest {
         boolean allowed;
 
         @Nullable
-        java.util.function.Supplier<? extends RuntimeException> breaks;
+        Supplier<? extends RuntimeException> breaks;
 
         Gate() {
             shouldProduceTargetDataOnServer = true;
@@ -589,8 +594,8 @@ public final class TargetActorGameTest {
             assertTrue(
                     helper,
                     "said by the side and the wait's ability",
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("target-actor-threw-server-" + AIMER
-                            + "-check of a player's aim#" + AimCheckBroke.class.getName()));
+                    WarnOnce.saidAny("target-actor-threw-server-" + AIMER + "-check of a player's aim#"
+                            + AimCheckBroke.class.getName()));
         } finally {
             cleanUp(helper, f);
         }
@@ -622,8 +627,8 @@ public final class TargetActorGameTest {
             assertTrue(
                     helper,
                     "⭐ said by the side and the ability",
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("target-actor-listener-threw-server-" + AIMER
-                            + "-data#" + OwnedListenerBroke.class.getName()));
+                    WarnOnce.saidAny("target-actor-listener-threw-server-" + AIMER + "-data#"
+                            + OwnedListenerBroke.class.getName()));
         } finally {
             cleanUp(helper, f);
         }
@@ -800,7 +805,7 @@ public final class TargetActorGameTest {
         }
 
         @Nullable
-        HitResult spotBetween(net.minecraft.world.level.Level level, Vec3 from, Vec3 to, Entity source) {
+        HitResult spotBetween(Level level, Vec3 from, Vec3 to, Entity source) {
             return adjustCollisionResultForShape(level, from, to, source);
         }
     }
@@ -859,7 +864,7 @@ public final class TargetActorGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anActorsListenerThatThrowsCostsTheOthersNothingAndItStillGoes(GameTestHelper helper) {
-        java.util.List<String> told = new java.util.ArrayList<>();
+        List<String> told = new ArrayList<>();
         Gate cancelled = new Gate();
         cancelled.onCanceled(data -> {
             throw new CancelListenerBreaks();
@@ -879,14 +884,13 @@ public final class TargetActorGameTest {
             threw = true;
         }
         assertTrue(helper, "⭐ nothing came out", !threw);
-        assertEq(helper, "⭐ the others were told", java.util.List.of("cancel heard", "data heard"), told);
+        assertEq(helper, "⭐ the others were told", List.of("cancel heard", "data heard"), told);
         assertTrue(helper, "⭐ and both went away", cancelled.isDestroyed() && confirmed.isDestroyed());
         assertTrue(
                 helper,
                 "each throw said",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                                "target-actor-listener-threw-server-?-cancel#" + CancelListenerBreaks.class.getName())
-                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                WarnOnce.saidAny("target-actor-listener-threw-server-?-cancel#" + CancelListenerBreaks.class.getName())
+                        && WarnOnce.saidAny(
                                 "target-actor-listener-threw-server-?-data#" + DataListenerBreaks.class.getName()));
         helper.succeed();
     }
@@ -911,7 +915,7 @@ public final class TargetActorGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anActorsListenerTakenOutByAnotherIsNotToldAfterIt(GameTestHelper helper) {
-        java.util.List<String> told = new java.util.ArrayList<>();
+        List<String> told = new ArrayList<>();
         Gate actor = new Gate();
         Runnable[] second = new Runnable[1];
         actor.onCanceled(data -> {
@@ -920,7 +924,7 @@ public final class TargetActorGameTest {
         });
         second[0] = actor.onCanceled(data -> told.add("second"));
         actor.cancelTargeting();
-        assertEq(helper, "⭐ the one taken out was not told after", java.util.List.of("first"), told);
+        assertEq(helper, "⭐ the one taken out was not told after", List.of("first"), told);
         helper.succeed();
     }
 
@@ -1080,8 +1084,7 @@ public final class TargetActorGameTest {
 
         @Override
         public void confirmTargetingAndContinue() {
-            throw TargetActorGameTest.<RuntimeException>sneaky(
-                    new java.io.IOException("a trace that throws a checked one"));
+            throw TargetActorGameTest.<RuntimeException>sneaky(new IOException("a trace that throws a checked one"));
         }
     }
 
@@ -1147,7 +1150,7 @@ public final class TargetActorGameTest {
         assertTrue(
                 helper,
                 "⭐ a checked one thrown sneakily went on out too, and it went",
-                caught instanceof java.io.IOException && sneaks.isDestroyed());
+                caught instanceof IOException && sneaks.isDestroyed());
         PrefabInstance beside = LocalPrefabs.spawn(
                 helper.getLevel(), SNEAKS_BESIDE, helper.absoluteVec(new Vec3(2, 2, 1)), new Quaternionf(), null);
         SneaksAsItMakes sneaksBeside = beside.root().getComponent(SneaksAsItMakes.class);
@@ -1160,7 +1163,7 @@ public final class TargetActorGameTest {
         assertTrue(
                 helper,
                 "⭐ and what its going threw is kept under the sneaky one",
-                caught instanceof java.io.IOException
+                caught instanceof IOException
                         && caught.getSuppressed().length == 1
                         && caught.getSuppressed()[0] instanceof BesideBroke
                         && sneaksBeside.isDestroyed());
@@ -1231,8 +1234,8 @@ public final class TargetActorGameTest {
             assertTrue(
                     helper,
                     "said by the side and the ability",
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("target-actor-threw-server-" + AIMER
-                            + "-check of whether it makes the data#" + ProduceCheckBroke.class.getName()));
+                    WarnOnce.saidAny("target-actor-threw-server-" + AIMER + "-check of whether it makes the data#"
+                            + ProduceCheckBroke.class.getName()));
         } finally {
             cleanUp(helper, f);
         }
@@ -1304,8 +1307,7 @@ public final class TargetActorGameTest {
             assertTrue(
                     helper,
                     "said by the side and the ability",
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                            "target-actor-threw-server-" + AIMER + "-tick#" + TickBroke.class.getName()));
+                    WarnOnce.saidAny("target-actor-threw-server-" + AIMER + "-tick#" + TickBroke.class.getName()));
         } finally {
             cleanUp(helper, f);
         }
@@ -1344,7 +1346,7 @@ public final class TargetActorGameTest {
             assertTrue(
                     helper,
                     "⭐ and its end of play was said by the side and the ability",
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                    WarnOnce.saidAny(
                             "target-actor-threw-server-" + AIMER + "-end of play#" + EndPlayBroke.class.getName()));
         } finally {
             cleanUp(helper, f);
@@ -1385,8 +1387,7 @@ public final class TargetActorGameTest {
             assertTrue(
                     helper,
                     "⭐ and what the tree threw went on — said by the run letting its wait go",
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                            "ability-let-go-threw-server-" + AIMER + "#" + BesideBroke.class.getName()));
+                    WarnOnce.saidAny("ability-let-go-threw-server-" + AIMER + "#" + BesideBroke.class.getName()));
         } finally {
             cleanUp(helper, f);
         }
@@ -1485,7 +1486,7 @@ public final class TargetActorGameTest {
         assertTrue(
                 helper,
                 "the check that threw was said",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                WarnOnce.saidAny(
                         "target-actor-threw-server-?-confirm check#" + TargetConfirmCheckBroke.class.getName()));
 
         EndPlayBreaks goesBadly = new EndPlayBreaks();
@@ -1514,8 +1515,7 @@ public final class TargetActorGameTest {
         assertTrue(
                 helper,
                 "the going that threw was said",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                        "target-actor-threw-server-?-end of play#" + EndPlayBroke.class.getName()));
+                WarnOnce.saidAny("target-actor-threw-server-?-end of play#" + EndPlayBroke.class.getName()));
         cancelEarly.breaks = false;
         system.targetCancel();
         assertTrue(
@@ -1553,8 +1553,8 @@ public final class TargetActorGameTest {
             assertTrue(
                     helper,
                     "the check said by the side and the ability",
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("target-actor-threw-server-" + AIMER
-                            + "-confirm check#" + ByNameCheckBroke.class.getName()));
+                    WarnOnce.saidAny("target-actor-threw-server-" + AIMER + "-confirm check#"
+                            + ByNameCheckBroke.class.getName()));
         } finally {
             cleanUp(helper, f);
         }
@@ -1588,7 +1588,7 @@ public final class TargetActorGameTest {
             assertTrue(
                     helper,
                     "and the throw was said by the side and the ability",
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                    WarnOnce.saidAny(
                             "target-actor-threw-server-" + AIMER + "-confirm check#" + CheckBroke.class.getName()));
         } finally {
             cleanUp(helper, f);
@@ -1809,7 +1809,7 @@ public final class TargetActorGameTest {
         body.setYRot(yaw);
         body.setXRot(pitch);
         body.setYHeadRot(yaw);
-        if (body instanceof net.minecraft.world.entity.LivingEntity living) {
+        if (body instanceof LivingEntity living) {
             living.yHeadRotO = yaw;
             living.yBodyRot = yaw;
         }

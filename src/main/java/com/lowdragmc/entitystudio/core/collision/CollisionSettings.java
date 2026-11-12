@@ -1,11 +1,6 @@
 package com.lowdragmc.entitystudio.core.collision;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /**
  * <b>A project's own collision settings</b> — the asset an author or a data-carrying mod ships to add
@@ -217,7 +212,7 @@ public final class CollisionSettings {
     private static List<Redirect> redirects(Map<String, String> map) {
         List<Redirect> out = new ArrayList<>(map.size());
         map.forEach((from, to) -> out.add(new Redirect(from, to)));
-        out.sort(java.util.Comparator.comparing(Redirect::from));
+        out.sort(Comparator.comparing(Redirect::from));
         return out;
     }
 
@@ -232,7 +227,7 @@ public final class CollisionSettings {
 
     @Override
     public int hashCode() {
-        return java.util.Objects.hash(channels, profiles, channelRedirects, profileRedirects);
+        return Objects.hash(channels, profiles, channelRedirects, profileRedirects);
     }
 
     @Override

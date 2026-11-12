@@ -42,9 +42,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.BiConsumer;
-import java.util.function.Function;
-import java.util.function.IntSupplier;
+import java.util.function.*;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -226,7 +224,7 @@ final class StateTreeDetailsPanel extends UIElement {
         }
 
         /** A row's setter: each change one undo step — a run of them on this row one step (its own source). */
-        private <T> java.util.function.Consumer<T> setAll(String undoKey, BiConsumer<StateTreeEditorState, T> setter) {
+        private <T> Consumer<T> setAll(String undoKey, BiConsumer<StateTreeEditorState, T> setter) {
             Object row = new Object();
             return value -> host.edit(undoKey, row, () -> {
                 for (StateTreeEditorState state : all()) {
@@ -235,7 +233,7 @@ final class StateTreeDetailsPanel extends UIElement {
             });
         }
 
-        private <T> java.util.function.Supplier<T> get(Function<StateTreeEditorState, T> getter, T fallback) {
+        private <T> Supplier<T> get(Function<StateTreeEditorState, T> getter, T fallback) {
             return () -> {
                 StateTreeEditorState state = first();
                 return state == null ? fallback : getter.apply(state);
@@ -666,8 +664,7 @@ final class StateTreeDetailsPanel extends UIElement {
             return state == null ? null : state.findTransition(transitionId);
         }
 
-        private <T> java.util.function.Consumer<T> setTransition(
-                UUID stateId, UUID id, BiConsumer<StateTreeEditorTransition, T> setter) {
+        private <T> Consumer<T> setTransition(UUID stateId, UUID id, BiConsumer<StateTreeEditorTransition, T> setter) {
             Object row = new Object();
             return value -> host.edit("es.state_tree.editor.undo.set_property", row, () -> {
                 StateTreeEditorTransition transition = transition(stateId, id);
@@ -677,7 +674,7 @@ final class StateTreeDetailsPanel extends UIElement {
             });
         }
 
-        private <T> java.util.function.Supplier<T> getTransition(
+        private <T> Supplier<T> getTransition(
                 UUID stateId, UUID id, Function<StateTreeEditorTransition, T> getter, T fallback) {
             return () -> {
                 StateTreeEditorTransition transition = transition(stateId, id);
@@ -888,8 +885,8 @@ final class StateTreeDetailsPanel extends UIElement {
         private Configurator linkRow(
                 String nameKey,
                 boolean subtreesOnly,
-                java.util.function.Supplier<StateTreeStateLink> getter,
-                java.util.function.Consumer<StateTreeStateLink> setter) {
+                Supplier<StateTreeStateLink> getter,
+                Consumer<StateTreeStateLink> setter) {
             Configurator row = new Configurator(nameKey);
             // a state's name or a path: as wide as the row lets it, rolling on hover
             Button button = StateTreeWidgets.fit(new Button());
@@ -931,16 +928,14 @@ final class StateTreeDetailsPanel extends UIElement {
      * A text row that is one edit when it is done — Enter or leaving the field — not one per letter; Escape puts it back.
      * Unreal's Details commit a text box the same way.
      */
-    static Configurator commitTextRow(
-            String nameKey, java.util.function.Supplier<String> getter, java.util.function.Consumer<String> committer) {
+    static Configurator commitTextRow(String nameKey, Supplier<String> getter, Consumer<String> committer) {
         Configurator row = new Configurator(nameKey);
         row.addInlineChild(commitTextField(getter, committer));
         return row;
     }
 
     /** The field of {@link #commitTextRow}, for a row that has more on its line. */
-    static TextField commitTextField(
-            java.util.function.Supplier<String> getter, java.util.function.Consumer<String> committer) {
+    static TextField commitTextField(Supplier<String> getter, Consumer<String> committer) {
         TextField field = new TextField();
         field.setText(getter.get(), false);
         field.layout(l -> l.flex(1));
@@ -978,7 +973,7 @@ final class StateTreeDetailsPanel extends UIElement {
      * A glyph button on a group's header line, square — no padding: the theme's (ore: 2, and 4 below) left a 12 px button
      * a few pixels for its glyph, drawn off-centre.
      */
-    static Button headerButton(String glyph, String tooltipKey, java.util.function.Consumer<UIEvent> onClick) {
+    static Button headerButton(String glyph, String tooltipKey, Consumer<UIEvent> onClick) {
         Button button = new Button();
         button.setText(glyph);
         button.layout(l -> {

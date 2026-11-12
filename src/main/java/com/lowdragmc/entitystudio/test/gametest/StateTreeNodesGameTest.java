@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.MoveRequest;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
@@ -547,8 +548,7 @@ public final class StateTreeNodesGameTest {
                     AIControllerComponent forced = bodies[1].owner().getComponent(AIControllerComponent.class);
                     AIControllerComponent forcedHere = bodies[2].owner().getComponent(AIControllerComponent.class);
                     // somewhere else, so each is a move made, not one already there
-                    plain.moveTo(com.lowdragmc.entitystudio.runtime.navigation.MoveRequest.toLocation(
-                            at(helper, 3.5, DECK + 1, 4.5)));
+                    plain.moveTo(MoveRequest.toLocation(at(helper, 3.5, DECK + 1, 4.5)));
                     forced.moveToLocation(at(helper, 3.5, DECK + 1, 7.5));
                     helper.assertTrue(
                             following(bodies[2]).status() == PathFollowingStatus.MOVING, "the third on its way");

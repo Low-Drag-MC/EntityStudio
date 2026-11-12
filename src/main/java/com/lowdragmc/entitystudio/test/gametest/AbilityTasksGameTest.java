@@ -12,6 +12,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ScriptMembersGameTest.inp
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
@@ -21,6 +22,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
@@ -29,11 +31,16 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitAttributeChangeTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitAttributeChangeTask.Comparison;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagAddedTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagRemovedTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsCalculationGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
+import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import java.util.ArrayList;
@@ -189,8 +196,7 @@ public final class AbilityTasksGameTest {
         AbilitySystemComponent system = body(helper, pig);
         AbilityActivation run = running(helper, system);
         int before = system.tagListenerCount();
-        var wait = com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagRemovedTask.waitGameplayTagRemove(
-                run, WAITED, null, false);
+        var wait = WaitGameplayTagRemovedTask.waitGameplayTagRemove(run, WAITED, null, false);
         AtomicInteger heard = new AtomicInteger();
         wait.removed.add(removed -> {
             heard.incrementAndGet();
@@ -213,15 +219,14 @@ public final class AbilityTasksGameTest {
         Entity pig = pig(helper, new BlockPos(1, 2, 1));
         AbilitySystemComponent system = body(helper, pig);
         AbilityActivation run = running(helper, system);
-        var wait = com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask.waitGameplayEvent(
-                run, WAITED, null, true, true);
+        var wait = WaitGameplayEventTask.waitGameplayEvent(run, WAITED, null, true, true);
         AtomicInteger heard = new AtomicInteger();
         wait.eventReceived.add(received -> {
             heard.incrementAndGet();
-            system.handleGameplayEvent(com.lowdragmc.entitystudio.core.ability.GameplayEventData.of(WAITED));
+            system.handleGameplayEvent(GameplayEventData.of(WAITED));
         });
         run.beginTask(wait);
-        system.handleGameplayEvent(com.lowdragmc.entitystudio.core.ability.GameplayEventData.of(WAITED));
+        system.handleGameplayEvent(GameplayEventData.of(WAITED));
         assertEq(helper, "⭐ heard once", 1, heard.get());
         assertTrue(helper, "and over", !run.hasTask(wait));
         run.end(true);
@@ -254,17 +259,14 @@ public final class AbilityTasksGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void waitTargetDataWithNoClassSaysSo(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.core.util.WarnOnce.forget();
+        WarnOnce.forget();
         Entity pig = pig(helper, new BlockPos(1, 2, 1));
         AbilitySystemComponent system = body(helper, pig);
         AbilityActivation run = running(helper, system);
         WaitTargetDataTask wait =
                 WaitTargetDataTask.waitTargetData(run, "", WaitTargetDataTask.ConfirmationType.INSTANT, null);
         run.beginTask(wait);
-        assertTrue(
-                helper,
-                "it said there was no class",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.said("wait-target-data-no-class"));
+        assertTrue(helper, "it said there was no class", WarnOnce.said("wait-target-data-no-class"));
         assertTrue(helper, "and is over", !run.hasTask(wait));
         run.end(true);
         pig.discard();
@@ -278,20 +280,9 @@ public final class AbilityTasksGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void tasksAreOfferedWhereARunCanHoldThem(GameTestHelper helper) {
-        assertTrue(
-                helper,
-                "in an ability's graph",
-                com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.holdsTasks(EsAbilityGraph.class));
-        assertTrue(
-                helper,
-                "in a character script's",
-                com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.holdsTasks(
-                        com.lowdragmc.entitystudio.runtime.script.EsScriptGraph.class));
-        assertTrue(
-                helper,
-                "not in a calculation's",
-                !com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.holdsTasks(
-                        com.lowdragmc.entitystudio.runtime.script.EsCalculationGraph.class));
+        assertTrue(helper, "in an ability's graph", ScriptMembers.holdsTasks(EsAbilityGraph.class));
+        assertTrue(helper, "in a character script's", ScriptMembers.holdsTasks(EsScriptGraph.class));
+        assertTrue(helper, "not in a calculation's", !ScriptMembers.holdsTasks(EsCalculationGraph.class));
         helper.succeed();
     }
 

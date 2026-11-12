@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
-import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
-import com.lowdragmc.lowdraglib2.editor.resource.Resource;
-import com.lowdragmc.lowdraglib2.editor.resource.ResourceProviderType;
+import com.lowdragmc.lowdraglib2.editor.resource.*;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -142,11 +141,11 @@ public final class AssetLookup {
     }
 
     /** All assets as (serialized path, display name) pairs — dropdown candidates. */
-    public static java.util.List<java.util.Map.Entry<String, String>> listRefs(Resource<?> resource) {
+    public static List<Map.Entry<String, String>> listRefs(Resource<?> resource) {
         refresh(resource);
-        java.util.List<java.util.Map.Entry<String, String>> refs = new java.util.ArrayList<>();
+        List<Map.Entry<String, String>> refs = new ArrayList<>();
         for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
-            refs.add(java.util.Map.entry(entry.path().getPathWithType(), entry.getResourceName()));
+            refs.add(Map.entry(entry.path().getPathWithType(), entry.getResourceName()));
         }
         return refs;
     }
@@ -159,13 +158,13 @@ public final class AssetLookup {
      * provider even has a whole display-name override map for it), and the path is the only thing
      * that is unique.
      */
-    public static <T> java.util.List<java.util.Map.Entry<IResourcePath, T>> listEntries(Resource<T> resource) {
+    public static <T> List<Map.Entry<IResourcePath, T>> listEntries(Resource<T> resource) {
         refresh(resource);
-        java.util.List<java.util.Map.Entry<IResourcePath, T>> entries = new java.util.ArrayList<>();
+        List<Map.Entry<IResourcePath, T>> entries = new ArrayList<>();
         for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
             T value = entry.getResource();
             if (value != null) {
-                entries.add(java.util.Map.entry(entry.path(), value));
+                entries.add(Map.entry(entry.path(), value));
             }
         }
         return entries;
@@ -175,9 +174,7 @@ public final class AssetLookup {
      * All entries of the resource, refreshed first, each with the provider holding it — what a listing that says where an
      * asset comes from (built-in or a library folder) and what the panel calls it ({@code getResourceName}) reads.
      */
-    public static <T>
-            java.util.List<com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance.ResourceEntry<T>>
-                    listResourceEntries(Resource<T> resource) {
+    public static <T> List<ResourceInstance.ResourceEntry<T>> listResourceEntries(Resource<T> resource) {
         refresh(resource);
         return resource.getResourceInstance().listAllResourceEntries();
     }
@@ -190,9 +187,9 @@ public final class AssetLookup {
     }
 
     /** All display names of the resource's assets (refreshed first) — dropdown candidates. */
-    public static java.util.List<String> listNames(Resource<?> resource) {
+    public static List<String> listNames(Resource<?> resource) {
         refresh(resource);
-        java.util.List<String> names = new java.util.ArrayList<>();
+        List<String> names = new ArrayList<>();
         for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
             names.add(entry.getResourceName());
         }
@@ -200,7 +197,7 @@ public final class AssetLookup {
     }
 
     /** Visits every (name, asset) pair of the resource, refreshing the index first. */
-    public static <T> void forEachEntry(Resource<T> resource, java.util.function.BiConsumer<String, T> visitor) {
+    public static <T> void forEachEntry(Resource<T> resource, BiConsumer<String, T> visitor) {
         refresh(resource);
         for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
             visitor.accept(entry.getResourceName(), entry.getResource());

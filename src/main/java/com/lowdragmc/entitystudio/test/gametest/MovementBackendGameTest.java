@@ -4,12 +4,12 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.movement.ModeTable;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.*;
+import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
@@ -17,11 +17,17 @@ import com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
 import com.lowdragmc.entitystudio.runtime.movement.StandaloneBackend;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3f;
 
 /**
  * The backend seam, and the property client prediction is built out of.
@@ -86,8 +92,8 @@ public final class MovementBackendGameTest {
             for (int z = -1; z <= 7; z++) {
                 for (int y = 2; y <= 4; y++) {
                     BlockPos cell = new BlockPos(x, y, z);
-                    if (helper.getBlockState(cell).is(net.minecraft.world.level.block.Blocks.BARRIER)) {
-                        helper.setBlock(cell, net.minecraft.world.level.block.Blocks.AIR);
+                    if (helper.getBlockState(cell).is(Blocks.BARRIER)) {
+                        helper.setBlock(cell, Blocks.AIR);
                     }
                 }
             }
@@ -231,10 +237,7 @@ public final class MovementBackendGameTest {
 
         // long enough to still be running at the mark and for a while after it, so the replay has to
         // reproduce the shove's PROGRESS and not merely its existence
-        mover.queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
-                new org.joml.Vector3f(0f, 0f, 8f),
-                0.5f,
-                com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY));
+        mover.queueLayeredMove(LinearVelocityMove.push(new Vector3f(0f, 0f, 8f), 0.5f, MoveMixMode.OVERRIDE_VELOCITY));
 
         for (int i = 4; i < 7; i++) {
             driveTick(mover, i);
@@ -286,10 +289,7 @@ public final class MovementBackendGameTest {
         }
         int mark = backend.latestTick();
 
-        mover.queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
-                new org.joml.Vector3f(0f, 0f, 8f),
-                5f,
-                com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY));
+        mover.queueLayeredMove(LinearVelocityMove.push(new Vector3f(0f, 0f, 8f), 5f, MoveMixMode.OVERRIDE_VELOCITY));
         driveTick(mover, 4);
         ESGameTestHelpers.tick(entity);
         assertEq(helper, "the shove is running", 1, mover.state().layered.size());
@@ -748,8 +748,7 @@ public final class MovementBackendGameTest {
         mover.setTarget(new EntityMovementTarget(entity));
         ReplayBackend backend = new ReplayBackend(64);
         mover.setBackend(backend);
-        com.lowdragmc.entitystudio.runtime.prefab.ESObject tree =
-                new com.lowdragmc.entitystudio.runtime.prefab.ESObject("root");
+        ESObject tree = new ESObject("root");
         tree.addComponent(mover);
         VelocityWatcher watcher = new VelocityWatcher(mover);
         tree.addComponent(watcher);
@@ -803,7 +802,7 @@ public final class MovementBackendGameTest {
     }
 
     /** A component on the mover's tree that notes the velocity it is shown when told of a rollback. */
-    private static final class VelocityWatcher extends com.lowdragmc.entitystudio.runtime.prefab.ESComponent {
+    private static final class VelocityWatcher extends ESComponent {
         private final MovementComponent mover;
         float sawVelocityZ = Float.NaN;
 
@@ -887,7 +886,7 @@ public final class MovementBackendGameTest {
     private static final class StampingMode extends WalkingMode {
         static final String KEY = "es_test:stamp";
         /** Each frame run and the stamp it found — -1 for none — in the order they ran. */
-        final java.util.List<int[]> found = new java.util.ArrayList<>();
+        final List<int[]> found = new ArrayList<>();
 
         int foundIn(int frame) {
             for (int[] entry : found) {
@@ -900,16 +899,9 @@ public final class MovementBackendGameTest {
 
         @Override
         public void generateMove(
-                MoveState state,
-                com.lowdragmc.entitystudio.core.movement.MoveInput input,
-                com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             var board = env.rollbackBlackboard;
-            board.createEntry(
-                    KEY,
-                    Integer.class,
-                    com.lowdragmc.entitystudio.core.movement.RollbackBlackboard.EntrySettings.event(16));
+            board.createEntry(KEY, Integer.class, RollbackBlackboard.EntrySettings.event(16));
             Integer stamp = board.tryGet(KEY, Integer.class);
             found.add(new int[] {input.tick, stamp == null ? -1 : stamp});
             board.trySet(KEY, input.tick);
@@ -992,7 +984,7 @@ public final class MovementBackendGameTest {
                 helper,
                 "which the world is then drawn at",
                 40f,
-                com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(entity).esBodyYaw(),
+                IESEntity.of(entity).esBodyYaw(),
                 1e-4f);
         helper.succeed();
     }

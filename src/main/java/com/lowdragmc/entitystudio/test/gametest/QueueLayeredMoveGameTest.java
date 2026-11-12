@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.LayeredMoveClass;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -52,7 +53,7 @@ public final class QueueLayeredMoveGameTest {
         ESAssets library = ESAssets.builder()
                 .source(AssetSource.of(ESAssetKinds.COMPILED_MOVE_GRAPH, ref -> REF.equals(ref) ? graph : null))
                 .build();
-        MoverPrefabs.giveBody(pig, com.lowdragmc.entitystudio.runtime.entity.ESMountFlags.CONTROL_ONLY, library, () -> {
+        MoverPrefabs.giveBody(pig, ESMountFlags.CONTROL_ONLY, library, () -> {
             ESObject root = new ESObject("Mover");
             root.addComponent(new CharacterMovementComponent());
             return root;

@@ -29,6 +29,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.CameraType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -191,9 +192,7 @@ public class LaunchScenario implements UIScenario {
         // ⚠️ First person, because in third person the player's own body sits between the camera and
         // the subject — and it sat exactly over the pig on the ground, so the screenshot that was
         // meant to show it had landed showed an empty field.
-        s.step(
-                "look at it with nothing in the way",
-                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+        s.step("look at it with nothing in the way", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
 
         s.group("before anything, vanilla owns the pig", g -> {
             g.settleMs(1500).check("it exists on the client too", ctx -> {

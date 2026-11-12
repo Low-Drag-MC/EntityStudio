@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -278,14 +279,10 @@ public final class BasedMovementGameTest {
             ESGameTestHelpers.tick(rider);
         }
 
-        net.minecraft.core.BlockPos floor = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos floor = helper.absolutePos(new BlockPos(3, 2, 3));
         double toX = floor.getX() + 0.5;
         double toZ = floor.getZ() + 0.5;
-        assertTrue(
-                helper,
-                "queued",
-                mover.queueInstantEffect(
-                        com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect.to(toX, floor.getY(), toZ)));
+        assertTrue(helper, "queued", mover.queueInstantEffect(TeleportEffect.to(toX, floor.getY(), toZ)));
         boat.setPos(boat.getX() + STEP, boat.getY(), boat.getZ());
         ESGameTestHelpers.tick(rider);
 

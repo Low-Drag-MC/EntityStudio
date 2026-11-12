@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,8 +60,7 @@ public final class TagTableCodec {
             try {
                 entries.add(new GameplayTagTable.Entry(name, each.getString("comment")));
             } catch (IllegalArgumentException e) {
-                com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
-                        "[es] tag table names '{}', which is not a tag: {}", name, e.getMessage());
+                EntityStudio.LOGGER.warn("[es] tag table names '{}', which is not a tag: {}", name, e.getMessage());
             }
         }
         ListTag redirectsTag = tag.getList("redirects", Tag.TAG_COMPOUND);
@@ -70,7 +70,7 @@ public final class TagTableCodec {
             try {
                 redirects.add(new GameplayTagTable.Redirect(each.getString("from"), each.getString("to")));
             } catch (IllegalArgumentException e) {
-                com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
+                EntityStudio.LOGGER.warn(
                         "[es] tag table redirect '{}' → '{}' is not well-formed: {}",
                         each.getString("from"),
                         each.getString("to"),

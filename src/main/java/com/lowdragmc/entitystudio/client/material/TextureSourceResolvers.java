@@ -21,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
@@ -176,7 +177,7 @@ public final class TextureSourceResolvers {
             // ⚠️ Through the texture manager, not the model manager: its getAtlas throws on an atlas it
             // does not own (particles, paintings, a mod's own, a typo in the editor's row), mid-draw
             if (!(Minecraft.getInstance().getTextureManager().getTexture(source.atlas(), null)
-                    instanceof net.minecraft.client.renderer.texture.TextureAtlas atlas)) {
+                    instanceof TextureAtlas atlas)) {
                 return null;
             }
             return sprite(atlas.getSprite(source.sprite()));

@@ -11,6 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11C;
 
 /**
@@ -306,8 +307,7 @@ public final class ESRenderTypes extends RenderType {
 
     private static final RenderType PHYSICS_FILL_BEHIND = physicsFillType("es_physics_fill_behind", DEPTH_GREATER);
 
-    private static RenderType physicsFillType(
-            String name, @org.jetbrains.annotations.Nullable RenderStateShard.LayeringStateShard layering) {
+    private static RenderType physicsFillType(String name, @Nullable RenderStateShard.LayeringStateShard layering) {
         var state = RenderType.CompositeState.builder()
                 .setShaderState(POSITION_COLOR_SHADER)
                 .setTransparencyState(TRANSLUCENT_TRANSPARENCY)

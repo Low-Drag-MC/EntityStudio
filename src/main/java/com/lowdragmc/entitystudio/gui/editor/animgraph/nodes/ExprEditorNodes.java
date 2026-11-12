@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
@@ -303,7 +304,7 @@ public final class ExprEditorNodes {
     public static class Sqrt extends AnimEditorNode {
         @Override
         public String irTypeId() {
-            return com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds.EXPR_SQRT;
+            return NodeTypeIds.EXPR_SQRT;
         }
 
         @Override
@@ -325,7 +326,7 @@ public final class ExprEditorNodes {
     public static class Abs extends AnimEditorNode {
         @Override
         public String irTypeId() {
-            return com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds.EXPR_ABS;
+            return NodeTypeIds.EXPR_ABS;
         }
 
         @Override
@@ -347,7 +348,7 @@ public final class ExprEditorNodes {
     public static class Sin extends AnimEditorNode {
         @Override
         public String irTypeId() {
-            return com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds.EXPR_SIN;
+            return NodeTypeIds.EXPR_SIN;
         }
 
         @Override
@@ -369,7 +370,7 @@ public final class ExprEditorNodes {
     public static class Cos extends AnimEditorNode {
         @Override
         public String irTypeId() {
-            return com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds.EXPR_COS;
+            return NodeTypeIds.EXPR_COS;
         }
 
         @Override
@@ -391,7 +392,7 @@ public final class ExprEditorNodes {
     public static class WrapDegrees extends AnimEditorNode {
         @Override
         public String irTypeId() {
-            return com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds.EXPR_WRAP_DEGREES;
+            return NodeTypeIds.EXPR_WRAP_DEGREES;
         }
 
         @Override
@@ -417,7 +418,7 @@ public final class ExprEditorNodes {
 
         @Override
         public String irTypeId() {
-            return com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds.EXPR_DIV;
+            return NodeTypeIds.EXPR_DIV;
         }
     }
 
@@ -433,7 +434,7 @@ public final class ExprEditorNodes {
 
         @Override
         public String irTypeId() {
-            return com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds.EXPR_ATAN2;
+            return NodeTypeIds.EXPR_ATAN2;
         }
     }
 }

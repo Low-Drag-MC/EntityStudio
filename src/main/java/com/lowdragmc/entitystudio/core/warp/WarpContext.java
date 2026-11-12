@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.warp;
 
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -39,7 +40,7 @@ public final class WarpContext {
     // ---- the tick: the body ----
 
     /** Where the body's feet are at the start of the tick, world blocks — a double, see {@link WarpTarget}. */
-    public final org.joml.Vector3d body = new org.joml.Vector3d();
+    public final Vector3d body = new Vector3d();
     /** Which way the body faces, body yaw degrees. */
     public float bodyYaw;
     /** Model units to blocks — {@code PrefabInstance.hostScale()}. */

@@ -25,7 +25,9 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -46,10 +48,7 @@ class AdditiveSlotTest {
         bind.setTranslation(1, 0.5f, 0f, 0f);
         Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
         return new Skeleton(
-                joints,
-                bind,
-                java.util.Arrays.stream(profiles)
-                        .collect(java.util.stream.Collectors.toMap(BlendProfile::name, p -> p)));
+                joints, bind, Arrays.stream(profiles).collect(Collectors.toMap(BlendProfile::name, p -> p)));
     }
 
     private static Track held(String joint, float x) {
@@ -352,8 +351,7 @@ class AdditiveSlotTest {
 
         LocalPose out = new LocalPose(3);
         MontagePose.Cache cache = new MontagePose.Cache();
-        boolean any = MontagePose.evaluate(
-                player, rig, com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.IGNORE_ROOT_MOTION, out, cache);
+        boolean any = MontagePose.evaluate(player, rig, RootMotionMode.IGNORE_ROOT_MOTION, out, cache);
 
         assertTrue(any, "an additive montage is still a contribution");
         assertEquals(2f, out.tx(1), EPS, "the bind pose's 0.5 plus the delta of 2 - 0.5");
@@ -368,12 +366,7 @@ class AdditiveSlotTest {
         player.advance(0.1f);
 
         LocalPose out = new LocalPose(3);
-        MontagePose.evaluate(
-                player,
-                rig,
-                com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.IGNORE_ROOT_MOTION,
-                out,
-                new MontagePose.Cache());
+        MontagePose.evaluate(player, rig, RootMotionMode.IGNORE_ROOT_MOTION, out, new MontagePose.Cache());
 
         assertEquals(0f, out.tx(0), EPS, "the root is not in the clip and not in the bind pose either");
     }

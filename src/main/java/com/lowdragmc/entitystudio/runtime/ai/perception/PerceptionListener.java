@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ai.perception;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import java.util.HashSet;
 import java.util.Set;
 import net.minecraft.world.entity.Entity;
@@ -58,7 +59,7 @@ public final class PerceptionListener {
      * listening as its tree is mounted, before the controller beside it can be found, and would be on no team for good;
      * a team changed afterwards reaches it either way ({@code AIControllerComponent.setTeam}).
      */
-    public com.lowdragmc.entitystudio.core.tags.GameplayTag team() {
+    public GameplayTag team() {
         return component.team();
     }
 

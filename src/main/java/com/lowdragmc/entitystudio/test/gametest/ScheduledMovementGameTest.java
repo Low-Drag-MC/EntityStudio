@@ -11,12 +11,10 @@ import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
+import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.MoveBatch;
-import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
-import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
+import com.lowdragmc.entitystudio.runtime.movement.*;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -325,7 +323,7 @@ public final class ScheduledMovementGameTest {
         double startZ = entity.getZ();
         // the server's word for the end of frame 6, and a shove for frame 5 that it names — with this copy half a block
         // from it, so the word is taken rather than found agreeing
-        mover.receiveCorrection(com.lowdragmc.entitystudio.runtime.movement.MoveCorrection.of(6, mover));
+        mover.receiveCorrection(MoveCorrection.of(6, mover));
         mover.receiveScheduled(-100L, 5, shove());
         entity.setPos(entity.getX(), entity.getY(), startZ + 0.5);
         for (int i = 0; i < 6; i++) {
@@ -354,7 +352,7 @@ public final class ScheduledMovementGameTest {
         mover.receiveScheduled(-100L, 6, shove());
         ESGameTestHelpers.tick(entity); // replays 6..8, then frame 9 — in the air since frame 6
         // what the server, which ran the shove on time, says of frame 9
-        var word = com.lowdragmc.entitystudio.runtime.movement.MoveCorrection.of(9, mover);
+        var word = MoveCorrection.of(9, mover);
         double at9 = entity.getZ();
         ESGameTestHelpers.tick(entity); // frames 10, 11
         ESGameTestHelpers.tick(entity);
@@ -369,7 +367,7 @@ public final class ScheduledMovementGameTest {
         assertEq(helper, "and the word for frame 9 found it already there", 0, mover.correctionsApplied());
 
         // the same state named for frame 8, which this copy ended a step short of it
-        mover.receiveCorrection(new com.lowdragmc.entitystudio.runtime.movement.MoveCorrection(8, word.state()));
+        mover.receiveCorrection(new MoveCorrection(8, word.state()));
         ESGameTestHelpers.tick(entity);
         assertEq(helper, "one that disagrees is still taken", 1, mover.correctionsApplied());
         helper.succeed();
@@ -381,7 +379,7 @@ public final class ScheduledMovementGameTest {
      */
     private static CharacterMovementComponent predictingOwner(StudioEntity entity) {
         CharacterMovementComponent mover = entity.movement();
-        mover.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        mover.owner().addComponent(new WalkForwardComponent());
         mover.assumeRole(MovementRole.AUTONOMOUS);
         return mover;
     }

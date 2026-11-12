@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.gui.editor.example.FoxExample;
 import com.lowdragmc.entitystudio.gui.editor.prefab.AnimDynamicsGizmo;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -330,7 +332,7 @@ public class AnimDynamicsRideScenario implements UIScenario {
             g.check("and the bodies list has one row per bone of the chain, filled in from the rig", ctx -> {
                 int drawn = ctx.query("*").withClass("es-anim-dynamics-body").count();
                 var bodies = editorNode(ctx).bodies();
-                java.util.List<String> bones = new java.util.ArrayList<>();
+                List<String> bones = new ArrayList<>();
                 for (var body : bodies) {
                     bones.add(body.boundBone.name());
                 }
@@ -646,10 +648,7 @@ public class AnimDynamicsRideScenario implements UIScenario {
     @Nullable
     private static Quaternionf rigRotation(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
-        var tree = player == null
-                ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
-                        player, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+        var tree = player == null ? null : ESEntityRuntime.instance(player, ESMount.BODY);
         if (tree == null) {
             return null;
         }
@@ -714,9 +713,8 @@ public class AnimDynamicsRideScenario implements UIScenario {
         if (ctx.query(selector).count() == 0) {
             return false;
         }
-        com.lowdragmc.lowdraglib2.gui.ui.UIElement control =
-                ctx.query(selector).one().element();
-        com.lowdragmc.lowdraglib2.gui.ui.UIElement clip = null;
+        UIElement control = ctx.query(selector).one().element();
+        UIElement clip = null;
         for (var up = control.getParent(); up != null; up = up.getParent()) {
             if (!up.getStyle().overflowVisible()) {
                 clip = up;
@@ -744,15 +742,15 @@ public class AnimDynamicsRideScenario implements UIScenario {
     // ---- reading the Inspector's panel ----
 
     /** Every configurator group the graph's Inspector has on screen, at any depth. */
-    private static java.util.List<ConfiguratorGroup> inspectorGroups(TestContext ctx) {
-        java.util.List<ConfiguratorGroup> groups = new java.util.ArrayList<>();
+    private static List<ConfiguratorGroup> inspectorGroups(TestContext ctx) {
+        List<ConfiguratorGroup> groups = new ArrayList<>();
         for (var panel : ctx.query("*").type(GraphInspector.class).list()) {
             collectGroups(panel.element(), groups);
         }
         return groups;
     }
 
-    private static void collectGroups(UIElement element, java.util.List<ConfiguratorGroup> into) {
+    private static void collectGroups(UIElement element, List<ConfiguratorGroup> into) {
         for (UIElement child : element.getChildren()) {
             if (child instanceof ConfiguratorGroup group) {
                 into.add(group);
@@ -769,7 +767,7 @@ public class AnimDynamicsRideScenario implements UIScenario {
      * tooltip — so this follows a group's configurators and an array item's inner configurator, and
      * stops there.
      */
-    private static int collectSilentRows(ConfiguratorGroup group, java.util.List<String> silent) {
+    private static int collectSilentRows(ConfiguratorGroup group, List<String> silent) {
         int rows = 0;
         for (Configurator configurator : group.getConfigurators()) {
             rows++;
@@ -793,7 +791,7 @@ public class AnimDynamicsRideScenario implements UIScenario {
     }
 
     /** Every label drawn inside an element, in tree order. */
-    private static void collectLabels(UIElement element, java.util.List<String> into) {
+    private static void collectLabels(UIElement element, List<String> into) {
         for (UIElement child : element.getChildren()) {
             if (child instanceof Label label) {
                 into.add(label.getText().getString());

@@ -3,8 +3,13 @@ package com.lowdragmc.entitystudio.mixin.client;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.client.input.ESClientInput;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.Stance;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -85,8 +90,7 @@ public abstract class LocalPlayerMixin {
             method = "aiStep",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;mayFly()Z"))
     private boolean entitystudio$flightIsToggledByAnAction(LocalPlayer self, Operation<Boolean> original) {
-        return com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.drivingMover(self) == null
-                && original.call(self);
+        return DrivenEntities.drivingMover(self) == null && original.call(self);
     }
 
     /**
@@ -107,10 +111,8 @@ public abstract class LocalPlayerMixin {
                             value = "INVOKE",
                             target = "Lnet/minecraft/client/player/LocalPlayer;moveTowardsClosestSpace(DD)V"))
     private void entitystudio$notNudgedWhenTurned(LocalPlayer self, double x, double z, Operation<Void> original) {
-        var frame = com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(self).esBodyFrame();
-        if (frame != null
-                && !com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(
-                        frame.upDirection(new org.joml.Vector3f()))) {
+        var frame = IESEntity.of(self).esBodyFrame();
+        if (frame != null && !MovementUtils.isWorldUp(frame.upDirection(new Vector3f()))) {
             return;
         }
         original.call(self, x, z);
@@ -134,9 +136,9 @@ public abstract class LocalPlayerMixin {
     @Inject(method = "isShiftKeyDown", at = @At("HEAD"), cancellable = true)
     private void entitystudio$sneakingIsTheMoversAnswer(CallbackInfoReturnable<Boolean> callback) {
         LocalPlayer self = (LocalPlayer) (Object) this;
-        var mover = com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.drivingMover(self);
+        var mover = DrivenEntities.drivingMover(self);
         if (mover != null) {
-            callback.setReturnValue(mover.stance() == com.lowdragmc.entitystudio.core.movement.Stance.CROUCHING);
+            callback.setReturnValue(mover.stance() == Stance.CROUCHING);
         }
     }
 

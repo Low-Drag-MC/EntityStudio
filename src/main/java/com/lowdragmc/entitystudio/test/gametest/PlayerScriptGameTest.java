@@ -4,42 +4,35 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.*;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.entity.ESMount;
-import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
-import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
-import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
-import com.lowdragmc.entitystudio.runtime.input.ActionSource;
-import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
-import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
-import com.lowdragmc.entitystudio.runtime.input.InputValue;
-import com.lowdragmc.entitystudio.runtime.input.InputValueType;
-import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
-import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
+import com.lowdragmc.entitystudio.runtime.entity.*;
+import com.lowdragmc.entitystudio.runtime.input.*;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -49,6 +42,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * <b>A graph an author drew turning key presses into a movement request.</b>
@@ -87,11 +81,11 @@ public final class PlayerScriptGameTest {
         // through the same evaluator a real action goes through, so the instance a node reads is
         // built the way one is built in the world — not a hand-filled struct that could disagree
         var def = new InputActionDef().valueType(value.type());
-        var runtime = new com.lowdragmc.entitystudio.runtime.input.ActionRuntime(def);
+        var runtime = new ActionRuntime(def);
         var context = new ScriptedContext();
         runtime.beginEvaluation();
         if (triggered) {
-            runtime.feed(context, java.util.List.of(), java.util.List.of(), value, 0.05f);
+            runtime.feed(context, List.of(), List.of(), value, 0.05f);
         }
         runtime.endEvaluation(context, 0.05f);
         STATES.put(actionId, runtime.instance());
@@ -109,11 +103,11 @@ public final class PlayerScriptGameTest {
      * the world does.
      */
     private static final class Driver {
-        private final com.lowdragmc.entitystudio.runtime.input.ActionRuntime runtime;
+        private final ActionRuntime runtime;
         private final ScriptedContext context = new ScriptedContext();
 
         Driver(String actionId, InputValueType type) {
-            runtime = new com.lowdragmc.entitystudio.runtime.input.ActionRuntime(new InputActionDef().valueType(type));
+            runtime = new ActionRuntime(new InputActionDef().valueType(type));
             STATES.put(actionId, runtime.instance());
         }
 
@@ -129,7 +123,7 @@ public final class PlayerScriptGameTest {
         void frame(@Nullable InputValue value, float deltaSeconds) {
             runtime.beginEvaluation();
             if (value != null) {
-                runtime.feed(context, java.util.List.of(), java.util.List.of(), value, deltaSeconds);
+                runtime.feed(context, List.of(), List.of(), value, deltaSeconds);
             }
             runtime.endEvaluation(context, deltaSeconds);
         }
@@ -140,10 +134,10 @@ public final class PlayerScriptGameTest {
         }
     }
 
-    private record ScriptedContext() implements com.lowdragmc.entitystudio.runtime.input.TriggerContext {
+    private record ScriptedContext() implements TriggerContext {
         @Override
-        public com.lowdragmc.entitystudio.runtime.input.TriggerState stateOf(String actionId) {
-            return com.lowdragmc.entitystudio.runtime.input.TriggerState.NONE;
+        public TriggerState stateOf(String actionId) {
+            return TriggerState.NONE;
         }
 
         @Override
@@ -284,8 +278,7 @@ public final class PlayerScriptGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    private static NodeModel event(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model, String action, float y) {
+    private static NodeModel event(CustomGraphModelImpl model, String action, float y) {
         NodeModel node = GraphAuthoring.addNode(model, EsInputNodes.InputActionEvent.class, new Vector2f(0, y));
         GraphAuthoring.setOption(node, "action", action);
         return node;
@@ -385,43 +378,34 @@ public final class PlayerScriptGameTest {
      * What a third party's input block looks like: its own buttons and values, declared as fields — Unreal's
      * {@code FMoverExampleAbilityInputs}. Nothing in the mod knows it, which is the point.
      */
-    public static final class DashInputs implements com.lowdragmc.entitystudio.core.movement.MoveIntentBlock {
-        static final com.lowdragmc.entitystudio.core.state.ESStateSchema<DashInputs> SCHEMA =
-                com.lowdragmc.entitystudio.core.state.ESStateSchema.<DashInputs>builder()
-                        .bool(
-                                "dash",
-                                com.lowdragmc.entitystudio.core.state.ESStateField.NET,
-                                b -> b.dash,
-                                (b, v) -> b.dash = v)
-                        .vec3f("aim", com.lowdragmc.entitystudio.core.state.ESStateField.NET, b -> b.aim)
-                        .build();
-        static final com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType<DashInputs> TYPE =
-                com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks.register(
-                        "estest:dash", DashInputs::new, SCHEMA);
-        static final com.lowdragmc.entitystudio.core.movement.MoveInputField DASH =
-                com.lowdragmc.entitystudio.core.movement.MoveInputField.button(
-                        TYPE, "dash", b -> b.dash, (b, v) -> b.dash = v);
-        static final com.lowdragmc.entitystudio.core.movement.MoveInputField AIM =
-                com.lowdragmc.entitystudio.core.movement.MoveInputField.value(
-                        TYPE,
-                        "aim",
-                        com.lowdragmc.entitystudio.core.movement.MoveInputField.ValueType.VECTOR3,
-                        new org.joml.Vector3f(),
-                        b -> new org.joml.Vector3f(b.aim),
-                        (b, v) -> b.aim.set(v));
+    public static final class DashInputs implements MoveIntentBlock {
+        static final ESStateSchema<DashInputs> SCHEMA = ESStateSchema.<DashInputs>builder()
+                .bool("dash", ESStateField.NET, b -> b.dash, (b, v) -> b.dash = v)
+                .vec3f("aim", ESStateField.NET, b -> b.aim)
+                .build();
+        static final MoveIntentBlockType<DashInputs> TYPE =
+                MoveIntentBlocks.register("estest:dash", DashInputs::new, SCHEMA);
+        static final MoveInputField DASH = MoveInputField.button(TYPE, "dash", b -> b.dash, (b, v) -> b.dash = v);
+        static final MoveInputField AIM = MoveInputField.value(
+                TYPE,
+                "aim",
+                MoveInputField.ValueType.VECTOR3,
+                new Vector3f(),
+                b -> new Vector3f(b.aim),
+                (b, v) -> b.aim.set(v));
 
         boolean dash;
-        final org.joml.Vector3f aim = new org.joml.Vector3f();
+        final Vector3f aim = new Vector3f();
 
         @Override
-        public void copyFrom(com.lowdragmc.entitystudio.core.movement.MoveIntentBlock other) {
+        public void copyFrom(MoveIntentBlock other) {
             DashInputs source = (DashInputs) other;
             dash = source.dash;
             aim.set(source.aim);
         }
 
         @Override
-        public boolean matches(com.lowdragmc.entitystudio.core.movement.MoveIntentBlock other) {
+        public boolean matches(MoveIntentBlock other) {
             DashInputs source = (DashInputs) other;
             return dash == source.dash && aim.equals(source.aim);
         }
@@ -491,7 +475,7 @@ public final class PlayerScriptGameTest {
         NodeModel jumpEvent = event(model, JUMP, 0);
         NodeModel set = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), DashInputs.DASH, DashInputs.AIM);
         GraphAuthoring.setInputConstant(
-                set, EsInputNodes.SetMovementInput.pinId(DashInputs.AIM), new org.joml.Vector3f(1f, 2f, 3f));
+                set, EsInputNodes.SetMovementInput.pinId(DashInputs.AIM), new Vector3f(1f, 2f, 3f));
         GraphAuthoring.wire(model, jumpEvent, "triggered", set, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -612,7 +596,7 @@ public final class PlayerScriptGameTest {
             say(JUMP, InputValue.of(true), true);
             var graph = new EsScriptGraph();
             graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), buildScript());
-            var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(buildScript());
+            var runner = EsScriptRunner.of(buildScript());
             if (runner == null) {
                 helper.fail("the script did not deserialise into anything runnable");
                 return;
@@ -620,7 +604,7 @@ public final class PlayerScriptGameTest {
             var entries = runner.graph().entriesOf(EsInputNodes.InputActionEvent.class);
             assertEq(helper, "one entry per action in the graph", 3, entries.size());
 
-            var builder = new com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder();
+            var builder = new MoveIntentBuilder();
             builder.reset(0f, 0f);
             var host = new StubHost(builder);
 
@@ -657,14 +641,14 @@ public final class PlayerScriptGameTest {
         try {
             say(MOVE, InputValue.of(1f, 0f), true);
             say(JUMP, InputValue.of(true), true);
-            var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(buildScript());
+            var runner = EsScriptRunner.of(buildScript());
             if (runner == null) {
                 helper.fail("the script did not deserialise into anything runnable");
                 return;
             }
-            var builder = new com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder();
+            var builder = new MoveIntentBuilder();
             builder.reset(0f, 0f);
-            runner.execute(new StubHost(builder), 0.05f, java.util.List.of());
+            runner.execute(new StubHost(builder), 0.05f, List.of());
 
             assertTrue(helper, "no entry was live, so nothing wrote into the request", !builder.touched());
             assertEq(helper, "and the push is nothing", 0f, builder.forward(), 0f);
@@ -675,15 +659,14 @@ public final class PlayerScriptGameTest {
     }
 
     /** A host with nothing behind it but the builder under test. */
-    private record StubHost(com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder builder)
-            implements com.lowdragmc.entitystudio.runtime.input.ScriptInputHost {
+    private record StubHost(MoveIntentBuilder builder) implements ScriptInputHost {
         @Override
         public ActionInstance action(String actionId) {
             return ActionSource.Holder.get().state(actionId);
         }
 
         @Override
-        public com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder intent() {
+        public MoveIntentBuilder intent() {
             return builder;
         }
 
@@ -795,7 +778,7 @@ public final class PlayerScriptGameTest {
         installSource();
         try {
             StudioEntity entity = scripted(helper, eventTurnScript());
-            var script = ESEntityRuntime.find(entity, com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+            var script = ESEntityRuntime.find(entity, ScriptComponent.class);
             if (script == null) {
                 helper.fail("the tree did not build its script");
                 return;
@@ -818,10 +801,7 @@ public final class PlayerScriptGameTest {
     private static CompoundTag eventTurnScript() {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
-        NodeModel event = GraphAuthoring.addNode(
-                model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
-                new Vector2f(0, 0));
+        NodeModel event = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(event, "name", "turn");
         NodeModel turn = GraphAuthoring.addFunction(
                 model, ControllerComponent.class, "addControlRotation", new Vector2f(320, 0));
@@ -841,7 +821,7 @@ public final class PlayerScriptGameTest {
         try {
             StudioEntity entity = scripted(helper, heldForScript());
             PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
-            var script = ESEntityRuntime.find(entity, com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+            var script = ESEntityRuntime.find(entity, ScriptComponent.class);
             if (input == null || script == null) {
                 helper.fail("the tree did not build its input and its script");
                 return;
@@ -883,18 +863,17 @@ public final class PlayerScriptGameTest {
             ESGameTestHelpers.buildFloor(helper);
             StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
             installServer(new ScriptResolver(heldForScript(), null, root -> {
-                root.removeComponent(
-                        root.getComponent(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class));
+                root.removeComponent(root.getComponent(ScriptComponent.class));
                 ESObject brain = new ESObject("brain");
-                var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+                var script = new ScriptComponent();
                 script.setScriptRef(ScriptResolver.SCRIPT_REF);
                 brain.addComponent(script);
                 root.addChild(brain);
             }));
             IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
-            com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+            ESLevelRuntime.tick(entity);
             PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
-            var script = ESEntityRuntime.find(entity, com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+            var script = ESEntityRuntime.find(entity, ScriptComponent.class);
             if (input == null || script == null || script.owner() == input.owner()) {
                 helper.fail("the tree did not build its input on the root and its script on a child");
                 return;
@@ -982,7 +961,7 @@ public final class PlayerScriptGameTest {
             }
             say(JUMP, InputValue.of(true), true);
 
-            mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.SIMULATED);
+            mover.assumeRole(MovementRole.SIMULATED);
             float before = entity.getYRot();
             input.updateFrame(1f / 240f);
             assertEq(
@@ -994,7 +973,7 @@ public final class PlayerScriptGameTest {
 
             // …and the same call on a copy that IS deciding does turn it, or the check above would
             // pass just as well against an updateFrame that had stopped working altogether
-            mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTHORITY);
+            mover.assumeRole(MovementRole.AUTHORITY);
             input.updateFrame(1f / 240f);
             assertEq(
                     helper,
@@ -1022,13 +1001,13 @@ public final class PlayerScriptGameTest {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
         installServer(new ScriptResolver(script));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
-        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+        ESLevelRuntime.tick(entity);
         return entity;
     }
 
     /** The request a simulation tick would take from {@code input} right now. */
-    private static com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder taken(PlayerInputComponent input) {
-        var builder = new com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder();
+    private static MoveIntentBuilder taken(PlayerInputComponent input) {
+        var builder = new MoveIntentBuilder();
         builder.reset(0f, 0f);
         input.produceInput(0, builder);
         return builder;
@@ -1372,11 +1351,7 @@ public final class PlayerScriptGameTest {
                 helper.fail("nothing character-shaped was asked for");
                 return;
             }
-            assertEq(
-                    helper,
-                    "a velocity instead of a push",
-                    com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY,
-                    asked.moveInputType);
+            assertEq(helper, "a velocity instead of a push", MoveInputType.VELOCITY, asked.moveInputType);
             assertEq(helper, "the velocity itself", 3f, asked.velocity.x, 1e-5f);
             assertEq(helper, "a facing, normalised", 1f, asked.orientationIntent.z, 1e-5f);
             assertTrue(
@@ -1411,13 +1386,11 @@ public final class PlayerScriptGameTest {
                 CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE);
         GraphAuthoring.wire(model, jump, "triggered", set, "trigger");
         GraphAuthoring.setInputConstant(
-                set,
-                EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.VELOCITY),
-                new org.joml.Vector3f(3f, 0f, 0f));
+                set, EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.VELOCITY), new Vector3f(3f, 0f, 0f));
         GraphAuthoring.setInputConstant(
                 set,
                 EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.ORIENTATION_INTENT),
-                new org.joml.Vector3f(0f, 0f, 2f));
+                new Vector3f(0f, 0f, 2f));
         var rotation = CharacterIntentBlock.CONTROL_ROTATION;
         GraphAuthoring.setInputConstant(
                 set,
@@ -1465,13 +1438,11 @@ public final class PlayerScriptGameTest {
             assertTrue(
                     helper,
                     "writing the dash block said so",
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.said(
-                            EsInputNodes.SetMovementInput.unreadKey(DashInputs.TYPE)));
+                    WarnOnce.said(EsInputNodes.SetMovementInput.unreadKey(DashInputs.TYPE)));
             assertTrue(
                     helper,
                     "and nothing was said about the character block",
-                    !com.lowdragmc.entitystudio.core.util.WarnOnce.said(
-                            EsInputNodes.SetMovementInput.unreadKey(CharacterIntentBlock.TYPE)));
+                    !WarnOnce.said(EsInputNodes.SetMovementInput.unreadKey(CharacterIntentBlock.TYPE)));
             helper.succeed();
         } finally {
             uninstallSource();
@@ -1495,7 +1466,7 @@ public final class PlayerScriptGameTest {
     public static void eachEventPinFiresOnItsOwnTransition(GameTestHelper helper) {
         installSource();
         try {
-            var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(pinScript());
+            var runner = EsScriptRunner.of(pinScript());
             if (runner == null) {
                 helper.fail("the script did not deserialise into anything runnable");
                 return;
@@ -1544,9 +1515,8 @@ public final class PlayerScriptGameTest {
     }
 
     /** Runs one tick of the script and hands back what the request ended up carrying. */
-    private static int flagsAfter(
-            com.lowdragmc.entitystudio.runtime.script.EsScriptRunner runner, java.util.List<NodeModel> entries) {
-        var builder = new com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder();
+    private static int flagsAfter(EsScriptRunner runner, List<NodeModel> entries) {
+        var builder = new MoveIntentBuilder();
         builder.reset(0f, 0f);
         runner.execute(new StubHost(builder), 0.05f, entries);
         return builder.flags();
@@ -1587,11 +1557,7 @@ public final class PlayerScriptGameTest {
     }
 
     private static void wireButton(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
-            NodeModel from,
-            String pin,
-            com.lowdragmc.entitystudio.core.movement.MoveInputField button,
-            float y) {
+            CustomGraphModelImpl model, NodeModel from, String pin, MoveInputField button, float y) {
         NodeModel set = GraphAuthoring.addMovementInput(model, new Vector2f(320, y), button);
         GraphAuthoring.wire(model, from, pin, set, "trigger");
     }
@@ -1603,7 +1569,7 @@ public final class PlayerScriptGameTest {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
         installServer(new ScriptResolver(buildScript()));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
-        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+        ESLevelRuntime.tick(entity);
         return entity;
     }
 
@@ -1622,17 +1588,14 @@ public final class PlayerScriptGameTest {
             StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
             installServer(new ScriptResolver(moveOnlyScript(), jumpOnlyScript()));
             IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
-            com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+            ESLevelRuntime.tick(entity);
             MovementComponent mover = ESEntityRuntime.mover(entity);
             PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
             if (mover == null || input == null) {
                 helper.fail("the tree did not build");
                 return;
             }
-            var scripts = input.owner()
-                    .getComponentsInChildren(
-                            com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class,
-                            new java.util.ArrayList<>());
+            var scripts = input.owner().getComponentsInChildren(ScriptComponent.class, new ArrayList<>());
             assertEq(helper, "both script components are on the object", 2, scripts.size());
             var jumper = scripts.stream()
                     .filter(s -> ScriptResolver.SECOND_REF.equals(s.scriptRef()))
@@ -1691,7 +1654,7 @@ public final class PlayerScriptGameTest {
         try {
             StudioEntity entity = scripted(helper);
             PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
-            var script = ESEntityRuntime.find(entity, com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+            var script = ESEntityRuntime.find(entity, ScriptComponent.class);
             if (input == null || script == null) {
                 helper.fail("the tree did not build");
                 return;
@@ -1733,14 +1696,14 @@ public final class PlayerScriptGameTest {
                 root.removeComponent(root.getComponent(PlayerInputComponent.class));
                 ESObject controls = new ESObject("controls");
                 controls.addComponent(new PlayerInputComponent());
-                controls.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
+                controls.addComponent(new ControllerComponent());
                 root.addChild(controls);
                 ESObject other = new ESObject("other");
                 other.addComponent(new PlayerInputComponent());
                 root.addChild(other);
             }));
             IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
-            com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+            ESLevelRuntime.tick(entity);
             MovementComponent mover = ESEntityRuntime.mover(entity);
             if (mover == null) {
                 helper.fail("the tree did not build");
@@ -1755,7 +1718,7 @@ public final class PlayerScriptGameTest {
                     !taken(other).touched());
 
             // the first tick ran Begin Play and the first Tick; what Tick wrote is taken on the next
-            com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+            ESLevelRuntime.tick(entity);
             int flags = mover.consumedInput().flags;
             assertTrue(
                     helper,
@@ -1787,18 +1750,11 @@ public final class PlayerScriptGameTest {
     private static CompoundTag tickFlagScript() {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
-        NodeModel tick = GraphAuthoring.addNode(
-                model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class, new Vector2f(0, 0));
-        NodeModel controls = GraphAuthoring.addFunction(
-                model, com.lowdragmc.entitystudio.runtime.prefab.ESObject.class, "findObject", new Vector2f(0, 200));
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        NodeModel controls = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(0, 200));
         GraphAuthoring.setInputConstant(controls, "path", "controls");
         NodeModel jump = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.JUMP);
-        GraphAuthoring.wire(
-                model,
-                controls,
-                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT,
-                jump,
-                com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, controls, MemberNodes.RESULT, jump, ScriptTargets.PORT);
         GraphAuthoring.wire(model, tick, "next", jump, "trigger");
         NodeModel sprint = GraphAuthoring.addMovementInput(model, new Vector2f(640, 0), CharacterIntentBlock.SPRINT);
         GraphAuthoring.wire(model, jump, "next", sprint, "trigger");
@@ -1833,7 +1789,7 @@ public final class PlayerScriptGameTest {
 
     /** A library holding one prefab and one script — everything this test references. */
     private record ScriptResolver(
-            CompoundTag script, @Nullable CompoundTag second, @Nullable java.util.function.Consumer<ESObject> reshape)
+            CompoundTag script, @Nullable CompoundTag second, @Nullable Consumer<ESObject> reshape)
             implements AssetSource {
 
         private static final String SCRIPT_REF = "estest:player_script";
@@ -1864,12 +1820,12 @@ public final class PlayerScriptGameTest {
             ESObject root = new ESObject("Root");
             root.addComponent(new CharacterMovementComponent());
             root.addComponent(new PlayerInputComponent());
-            root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
-            var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+            root.addComponent(new ControllerComponent());
+            var script = new ScriptComponent();
             script.setScriptRef(SCRIPT_REF);
             root.addComponent(script);
             if (second != null) {
-                var other = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+                var other = new ScriptComponent();
                 other.setScriptRef(SECOND_REF);
                 root.addComponent(other);
             }

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.animation;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -39,7 +40,7 @@ public final class EsVariableDefaults {
      * A runtime-only reference ({@code Entity}, {@code Level}) has nothing in it, which is the
      * {@code null} case rather than a failure.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public static String readReference(VariableDeclarationModelBase declaration) {
         Constant initial = declaration.getInitializationModel();
         Object value = initial == null ? null : initial.getValue();
@@ -103,7 +104,7 @@ public final class EsVariableDefaults {
      * every component would produce {@code (1, 1, 1)} for a facing that was meant to be {@code
      * (0, 0, 1)}.
      */
-    public static void set(@org.jetbrains.annotations.Nullable VariableDeclarationModelBase declaration, float value) {
+    public static void set(@Nullable VariableDeclarationModelBase declaration, float value) {
         if (declaration == null) {
             return;
         }

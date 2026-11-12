@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -131,8 +132,7 @@ class BlendListTest {
     }
 
     private static boolean blendListWarned(Map<String, Object> options, String said) {
-        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(
-                byBool(options, "high", "low"));
+        var result = AnimGraphCompiler.compile(byBool(options, "high", "low"));
         assertTrue(result.success(), () -> "report: " + result.report().messages());
         return result.report().messages().stream().anyMatch(m -> m.text().contains(said));
     }

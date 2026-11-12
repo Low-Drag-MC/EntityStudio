@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.io;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -60,8 +62,8 @@ public final class AssetNames {
      * {@code 大黑蜘蛛.png}, and the model rendered untextured — which reads as a broken material
      * or a broken shader, not as a name.
      */
-    public static java.util.List<String> fileCandidates(String name) {
-        java.util.List<String> stems = new java.util.ArrayList<>(3);
+    public static List<String> fileCandidates(String name) {
+        List<String> stems = new ArrayList<>(3);
         for (String candidate : new String[] {fileSafe(name), name, legacyAscii(name)}) {
             if (!candidate.isEmpty() && !stems.contains(candidate)) {
                 stems.add(candidate);

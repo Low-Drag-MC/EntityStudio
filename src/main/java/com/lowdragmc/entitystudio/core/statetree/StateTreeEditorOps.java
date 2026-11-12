@@ -2,16 +2,9 @@ package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import java.lang.reflect.Field;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -358,7 +351,7 @@ public final class StateTreeEditorOps {
      */
     public static List<StateTreeEditorPropertyBinding> bindingsInto(
             StateTreeEditorData data, Collection<StateTreeEditorState> states) {
-        Set<UUID> ids = new java.util.HashSet<>();
+        Set<UUID> ids = new HashSet<>();
         for (StateTreeEditorState state : states) {
             forEachIn(state, s -> {
                 for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.ofState(data, s)) {
@@ -372,7 +365,7 @@ public final class StateTreeEditorOps {
     /** The bindings into a property function's inputs, and into its own functions', however deep — in order. */
     public static List<StateTreeEditorPropertyBinding> bindingsIntoFunction(
             StateTreeEditorData data, StateTreeEditorNode<?> function) {
-        Set<UUID> ids = new java.util.HashSet<>();
+        Set<UUID> ids = new HashSet<>();
         ids.add(function.id);
         ids.add(function.nodeId());
         return bindingsIntoIds(data, ids);
@@ -492,7 +485,7 @@ public final class StateTreeEditorOps {
     /** What a copy of transitions takes along: every binding into their events and their conditions. */
     public static List<StateTreeEditorPropertyBinding> bindingsIntoTransitions(
             StateTreeEditorData data, Collection<StateTreeEditorTransition> transitions) {
-        Set<UUID> ids = new java.util.HashSet<>();
+        Set<UUID> ids = new HashSet<>();
         for (StateTreeEditorTransition transition : transitions) {
             ids.add(transition.eventId());
             for (StateTreeEditorNode<?> node : transition.conditions) {
@@ -589,9 +582,9 @@ public final class StateTreeEditorOps {
      * in {@code name} — any case; no words matches everything.
      */
     public static boolean searchMatches(String search, String name) {
-        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        String lower = name.toLowerCase(Locale.ROOT);
         for (String word : search.trim().split("\\s+")) {
-            if (!word.isEmpty() && !lower.contains(word.toLowerCase(java.util.Locale.ROOT))) {
+            if (!word.isEmpty() && !lower.contains(word.toLowerCase(Locale.ROOT))) {
                 return false;
             }
         }
@@ -670,7 +663,7 @@ public final class StateTreeEditorOps {
     /** What a copy of nodes takes along: every binding into them (their data or their own struct). */
     public static List<StateTreeEditorPropertyBinding> bindingsIntoNodes(
             StateTreeEditorData data, Collection<StateTreeEditorNode<?>> nodes) {
-        Set<UUID> ids = new java.util.HashSet<>();
+        Set<UUID> ids = new HashSet<>();
         for (StateTreeEditorNode<?> node : nodes) {
             if (node != null) {
                 ids.add(node.id);
@@ -964,9 +957,7 @@ public final class StateTreeEditorOps {
      * new ids; evaluators are left out. {@code copies} makes a fresh copy of what the clipboard holds for each state.
      */
     public static void pasteNodesAndTransitions(
-            StateTreeEditorData data,
-            List<StateTreeEditorState> states,
-            java.util.function.Supplier<CopiedNodes> copies) {
+            StateTreeEditorData data, List<StateTreeEditorState> states, Supplier<CopiedNodes> copies) {
         for (StateTreeEditorState state : states) {
             CopiedNodes copy = copies.get();
             List<StateTreeEditorNode<?>> nodes = new ArrayList<>();
@@ -1248,8 +1239,7 @@ public final class StateTreeEditorOps {
     }
 
     /** {@code state} and every state under it, depth first. */
-    public static void forEachIn(
-            StateTreeEditorState state, java.util.function.Consumer<StateTreeEditorState> visitor) {
+    public static void forEachIn(StateTreeEditorState state, Consumer<StateTreeEditorState> visitor) {
         visitor.accept(state);
         for (StateTreeEditorState child : state.children) {
             if (child != null) {

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.tags;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -235,7 +236,7 @@ public final class GameplayTags {
         for (int i = 0; i < table.size(); i++) {
             GameplayTag tag = table.get(i);
             tag.netIndex = i;
-            crc.update(tag.name().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            crc.update(tag.name().getBytes(StandardCharsets.UTF_8));
             crc.update('\n');
         }
         netTable = List.copyOf(table);

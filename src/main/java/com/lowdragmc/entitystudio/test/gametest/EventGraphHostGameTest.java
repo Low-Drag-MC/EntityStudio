@@ -56,6 +56,7 @@ import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -482,7 +483,7 @@ public final class EventGraphHostGameTest {
         component.setSkeletonRef("s");
         component.setLiveIr(() -> baseIr);
         component.setLiveEventGraph(() -> baseEvent);
-        List<AssetRef> refs = new java.util.ArrayList<>();
+        List<AssetRef> refs = new ArrayList<>();
         for (String layer : layers) {
             refs.add(new AssetRef(layer));
         }

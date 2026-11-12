@@ -2,12 +2,14 @@ package com.lowdragmc.entitystudio.runtime.debug;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemReading;
+import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionReading;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderReading;
 import com.lowdragmc.entitystudio.runtime.control.ControllerReading;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMoverReading;
 import com.lowdragmc.entitystudio.runtime.movement.MoverReading;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptReading;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeReading;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingReading;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -76,10 +78,10 @@ public final class ComponentReadings {
         register(AbilitySystemReading.INSTANCE);
         register(ColliderReading.INSTANCE);
         register(ControllerReading.INSTANCE);
-        register(com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionReading.INSTANCE);
+        register(PerceptionReading.INSTANCE);
         register(ScriptReading.INSTANCE);
         register(MotionWarpingReading.INSTANCE);
-        register(com.lowdragmc.entitystudio.runtime.statetree.StateTreeReading.INSTANCE);
+        register(StateTreeReading.INSTANCE);
     }
 
     @Nullable

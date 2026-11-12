@@ -16,7 +16,9 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.ObjectRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow;
 import com.lowdragmc.entitystudio.gui.editor.configurator.UIRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
+import com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AISenses;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
@@ -35,7 +37,9 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -95,13 +99,13 @@ public final class EditorAssetBridge {
         }
 
         @Override
-        public java.util.List<String> refs(ESAssetKind<?> kind) {
+        public List<String> refs(ESAssetKind<?> kind) {
             var resource = AssetPickers.resourceOf(kind);
             if (resource == null) {
-                return java.util.List.of();
+                return List.of();
             }
             SourceCache.init();
-            java.util.List<String> refs = new java.util.ArrayList<>();
+            List<String> refs = new ArrayList<>();
             for (var entry : AssetLookup.listRefs(resource)) {
                 refs.add(entry.getKey());
             }
@@ -211,7 +215,7 @@ public final class EditorAssetBridge {
         AssetPickers.register(
                 ESAssetKinds.GAMEPLAY_CUE,
                 GameplayCueResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument.class,
+                GameplayCueDocument.class,
                 (ref, document) -> document.toDef(),
                 ref -> GameplayCueResource.INSTANCE.getIcon());
         AssetPickers.register(ESAssetKinds.SCRIPT, ScriptResource.INSTANCE, ref -> ScriptResource.INSTANCE.getIcon());
@@ -269,10 +273,9 @@ public final class EditorAssetBridge {
                 StateTreeGraphNodeResource.INSTANCE,
                 ref -> StateTreeGraphNodeResource.INSTANCE.getIcon());
         // the sense assets are senses to name too — in a pin, a field — beside the declared ones
-        com.lowdragmc.entitystudio.runtime.ai.perception.AISenses.addSenseSource(
-                () -> AssetLookup.listRefs(SenseResource.INSTANCE).stream()
-                        .map(java.util.Map.Entry::getKey)
-                        .toList());
+        AISenses.addSenseSource(() -> AssetLookup.listRefs(SenseResource.INSTANCE).stream()
+                .map(Map.Entry::getKey)
+                .toList());
         // a prefab is an id, not a library resource: its row searches the installed ones — see PrefabRefRow
         AssetPickers.registerRow(ESAssetKinds.PREFAB, PrefabRefRow::row);
     }

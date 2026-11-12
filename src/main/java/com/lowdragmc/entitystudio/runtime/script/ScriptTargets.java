@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
@@ -254,25 +256,22 @@ public final class ScriptTargets {
      * @param node the node's display name, for the warning
      */
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent abilitySystem(
-            ExecContext ctx, @Nullable ScriptContext context, String node) {
+    public static AbilitySystemComponent abilitySystem(ExecContext ctx, @Nullable ScriptContext context, String node) {
         return warnIfMissing(node, aimedAt(ctx, context, node));
     }
 
     /** {@link #abilitySystem(ExecContext, ScriptContext, String)} for a pure node. */
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent abilitySystem(
-            EvalContext ctx, @Nullable ScriptContext context, String node) {
+    public static AbilitySystemComponent abilitySystem(EvalContext ctx, @Nullable ScriptContext context, String node) {
         return warnIfMissing(node, aimedAt(ctx, context, node));
     }
 
     @Nullable
-    private static com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent warnIfMissing(
-            String node, @Nullable ESTarget target) {
-        var system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(target);
+    private static AbilitySystemComponent warnIfMissing(String node, @Nullable ESTarget target) {
+        var system = AbilitySystems.of(target);
         if (system == null) {
             Object object = target == null ? null : target.targetObject();
-            com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce(
+            ESRpc.warnOnce(
                     "no-asc:" + node + ":" + System.identityHashCode(object),
                     "{} asked a body with no Ability System component; it has none — add the "
                             + "component to the prefab whose gameplay state this is meant to touch",

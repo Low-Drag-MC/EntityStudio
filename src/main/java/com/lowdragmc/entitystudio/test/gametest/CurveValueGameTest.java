@@ -13,15 +13,13 @@ import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.*;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
-import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
+import com.lowdragmc.entitystudio.runtime.eventgraph.*;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
+import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.gametest.framework.GameTest;
@@ -147,16 +145,13 @@ public final class CurveValueGameTest {
                 instantiate(compiled, clipWithCurve("a", "FootIK", 0.25f), clipWithCurve("b", "FootIK", 0.75f));
         EsEventGraph graph = SharedEventGraphs.get("test:curve", eventTag, compiled.params());
         assertTrue(helper, "the saved graph deserialized", graph != null);
-        String curveRef = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.ref(
-                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class, "getCurveValue");
+        String curveRef = ScriptMembers.ref(AnimationBlueprintRun.class, "getCurveValue");
         assertTrue(
                 helper,
                 "and the Get Curve Value node came back with it",
                 graph.graphModel.getNodeModels().stream()
                         .anyMatch(model -> model instanceof ICustomNodeModel custom
-                                && custom.getNode()
-                                        instanceof
-                                        com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.CallFunction call
+                                && custom.getNode() instanceof MemberNodes.CallFunction call
                                 && curveRef.equals(call.memberRef())
                                 && call.member() != null));
         instance.setEventGraph(EventGraphExecution.create(graph, true));
@@ -218,7 +213,7 @@ public final class CurveValueGameTest {
         blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Mix");
 
         NodeModel alpha = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(-400, 200));
-        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode.writeOption(alpha, "var", "Mix");
+        AnimEditorNode.writeOption(alpha, "var", "Mix");
         wire(model, alpha, "out", blend, "alpha");
         return blueprint;
     }
@@ -227,15 +222,12 @@ public final class CurveValueGameTest {
     private static void wireCurveToSpeed(AnimationBlueprint blueprint, String curveName) {
         var event = blueprint.eventGraph().graphModel;
         NodeModel entry = blueprint.eventGraph().entryNode();
-        NodeModel read = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(
-                event,
-                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class,
-                "getCurveValue",
-                new Vector2f(-600, 0));
+        NodeModel read =
+                GraphAuthoring.addFunction(event, AnimationBlueprintRun.class, "getCurveValue", new Vector2f(-600, 0));
         setInputConstant(read, "curveName", curveName);
         NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-200, 0));
         setOption(set, "var", "Speed");
-        wire(event, read, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, set, "value");
+        wire(event, read, MemberNodes.RESULT, set, "value");
         wire(event, entry, "next", set, "trigger");
     }
 
@@ -243,8 +235,7 @@ public final class CurveValueGameTest {
             GameTestHelper helper, AnimationBlueprint blueprint, String label, Clip... clips) {
         CompiledAnimGraph compiled = compile(helper, blueprint, label);
         AnimGraphInstance instance = instantiate(compiled, clips);
-        CompoundTag eventTag =
-                blueprint.eventGraph().graphModel.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+        CompoundTag eventTag = blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
         instance.setEventGraph(
                 EventGraphExecution.create(SharedEventGraphs.deserializeStandalone(eventTag, compiled.params()), true));
         assertTrue(helper, label + ": a runner was installed", instance.hasEventGraph());

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
@@ -169,24 +171,22 @@ public final class MovePredictor {
         /** The caller's environment, copied — with a blackboard of its own. */
         final MoveEnv env = new MoveEnv();
         /** Mixes and processes the prediction as the mover's own ticks are. */
-        public void simulateWith(
-                MovementMixer mixer, @org.jetbrains.annotations.Nullable ProcessGeneratedMovement process) {
+        public void simulateWith(MovementMixer mixer, @Nullable ProcessGeneratedMovement process) {
             solver.mixer = mixer;
             solver.processGeneratedMovement = process;
         }
 
         /** The copy being stepped, and never a lived tick. */
-        final com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier.Context predicting =
-                new com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier.Context() {
-                    @Override
-                    public MoveState state() {
-                        return state;
-                    }
+        final MovementModifier.Context predicting = new MovementModifier.Context() {
+            @Override
+            public MoveState state() {
+                return state;
+            }
 
-                    @Override
-                    public boolean resimulating() {
-                        return true;
-                    }
-                };
+            @Override
+            public boolean resimulating() {
+                return true;
+            }
+        };
     }
 }

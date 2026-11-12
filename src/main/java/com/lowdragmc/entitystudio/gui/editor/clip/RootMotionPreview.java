@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * What the clip editor's viewport does with a clip's extracted root motion — Unreal's two
@@ -46,13 +48,8 @@ public final class RootMotionPreview {
      *                    already is instead of jumping to wherever a stale total had reached.
      * @param dest        receives the offset to put on the root object
      */
-    public static org.joml.Vector3f offset(
-            Process mode,
-            @org.jetbrains.annotations.Nullable Clip clip,
-            float prevRawTime,
-            float rawTime,
-            org.joml.Vector3f accumulated,
-            org.joml.Vector3f dest) {
+    public static Vector3f offset(
+            Process mode, @Nullable Clip clip, float prevRawTime, float rawTime, Vector3f accumulated, Vector3f dest) {
         RootMotionTrack motion = clip == null ? null : clip.rootMotion();
         if (mode == Process.IGNORE || motion == null) {
             accumulated.set(0f);
@@ -64,12 +61,12 @@ public final class RootMotionPreview {
             // at whatever the root joint's first key happened to be, which for a rig authored away
             // from the origin is not zero — taking the absolute value would drop the preview that
             // far off the grid on frame one and read as "root motion is broken".
-            org.joml.Vector3f start = motion.samplePosition(0f, new org.joml.Vector3f());
+            Vector3f start = motion.samplePosition(0f, new Vector3f());
             return motion.samplePosition(clip.normalizeTime(rawTime), dest).sub(start);
         }
         // LOOP: per-frame deltas, which is what makes a wrapping frame contribute a whole lap
         // instead of teleporting back to the start — the same call the Sequence Player makes.
-        accumulated.add(motion.deltaBetween(prevRawTime, rawTime, clip.loop(), new org.joml.Vector3f()));
+        accumulated.add(motion.deltaBetween(prevRawTime, rawTime, clip.loop(), new Vector3f()));
         return dest.set(accumulated);
     }
 

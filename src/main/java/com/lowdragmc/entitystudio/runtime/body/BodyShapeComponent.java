@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.body;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.ProfileName;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.navigation.NavArea;
@@ -11,6 +13,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.CanBeCharacterBase;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.navigation.NavModifierSource;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -32,6 +35,7 @@ import java.util.function.Supplier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
@@ -113,9 +117,7 @@ public class BodyShapeComponent extends ESComponent {
      * walking: that is the boxes above.
      */
     @Configurable(name = "es.body.collision_preset", tips = "es.body.collision_preset.tips")
-    protected com.lowdragmc.entitystudio.core.collision.ProfileName collisionProfile =
-            com.lowdragmc.entitystudio.core.collision.ProfileName.of(
-                    com.lowdragmc.entitystudio.core.collision.CollisionProfiles.BODY);
+    protected ProfileName collisionProfile = ProfileName.of(CollisionProfiles.BODY);
 
     /**
      * <b>Whether the box meets the level's rigid bodies</b> — crates, ragdolls: it pushes them, and they stop, carry and
@@ -177,7 +179,7 @@ public class BodyShapeComponent extends ESComponent {
     @ScriptCallable(name = "setCollisionProfileName")
     public void setCollisionProfile(@ScriptPin(kind = "collision_profile") String profile) {
         if (profile != null && !profile.isBlank()) {
-            this.collisionProfile = com.lowdragmc.entitystudio.core.collision.ProfileName.of(profile.strip());
+            this.collisionProfile = ProfileName.of(profile.strip());
         }
     }
 
@@ -294,7 +296,7 @@ public class BodyShapeComponent extends ESComponent {
      */
     private void reapplyStep() {
         if (host != null && isActive()) {
-            var mover = com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.drivingMover(host);
+            var mover = DrivenEntities.drivingMover(host);
             if (mover != null && mover.bodyShape() == this) {
                 BodyShapes.applyStepHeight(host, this);
             }
@@ -510,7 +512,7 @@ public class BodyShapeComponent extends ESComponent {
     }
 
     private float hostScale() {
-        return host instanceof net.minecraft.world.entity.LivingEntity living ? living.getScale() : 1f;
+        return host instanceof LivingEntity living ? living.getScale() : 1f;
     }
 
     @Override
@@ -574,7 +576,7 @@ public class BodyShapeComponent extends ESComponent {
     public void onEnable() {
         if (host != null) {
             // what the mover settled into while this was off was never checked against this shape's boxes
-            var mover = com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.drivingMover(host);
+            var mover = DrivenEntities.drivingMover(host);
             if (mover != null && mover.bodyShape() == this) {
                 mover.forgetSettled();
             }

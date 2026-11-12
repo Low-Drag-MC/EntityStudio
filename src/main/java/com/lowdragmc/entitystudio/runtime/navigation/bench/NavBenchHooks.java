@@ -2,9 +2,11 @@ package com.lowdragmc.entitystudio.runtime.navigation.bench;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import java.util.Arrays;
+import java.util.Locale;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.GameRules;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
@@ -28,11 +30,8 @@ public final class NavBenchHooks {
 
     public static void register() {
         NeoForge.EVENT_BUS.addListener(
-                net.neoforged.bus.api.EventPriority.HIGHEST,
-                ServerTickEvent.Pre.class,
-                event -> NavBench.tickStarted());
-        NeoForge.EVENT_BUS.addListener(
-                net.neoforged.bus.api.EventPriority.LOWEST, ServerTickEvent.Post.class, event -> NavBench.tickEnded());
+                EventPriority.HIGHEST, ServerTickEvent.Pre.class, event -> NavBench.tickStarted());
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, ServerTickEvent.Post.class, event -> NavBench.tickEnded());
         NeoForge.EVENT_BUS.addListener(ServerStoppingEvent.class, event -> NavBench.stop());
         NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, event -> autorun(event.getServer()));
         NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, NavBenchHooks::dropLeftBehind);
@@ -72,7 +71,7 @@ public final class NavBenchHooks {
                         .split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
-                .map(s -> NavBench.Band.valueOf(s.toUpperCase(java.util.Locale.ROOT)))
+                .map(s -> NavBench.Band.valueOf(s.toUpperCase(Locale.ROOT)))
                 .toArray(NavBench.Band[]::new);
         var spawn = level.getSharedSpawnPos();
         NavBench.Plan plan =

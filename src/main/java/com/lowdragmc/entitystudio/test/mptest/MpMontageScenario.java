@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
@@ -374,13 +375,13 @@ public class MpMontageScenario implements MPScenario {
      * on it reads as "nothing is playing" rather than "I looked in the wrong place".
      */
     @Nullable
-    private static AnimationBlueprintComponent montagesOn(com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {
+    private static AnimationBlueprintComponent montagesOn(TestContext ctx) {
         var player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
         return player == null ? null : ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
     }
 
     /** How far into the montage this client's copy of the driver is, or -1 with nothing playing. */
-    private static float positionOn(com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {
+    private static float positionOn(TestContext ctx) {
         AnimationBlueprintComponent blueprint = montagesOn(ctx);
         var instances = blueprint == null ? null : blueprint.montages().instances();
         return instances == null || instances.isEmpty() ? -1f : instances.get(0).position();

@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -209,7 +210,7 @@ public class AIPerceptionComponent extends ESComponent {
     // ---- who it is ----
 
     /** Its body's team ({@link Teams#teamOf}). */
-    public com.lowdragmc.entitystudio.core.tags.GameplayTag team() {
+    public GameplayTag team() {
         return Teams.teamOf(hostEntity());
     }
 

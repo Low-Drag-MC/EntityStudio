@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
@@ -14,11 +16,13 @@ import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
+import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class MontageCodecTest {
@@ -107,8 +111,8 @@ class MontageCodecTest {
                 "",
                 0,
                 new NotifyEvent[0],
-                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
-                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
+                new NotifyTrack[0],
+                new ClipCurve[0],
                 List.of(" Ability.Attack.Light ", "combo", "ABILITY.ATTACK.LIGHT", "", "not a tag"));
 
         Montage back = MontageCodec.read(MontageCodec.write(tagged));
@@ -240,28 +244,19 @@ class MontageCodecTest {
                 "",
                 0,
                 Clip.NO_NOTIFIES,
-                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
-                new com.lowdragmc.entitystudio.core.clip.ClipCurve[] {
-                    new com.lowdragmc.entitystudio.core.clip.ClipCurve(
-                            "Hit",
-                            com.lowdragmc.entitystudio.core.clip.Interpolation.CUBIC,
-                            new float[] {0f, 1f},
-                            new float[] {0f, 0f, 1f, 0f, 4f, 0f}),
-                    new com.lowdragmc.entitystudio.core.clip.ClipCurve(
-                            "FootIK",
-                            com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                            new float[] {0.5f},
-                            new float[] {0.25f})
+                new NotifyTrack[0],
+                new ClipCurve[] {
+                    new ClipCurve(
+                            "Hit", Interpolation.CUBIC, new float[] {0f, 1f}, new float[] {0f, 0f, 1f, 0f, 4f, 0f}),
+                    new ClipCurve("FootIK", Interpolation.LINEAR, new float[] {0.5f}, new float[] {0.25f})
                 });
 
         Montage back = MontageCodec.read(MontageCodec.write(montage));
 
         assertEquals(2, back.curveCount());
         assertEquals("Hit", back.curve(0).name());
-        assertEquals(
-                com.lowdragmc.entitystudio.core.clip.Interpolation.CUBIC,
-                back.curve(0).interp());
-        org.junit.jupiter.api.Assertions.assertArrayEquals(
+        assertEquals(Interpolation.CUBIC, back.curve(0).interp());
+        Assertions.assertArrayEquals(
                 new float[] {0f, 0f, 1f, 0f, 4f, 0f}, back.curve(0).copyValues(), EPS);
         assertEquals("FootIK", back.curve(1).name());
         assertEquals(0.25f, back.curve(1).copyValues()[0], EPS);

@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
+import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -134,7 +135,7 @@ public final class RepeatTask implements AbilityTask {
     @Override
     public String debugString() {
         return String.format(
-                java.util.Locale.ROOT,
+                Locale.ROOT,
                 "RepeatAction. TimeBetweenActions: %.2f. ActionCounter: %d",
                 timeBetweenActions,
                 actionCounter);

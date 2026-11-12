@@ -13,6 +13,9 @@ import com.lowdragmc.lowdraglib2.math.HDRColor;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The argument types that know about <b>this</b> game's object model, registered from
@@ -36,7 +39,7 @@ public final class EsRpcArgTypes {
             EntityRef.class,
             EntityRef.NONE,
             null,
-            value -> value instanceof net.minecraft.world.entity.Entity entity ? new EntityRef(entity.getId()) : null,
+            value -> value instanceof Entity entity ? new EntityRef(entity.getId()) : null,
             (out, value) -> out.varInt(((EntityRef) value).id()),
             in -> new EntityRef(in.varInt()));
 
@@ -156,7 +159,7 @@ public final class EsRpcArgTypes {
      * <p>The string arm is the saved form — an {@code ESObjectRef} that arrived as text, which is
      * how a constant on the pin is stored.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private static Object asObjectRef(Object value) {
         if (value instanceof ESObject object) {
             return new ESObjectRef(object);
@@ -165,7 +168,7 @@ public final class EsRpcArgTypes {
     }
 
     /** The same for a component pin; see {@link #asObjectRef}. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private static Object asComponentRef(Object value) {
         return value instanceof ESComponent component ? new ESComponentRef(component) : null;
     }
@@ -180,9 +183,8 @@ public final class EsRpcArgTypes {
         public static final EntityRef NONE = new EntityRef(-1);
 
         /** The entity this names in {@code level}, or null: it may be gone, or never have been sent. */
-        @org.jetbrains.annotations.Nullable
-        public net.minecraft.world.entity.Entity resolve(
-                @org.jetbrains.annotations.Nullable net.minecraft.world.level.Level level) {
+        @Nullable
+        public Entity resolve(@Nullable Level level) {
             return level == null || id < 0 ? null : level.getEntity(id);
         }
     }

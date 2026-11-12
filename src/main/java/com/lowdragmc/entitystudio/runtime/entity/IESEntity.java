@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -8,10 +9,13 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.AbstractHurtingProjectile;
+import net.minecraft.world.entity.projectile.EyeOfEnder;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
+import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * <b>The way into EntityStudio for any Minecraft entity.</b>
@@ -194,7 +198,7 @@ public interface IESEntity {
         if (fliesNoseFirst(entity)) {
             return projectileYaw(entity, yaw); // its own inverse: a mirror, or a half turn
         }
-        return entity instanceof net.minecraft.world.entity.vehicle.AbstractMinecart ? yaw + 90f : yaw;
+        return entity instanceof AbstractMinecart ? yaw + 90f : yaw;
     }
 
     /** {@code pitch}, a body's, as {@code entity}'s own {@code xRot} holds it — {@link #hostLookPitch} undone. */
@@ -211,7 +215,7 @@ public interface IESEntity {
      */
     @Nullable
     default MovementView esDrivingMovement() {
-        return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(esSelf());
+        return ESEntityRuntime.drivingMover(esSelf());
     }
 
     /**
@@ -268,7 +272,7 @@ public interface IESEntity {
      * as an arrow does ({@code EyeOfEnder.java:97-98, 112-113}).
      */
     private static boolean fliesNoseFirst(Entity entity) {
-        return entity instanceof Projectile || entity instanceof net.minecraft.world.entity.projectile.EyeOfEnder;
+        return entity instanceof Projectile || entity instanceof EyeOfEnder;
     }
 
     /**
@@ -278,7 +282,7 @@ public interface IESEntity {
      * tilt on a slope is the renderer's alone, so it draws level here.
      */
     private static float otherYaw(Entity entity, float yRot) {
-        return entity instanceof net.minecraft.world.entity.vehicle.AbstractMinecart ? yRot - 90f : yRot;
+        return entity instanceof AbstractMinecart ? yRot - 90f : yRot;
     }
 
     /**
@@ -340,13 +344,13 @@ public interface IESEntity {
      * (doc 43), answered with a field read for every body nothing turned.
      */
     @Nullable
-    default org.joml.Vector3f esTurnedUp() {
+    default Vector3f esTurnedUp() {
         MovementView frame = esBodyFrame();
         if (frame == null) {
             return null;
         }
-        org.joml.Vector3f up = frame.upDirection(new org.joml.Vector3f());
-        return com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up) ? null : up;
+        Vector3f up = frame.upDirection(new Vector3f());
+        return MovementUtils.isWorldUp(up) ? null : up;
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.ik;
 
+import java.util.Arrays;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -50,8 +51,8 @@ public final class Fabrik {
          */
         public void add(Vector3fc at, float lengthToParent) {
             if (count == position.length) {
-                position = java.util.Arrays.copyOf(position, Math.max(4, count * 2));
-                length = java.util.Arrays.copyOf(length, position.length);
+                position = Arrays.copyOf(position, Math.max(4, count * 2));
+                length = Arrays.copyOf(length, position.length);
                 for (int i = count; i < position.length; i++) {
                     position[i] = new Vector3f();
                 }

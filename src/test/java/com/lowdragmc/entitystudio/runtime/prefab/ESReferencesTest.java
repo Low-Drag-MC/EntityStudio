@@ -8,6 +8,7 @@ import java.util.UUID;
 import net.minecraft.nbt.ByteArrayTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntArrayTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.LongArrayTag;
 import net.minecraft.nbt.StringTag;
@@ -139,8 +140,8 @@ class ESReferencesTest {
         data.putIntArray("quaternion", new int[] {1, 2, 3, 4});
 
         CompoundTag out = ESReferences.remap(data, remap);
-        ((IntArrayTag) out.get("packed")).set(0, net.minecraft.nbt.IntTag.valueOf(0));
-        ((IntArrayTag) out.get("quaternion")).set(0, net.minecraft.nbt.IntTag.valueOf(0));
+        ((IntArrayTag) out.get("packed")).set(0, IntTag.valueOf(0));
+        ((IntArrayTag) out.get("quaternion")).set(0, IntTag.valueOf(0));
 
         assertArrayEquals(new int[] {7, 8, 9}, data.getIntArray("packed"));
         assertArrayEquals(new int[] {1, 2, 3, 4}, data.getIntArray("quaternion"));

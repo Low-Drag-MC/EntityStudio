@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboRules;
@@ -254,9 +255,7 @@ final class ComboAbilityBody implements AbilityBody {
 
     @Override
     public void applyAbilityTagsToGameplayEffectSpec(
-            AbilityActivation run,
-            EffectSpec spec,
-            @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
+            AbilityActivation run, EffectSpec spec, @Nullable AbilitySpec grant) {
         if (inner == null) {
             AbilityBody.super.applyAbilityTagsToGameplayEffectSpec(run, spec, grant);
         } else {

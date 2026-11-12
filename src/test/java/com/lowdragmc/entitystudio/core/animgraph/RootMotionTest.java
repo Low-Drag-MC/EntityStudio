@@ -14,7 +14,10 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -351,12 +354,7 @@ public class RootMotionTest {
         float half = (float) (-Math.PI / 4);
         bind.setRotation(0, (float) Math.sin(half), 0f, 0f, (float) Math.cos(half));
         bind.setScale(0, 0.01f, 0.01f, 0.01f);
-        com.lowdragmc.entitystudio.core.skeleton.Skeleton rig = new com.lowdragmc.entitystudio.core.skeleton.Skeleton(
-                new com.lowdragmc.entitystudio.core.skeleton.Joint[] {
-                    new com.lowdragmc.entitystudio.core.skeleton.Joint("armature", -1),
-                    new com.lowdragmc.entitystudio.core.skeleton.Joint("hips", 0)
-                },
-                bind);
+        Skeleton rig = new Skeleton(new Joint[] {new Joint("armature", -1), new Joint("hips", 0)}, bind);
         // the climb left in the pose — 200 along the hips' Z, two up in the model — and the travel lifted, flat
         Track inPose = new Track(
                 "hips", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {0, 0, 0, 0, 0, 200
@@ -372,7 +370,7 @@ public class RootMotionTest {
     }
 
     /** The hips' model-space height half way through {@code clip}, played under the default mode on {@code rig}. */
-    private static float hipsHeight(com.lowdragmc.entitystudio.core.skeleton.Skeleton rig, Clip clip) {
+    private static float hipsHeight(Skeleton rig, Clip clip) {
         CompileResult result = AnimGraphCompiler.compile(
                 singlePlayer(clip.name()).withRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY));
         assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
@@ -381,8 +379,7 @@ public class RootMotionTest {
         instance.update(0.5f);
         LocalPose pose = new LocalPose(2);
         instance.evaluate(pose);
-        com.lowdragmc.entitystudio.core.skeleton.ModelPose model =
-                new com.lowdragmc.entitystudio.core.skeleton.ModelPose(2);
+        ModelPose model = new ModelPose(2);
         model.computeFrom(rig, pose);
         return model.matrix(1).getTranslation(new Vector3f()).y;
     }

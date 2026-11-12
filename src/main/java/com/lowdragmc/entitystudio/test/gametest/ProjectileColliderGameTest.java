@@ -4,6 +4,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
@@ -14,6 +15,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.entity.projectile.Snowball;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -79,7 +81,7 @@ public final class ProjectileColliderGameTest {
         ball.setPos(pig.getX(), y, pig.getZ() + fromZ);
         // a whole tick of movement, straight at the volume
         ball.setDeltaMovement(new Vec3(0.0, 0.0, -fromZ * 1.2));
-        return net.minecraft.world.entity.projectile.ProjectileUtil.getHitResultOnMoveVector(ball, THROWABLE);
+        return ProjectileUtil.getHitResultOnMoveVector(ball, THROWABLE);
     }
 
     /**
@@ -114,8 +116,7 @@ public final class ProjectileColliderGameTest {
         Snowball ball = new Snowball(EntityType.SNOWBALL, helper.getLevel());
         ball.setPos(wasX, pig.getY() + 4.0, wasZ + 2.0);
         ball.setDeltaMovement(new Vec3(0.0, 0.0, -2.4));
-        HitResult atTheOldPlace =
-                net.minecraft.world.entity.projectile.ProjectileUtil.getHitResultOnMoveVector(ball, THROWABLE);
+        HitResult atTheOldPlace = ProjectileUtil.getHitResultOnMoveVector(ball, THROWABLE);
         assertTrue(
                 helper, "nothing is left where the body used to be", atTheOldPlace.getType() != HitResult.Type.ENTITY);
 
@@ -203,7 +204,7 @@ public final class ProjectileColliderGameTest {
         Snowball ball = new Snowball(EntityType.SNOWBALL, helper.getLevel());
         ball.setPos(from.x, from.y, from.z);
         ball.setDeltaMovement(new Vec3(0.0, -12.0, 0.0)); // past all three in one tick
-        HitResult hit = net.minecraft.world.entity.projectile.ProjectileUtil.getHitResultOnMoveVector(ball, THROWABLE);
+        HitResult hit = ProjectileUtil.getHitResultOnMoveVector(ball, THROWABLE);
 
         assertTrue(helper, "the snowball met something", hit.getType() == HitResult.Type.ENTITY);
         assertEq(
@@ -230,8 +231,7 @@ public final class ProjectileColliderGameTest {
         ColliderComponent collider = target(helper, pig);
         assertTrue(helper, "it starts hittable", throwAt(helper, pig, 2.0).getType() == HitResult.Type.ENTITY);
 
-        collider.setResponse(
-                CollisionChannels.VANILLA_AIM_ID, com.lowdragmc.entitystudio.core.collision.ChannelResponse.IGNORE);
+        collider.setResponse(CollisionChannels.VANILLA_AIM_ID, ChannelResponse.IGNORE);
         ESGameTestHelpers.tick(pig);
 
         assertTrue(

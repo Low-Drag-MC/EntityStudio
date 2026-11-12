@@ -1,18 +1,27 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.ClipResolver;
 import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import com.lowdragmc.entitystudio.core.clip.Track;
-import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.*;
+import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.montage.*;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
@@ -20,16 +29,25 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphMode
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.*;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.animation.PlayMontageTask;
+import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
+import com.lowdragmc.entitystudio.runtime.entity.*;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
@@ -37,11 +55,26 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
@@ -72,7 +105,7 @@ public final class ESGameTestHelpers {
     public static void buildFloor(GameTestHelper helper) {
         for (int x = -1; x <= 8; x++) {
             for (int z = -1; z <= 7; z++) {
-                helper.setBlock(new net.minecraft.core.BlockPos(x, 1, z), net.minecraft.world.level.block.Blocks.STONE);
+                helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
             }
         }
     }
@@ -86,14 +119,12 @@ public final class ESGameTestHelpers {
         return GraphAuthoring.addNode(model, nodeClass);
     }
 
-    public static NodeModel addNode(
-            CustomGraphModelImpl model, Class<? extends Node> nodeClass, org.joml.Vector2f position) {
+    public static NodeModel addNode(CustomGraphModelImpl model, Class<? extends Node> nodeClass, Vector2f position) {
         return GraphAuthoring.addNode(model, nodeClass, position);
     }
 
     /** A script function's {@code Call Function} node — see {@link GraphAuthoring#addFunction}. */
-    public static NodeModel addFunction(
-            CustomGraphModelImpl model, Class<?> owner, String name, org.joml.Vector2f position) {
+    public static NodeModel addFunction(CustomGraphModelImpl model, Class<?> owner, String name, Vector2f position) {
         return GraphAuthoring.addFunction(model, owner, name, position);
     }
 
@@ -104,19 +135,12 @@ public final class ESGameTestHelpers {
      * Apply Gameplay Effect To Self — the script's own body's ability system, applying to itself; the effect goes on
      * its {@link #EFFECT_CLASS_PIN}. Its result is the active effect's handle, -1 when nothing went on.
      */
-    public static NodeModel addApplyEffectToSelf(CustomGraphModelImpl model, org.joml.Vector2f position) {
-        return addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
-                "applyGameplayEffectToSelf",
-                position);
+    public static NodeModel addApplyEffectToSelf(CustomGraphModelImpl model, Vector2f position) {
+        return addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToSelf", position);
     }
 
     /** An {@code Event} entry for a declared event — see {@link GraphAuthoring#addEvent}. */
-    public static NodeModel addEvent(
-            CustomGraphModelImpl model,
-            com.lowdragmc.entitystudio.runtime.event.ESEvent<?, ?> event,
-            org.joml.Vector2f position) {
+    public static NodeModel addEvent(CustomGraphModelImpl model, ESEvent<?, ?> event, Vector2f position) {
         return GraphAuthoring.addEvent(model, event, position);
     }
 
@@ -155,8 +179,7 @@ public final class ESGameTestHelpers {
      */
     public static NodeModel setFrom(
             CustomGraphModelImpl model, String var, NodeModel from, String port, float x, float y) {
-        NodeModel set = addNode(
-                model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode.class, new org.joml.Vector2f(x, y));
+        NodeModel set = addNode(model, SetVarNode.class, new Vector2f(x, y));
         setOption(set, "varName", var);
         wire(model, from, port, set, "value");
         return set;
@@ -164,11 +187,7 @@ public final class ESGameTestHelpers {
 
     /** A script's {@code Play Montage} — its task — at {@code x, y}, its montage left to the caller. */
     public static NodeModel playMontage(CustomGraphModelImpl model, float x, float y) {
-        return com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.animation.PlayMontageTask.class,
-                "playMontage",
-                new org.joml.Vector2f(x, y));
+        return GraphAuthoring.addFunction(model, PlayMontageTask.class, "playMontage", new Vector2f(x, y));
     }
 
     /**
@@ -176,30 +195,16 @@ public final class ESGameTestHelpers {
      * {@code Async Task} by a Get placed under it; the value is on {@code MemberNodes.VALUE}.
      */
     public static NodeModel played(CustomGraphModelImpl model, NodeModel task, String property) {
-        NodeModel get = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addGetter(
-                model,
-                com.lowdragmc.entitystudio.runtime.animation.PlayMontageTask.class,
-                property,
-                new org.joml.Vector2f(task.getPosition()).add(0, 260));
-        wire(
-                model,
-                task,
-                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT,
-                get,
-                com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        NodeModel get = GraphAuthoring.addGetter(
+                model, PlayMontageTask.class, property, new Vector2f(task.getPosition()).add(0, 260));
+        wire(model, task, MemberNodes.RESULT, get, ScriptTargets.PORT);
         return get;
     }
 
     /** Sets {@code var} to what a montage task says of its play — see {@link #played}. */
     public static NodeModel setPlayed(
             CustomGraphModelImpl model, String var, NodeModel task, String property, float x, float y) {
-        return setFrom(
-                model,
-                var,
-                played(model, task, property),
-                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.VALUE,
-                x,
-                y);
+        return setFrom(model, var, played(model, task, property), MemberNodes.VALUE, x, y);
     }
 
     // ---- core fixtures (same shapes as the JUnit suite: root → spine → arm, identity bind)
@@ -227,13 +232,7 @@ public final class ESGameTestHelpers {
         Track travel = new Track(
                 "root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, 1f}, new float[] {0, 0, 0, dx, 0, 0
                 });
-        return new Clip(
-                        name,
-                        1f,
-                        false,
-                        new Track[0],
-                        Clip.NO_NOTIFIES,
-                        new com.lowdragmc.entitystudio.core.clip.RootMotionTrack(travel, 1f))
+        return new Clip(name, 1f, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f))
                 .withRootMotionEnabled(true);
     }
 
@@ -268,8 +267,7 @@ public final class ESGameTestHelpers {
      * @param slotName {@code null} for no Slot node at all, {@code ""} for one left at its default
      *                 slot, otherwise the slot to name
      */
-    public static AnimationBlueprint clipBlueprint(
-            String clipRef, @org.jetbrains.annotations.Nullable String slotName) {
+    public static AnimationBlueprint clipBlueprint(String clipRef, @Nullable String slotName) {
         AnimGraph main = new AnimGraph(true);
         CustomGraphModelImpl model = main.graphModel;
         NodeModel output = findCustom(model, OutputPoseEditorNode.class);
@@ -278,10 +276,7 @@ public final class ESGameTestHelpers {
         if (slotName == null) {
             wire(model, player, "pose", output, "result");
         } else {
-            NodeModel slot = addNode(
-                    model,
-                    com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode.class,
-                    new Vector2f(-300, 0));
+            NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(-300, 0));
             if (!slotName.isEmpty()) {
                 setOption(slot, "slotName", slotName);
             }
@@ -299,13 +294,12 @@ public final class ESGameTestHelpers {
      * montage suites spelled it both ways, which read like a difference that mattered.
      */
     public static AnimationBlueprint montageSlotBlueprint(String clipRef) {
-        return clipBlueprint(clipRef, com.lowdragmc.entitystudio.core.montage.MontageSlotTrack.DEFAULT_SLOT);
+        return clipBlueprint(clipRef, MontageSlotTrack.DEFAULT_SLOT);
     }
 
     /** Declares one float variable and hands the blueprint back — the Event Graph's observable. */
     public static AnimationBlueprint withFloatVariable(AnimationBlueprint blueprint, String name) {
-        blueprint.renameVariable(
-                blueprint.addVariable(com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT), name);
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), name);
         return blueprint;
     }
 
@@ -316,21 +310,19 @@ public final class ESGameTestHelpers {
      * them was the name, the sections, the blend out and the notifies, so those stay arguments and
      * the eleven-argument call does not have to be read four times to see that.
      */
-    public static com.lowdragmc.entitystudio.core.montage.Montage montageOf(
+    public static Montage montageOf(
             String name,
             String clipRef,
             float length,
-            java.util.List<com.lowdragmc.entitystudio.core.montage.MontageSection> sections,
-            com.lowdragmc.entitystudio.core.montage.MontageBlend blendOut,
+            List<MontageSection> sections,
+            MontageBlend blendOut,
             boolean autoBlendOut,
-            com.lowdragmc.entitystudio.core.notify.NotifyEvent... notifies) {
-        return new com.lowdragmc.entitystudio.core.montage.Montage(
+            NotifyEvent... notifies) {
+        return new Montage(
                 name,
-                com.lowdragmc.entitystudio.core.montage.Montage.DEFAULT_GROUP,
-                java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSlotTrack(
-                        com.lowdragmc.entitystudio.core.montage.MontageSlotTrack.DEFAULT_SLOT,
-                        java.util.List.of(
-                                new com.lowdragmc.entitystudio.core.montage.MontageSegment(clipRef, 0f, length)))),
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        MontageSlotTrack.DEFAULT_SLOT, List.of(new MontageSegment(clipRef, 0f, length)))),
                 sections,
                 noBlend(),
                 blendOut,
@@ -342,20 +334,14 @@ public final class ESGameTestHelpers {
     }
 
     /** {@link #montageOf} with tags on it — what a script entry can filter a whole class of montages by. */
-    public static com.lowdragmc.entitystudio.core.montage.Montage taggedMontageOf(
-            String name,
-            String clipRef,
-            float length,
-            java.util.List<String> tags,
-            com.lowdragmc.entitystudio.core.notify.NotifyEvent... notifies) {
-        return new com.lowdragmc.entitystudio.core.montage.Montage(
+    public static Montage taggedMontageOf(
+            String name, String clipRef, float length, List<String> tags, NotifyEvent... notifies) {
+        return new Montage(
                 name,
-                com.lowdragmc.entitystudio.core.montage.Montage.DEFAULT_GROUP,
-                java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSlotTrack(
-                        com.lowdragmc.entitystudio.core.montage.MontageSlotTrack.DEFAULT_SLOT,
-                        java.util.List.of(
-                                new com.lowdragmc.entitystudio.core.montage.MontageSegment(clipRef, 0f, length)))),
-                com.lowdragmc.entitystudio.core.montage.Montage.defaultSections(),
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        MontageSlotTrack.DEFAULT_SLOT, List.of(new MontageSegment(clipRef, 0f, length)))),
+                Montage.defaultSections(),
                 noBlend(),
                 noBlend(),
                 -1f,
@@ -363,38 +349,30 @@ public final class ESGameTestHelpers {
                 "",
                 0,
                 notifies,
-                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
-                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
+                new NotifyTrack[0],
+                new ClipCurve[0],
                 tags);
     }
 
     /** {@link #montageOf(String, String, float, java.util.List, com.lowdragmc.entitystudio.core.montage.MontageBlend, boolean, com.lowdragmc.entitystudio.core.notify.NotifyEvent...)} over a whole clip. */
-    public static com.lowdragmc.entitystudio.core.montage.Montage montageOf(
+    public static Montage montageOf(
             String name,
             Clip clip,
-            java.util.List<com.lowdragmc.entitystudio.core.montage.MontageSection> sections,
-            com.lowdragmc.entitystudio.core.montage.MontageBlend blendOut,
+            List<MontageSection> sections,
+            MontageBlend blendOut,
             boolean autoBlendOut,
-            com.lowdragmc.entitystudio.core.notify.NotifyEvent... notifies) {
+            NotifyEvent... notifies) {
         return montageOf(name, clip.name(), clip.duration(), sections, blendOut, autoBlendOut, notifies);
     }
 
     /** The plainest one: the whole clip, one section, no blending and no automatic blend out. */
-    public static com.lowdragmc.entitystudio.core.montage.Montage montageOf(
-            String name, Clip clip, com.lowdragmc.entitystudio.core.notify.NotifyEvent... notifies) {
-        return montageOf(
-                name,
-                clip,
-                com.lowdragmc.entitystudio.core.montage.Montage.defaultSections(),
-                noBlend(),
-                false,
-                notifies);
+    public static Montage montageOf(String name, Clip clip, NotifyEvent... notifies) {
+        return montageOf(name, clip, Montage.defaultSections(), noBlend(), false, notifies);
     }
 
     /** An instant blend: what a test that is not measuring blending wants at both ends. */
-    public static com.lowdragmc.entitystudio.core.montage.MontageBlend noBlend() {
-        return new com.lowdragmc.entitystudio.core.montage.MontageBlend(
-                0f, com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, "");
+    public static MontageBlend noBlend() {
+        return new MontageBlend(0f, AlphaBlendOption.LINEAR, "");
     }
 
     /** Front-end translate + core compile; fails the test on compiler errors. */
@@ -460,7 +438,7 @@ public final class ESGameTestHelpers {
     }
 
     /** A library holding exactly one prefab, under every name, and no other asset. */
-    public static ESAssets oneTree(com.lowdragmc.entitystudio.runtime.prefab.ESObject template) {
+    public static ESAssets oneTree(ESObject template) {
         return ESAssets.of(AssetSource.of(ESAssetKinds.PREFAB, ref -> template));
     }
 
@@ -485,9 +463,9 @@ public final class ESGameTestHelpers {
      * flat 0.00. Removing the goals takes away the wandering and leaves vanilla's physics running,
      * which is correct for both.
      */
-    public static net.minecraft.world.entity.animal.Pig pig(GameTestHelper helper, net.minecraft.core.BlockPos at) {
+    public static Pig pig(GameTestHelper helper, BlockPos at) {
         clearStanding(helper, at);
-        var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, at);
+        var pig = helper.spawn(EntityType.PIG, at);
         pig.goalSelector.removeAllGoals(goal -> true);
         return pig;
     }
@@ -511,17 +489,17 @@ public final class ESGameTestHelpers {
      * in water over a magma block <b>on purpose</b>. So: ground only where there is none, and air
      * only where the block would suffocate. Water does not, and magma is not air.
      */
-    private static void clearStanding(GameTestHelper helper, net.minecraft.core.BlockPos at) {
+    private static void clearStanding(GameTestHelper helper, BlockPos at) {
         if (helper.getBlockState(at.below()).isAir()) {
-            helper.setBlock(at.below(), net.minecraft.world.level.block.Blocks.STONE);
+            helper.setBlock(at.below(), Blocks.STONE);
         }
         clearIfSuffocating(helper, at);
         clearIfSuffocating(helper, at.above());
     }
 
-    private static void clearIfSuffocating(GameTestHelper helper, net.minecraft.core.BlockPos at) {
+    private static void clearIfSuffocating(GameTestHelper helper, BlockPos at) {
         if (helper.getBlockState(at).isSuffocating(helper.getLevel(), helper.absolutePos(at))) {
-            helper.setBlock(at, net.minecraft.world.level.block.Blocks.AIR);
+            helper.setBlock(at, Blocks.AIR);
         }
     }
 
@@ -539,8 +517,8 @@ public final class ESGameTestHelpers {
      * <p>⚠️ On the vanilla attribute and then healed: raising a ceiling does not raise what is under
      * it, so a body given 20 max health would otherwise stand there with 10 of 20.
      */
-    public static <T extends net.minecraft.world.entity.LivingEntity> T withPlayerHealth(T living) {
-        var maxHealth = living.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+    public static <T extends LivingEntity> T withPlayerHealth(T living) {
+        var maxHealth = living.getAttribute(Attributes.MAX_HEALTH);
         if (maxHealth != null) {
             maxHealth.setBaseValue(20d);
         }
@@ -561,8 +539,8 @@ public final class ESGameTestHelpers {
      * <p>Below about 20 fps a real tick can contain no frame, which is why the two are separable at
      * all; a test that wants to model that calls {@link #tick} on its own, deliberately.
      */
-    public static void frameThenTick(net.minecraft.world.entity.Entity entity) {
-        var handle = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity);
+    public static void frameThenTick(Entity entity) {
+        var handle = ESEntityRuntime.of(entity);
         if (handle != null) {
             handle.updateFrame(++frameId, 1f / 60f, true);
             handle.afterFrame(frameId, 1f / 60f); // the join the real driver does before this
@@ -582,13 +560,13 @@ public final class ESGameTestHelpers {
      * itself. It is a component on an attached prefab now, so a hand-driven tick that skips the pump
      * is an entity whose mover never runs — and the symptom is every movement assertion reading zero.
      */
-    public static void tick(net.minecraft.world.entity.Entity entity) {
+    public static void tick(Entity entity) {
         entity.tick();
-        var handle = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+        var handle = ESLevelRuntime.tick(entity);
         // and publish what the components decided, which is the third thing ESEntityTicker does —
         // a hand-driven tick that skips it is an entity whose state is never captured or saved
         if (handle != null && !entity.level().isClientSide) {
-            com.lowdragmc.entitystudio.runtime.entity.ESStateSync.tick(entity, handle);
+            ESStateSync.tick(entity, handle);
         }
     }
 
@@ -605,31 +583,24 @@ public final class ESGameTestHelpers {
      * and the ticking in one synchronous run, and start {@link #clearFrame} past whatever an earlier
      * test left.
      */
-    public static com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline tellProxy(
-            com.lowdragmc.entitystudio.runtime.movement.MovementComponent proxy,
-            net.minecraft.world.level.Level level,
-            long frame,
-            java.util.function.Consumer<com.lowdragmc.entitystudio.core.movement.MoveState> said) {
-        var authority = new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent();
+    public static ProxyTimeline tellProxy(MovementComponent proxy, Level level, long frame, Consumer<MoveState> said) {
+        var authority = new CharacterMovementComponent();
         authority.settleState();
         said.accept(authority.state());
         var schema = authority.stateSchema();
-        var wire = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
+        var wire = new ESStateBytes();
         schema.write(authority, schema.netMask(), wire);
         var into = proxy.stateSchema();
-        into.read(
-                proxy, into.netMask(), com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(wire.toByteArray()));
+        into.read(proxy, into.netMask(), ESStateBytes.reading(wire.toByteArray()));
         proxy.stateReceived(frame);
-        var timeline = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.of(level)
-                .timeline();
+        var timeline = ESLevelRuntime.of(level).timeline();
         timeline.heard(frame);
         return timeline;
     }
 
     /** A frame clear of anything an earlier test told {@code level}'s timeline — see {@link #tellProxy}. */
-    public static long clearFrame(net.minecraft.world.level.Level level) {
-        var timeline = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.of(level)
-                .timeline();
+    public static long clearFrame(Level level) {
+        var timeline = ESLevelRuntime.of(level).timeline();
         return Math.max(timeline.latest(), level.getGameTime()) + 100;
     }
 
@@ -645,47 +616,38 @@ public final class ESGameTestHelpers {
      * afterwards, because a server tree's own library has no clip or skeleton a test made — so a
      * graph would have no skeleton to bind to and no animator would ever be built.
      */
-    public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent giveBlueprintReading(
-            net.minecraft.world.entity.Entity entity, String... variables) {
+    public static AnimationBlueprintComponent giveBlueprintReading(Entity entity, String... variables) {
         AnimGraph main = new AnimGraph(true);
         CustomGraphModelImpl pose = main.graphModel;
         NodeModel output = null;
         for (var node : pose.getNodeModels()) {
             if (node instanceof NodeModel model
-                    && node instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel custom
-                    && custom.getNode()
-                            instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode) {
+                    && node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof OutputPoseEditorNode) {
                 output = model;
             }
         }
-        NodeModel sequence =
-                addNode(pose, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode.class);
+        NodeModel sequence = addNode(pose, SequencePlayerEditorNode.class);
         setOption(sequence, "clip", "a");
         wire(pose, sequence, "pose", output, "result");
 
         AnimationBlueprint blueprint = blueprint(main);
         for (String name : variables) {
-            blueprint.renameVariable(
-                    blueprint.addVariable(com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT), name);
+            blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), name);
         }
-        CompoundTag ir =
-                com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
+        CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
 
         var instance = MoverPrefabs.giveBody(entity, () -> {
-            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
-            var fresh = new com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent();
+            var root = new ESObject();
+            var fresh = new AnimationBlueprintComponent();
             fresh.setSkeletonRef("s");
             root.addComponent(fresh);
             return root;
         });
         // reached through the instantiated tree, not the template: instantiation copies a prefab
         // through NBT, and a live-IR supplier is a Java reference that does not survive that
-        var component = instance.root()
-                .getComponent(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
-        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(clipLibrary())
-                .host(entity)
-                .controlledBy(() -> true)
-                .adopt(instance.root());
+        var component = instance.root().getComponent(AnimationBlueprintComponent.class);
+        PrefabInstance.in(clipLibrary()).host(entity).controlledBy(() -> true).adopt(instance.root());
         component.setLiveIr(() -> ir);
         component.resolveNow();
         // ⚠️⚠️ Asked for by name, because a variable is off the wire until an author ticks Replicate.
@@ -694,7 +656,7 @@ public final class ESGameTestHelpers {
         // caller of this helper is testing the state channel and needs its vehicle to travel; a test
         // that wanted to prove the gate would tick nothing and assert the value does NOT arrive,
         // which is what AnimContextTest#nothingIsSentUntilSomebodyTicksIt does.
-        component.animContext().setReplicated(new java.util.LinkedHashSet<>(java.util.Arrays.asList(variables)));
+        component.animContext().setReplicated(new LinkedHashSet<>(Arrays.asList(variables)));
         return component;
     }
 
@@ -707,8 +669,8 @@ public final class ESGameTestHelpers {
      * the notify, and the only honest way to prove the world delivers it is to put both on an
      * entity and drive frames through {@link #frameThenTick} — the chain a user's character walks.
      */
-    public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent giveBlueprint(
-            net.minecraft.world.entity.Entity entity, AnimationBlueprint blueprint, ESAssets assets) {
+    public static AnimationBlueprintComponent giveBlueprint(
+            Entity entity, AnimationBlueprint blueprint, ESAssets assets) {
         return giveBlueprint(entity, blueprint, assets, root -> {});
     }
 
@@ -716,11 +678,8 @@ public final class ESGameTestHelpers {
      * The same, with {@code decorate} adding whatever else the prefab's root should carry — a
      * script component beside the blueprint, for a test of the two talking to each other.
      */
-    public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent giveBlueprint(
-            net.minecraft.world.entity.Entity entity,
-            AnimationBlueprint blueprint,
-            ESAssets assets,
-            java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.prefab.ESObject> decorate) {
+    public static AnimationBlueprintComponent giveBlueprint(
+            Entity entity, AnimationBlueprint blueprint, ESAssets assets, Consumer<ESObject> decorate) {
         return giveBlueprint(entity, blueprint, assets, decorate, true);
     }
 
@@ -730,39 +689,32 @@ public final class ESGameTestHelpers {
      * does before or without a graph (a script writing a variable it has to carry to the wire) wants
      * this one; a test on the pose wants the other.
      */
-    public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent giveBlueprintUnresolved(
-            net.minecraft.world.entity.Entity entity,
-            AnimationBlueprint blueprint,
-            ESAssets assets,
-            java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.prefab.ESObject> decorate) {
+    public static AnimationBlueprintComponent giveBlueprintUnresolved(
+            Entity entity, AnimationBlueprint blueprint, ESAssets assets, Consumer<ESObject> decorate) {
         return giveBlueprint(entity, blueprint, assets, decorate, false);
     }
 
-    private static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent giveBlueprint(
-            net.minecraft.world.entity.Entity entity,
+    private static AnimationBlueprintComponent giveBlueprint(
+            Entity entity,
             AnimationBlueprint blueprint,
             ESAssets assets,
-            java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.prefab.ESObject> decorate,
+            Consumer<ESObject> decorate,
             boolean resolve) {
-        CompoundTag ir =
-                com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
-        CompoundTag eventTag =
-                blueprint.eventGraph().graphModel.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+        CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
+        CompoundTag eventTag = blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
         // ⚠️⚠️ The library goes in with the mount rather than being swapped in afterwards. This used
         // to re-adopt the same root into a second PrefabInstance carrying `assets`, which left the
         // component on a tree that ESEntityRuntime does not tick — so its TIMERS never advanced and
         // every latent node inside it waited for ever, silently. See MoverPrefabs.BuiltResolver.
-        var instance = MoverPrefabs.giveBody(
-                entity, com.lowdragmc.entitystudio.runtime.entity.ESMountFlags.CONTROL_ONLY, assets, () -> {
-                    var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
-                    var fresh = new com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent();
-                    fresh.setSkeletonRef("s");
-                    root.addComponent(fresh);
-                    decorate.accept(root);
-                    return root;
-                });
-        var component = instance.root()
-                .getComponent(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
+        var instance = MoverPrefabs.giveBody(entity, ESMountFlags.CONTROL_ONLY, assets, () -> {
+            var root = new ESObject();
+            var fresh = new AnimationBlueprintComponent();
+            fresh.setSkeletonRef("s");
+            root.addComponent(fresh);
+            decorate.accept(root);
+            return root;
+        });
+        var component = instance.root().getComponent(AnimationBlueprintComponent.class);
         component.setLiveIr(() -> ir);
         component.setLiveEventGraph(() -> eventTag);
         if (resolve) {
@@ -783,23 +735,18 @@ public final class ESGameTestHelpers {
     }
 
     /** {@link #clipLibrary()} over the clips a test hands it; the skeleton is {@link #skeleton3()}. */
-    public static ESAssets clipLibrary(
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips) {
+    public static ESAssets clipLibrary(Function<String, Clip> clips) {
         return clipAssets(clips, ref -> null, ref -> null).build();
     }
 
     /** The same, also answering script references — what a notify with an {@code es:script} handler needs. */
-    public static ESAssets clipLibrary(
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,
-            java.util.function.Function<String, CompoundTag> scripts) {
+    public static ESAssets clipLibrary(Function<String, Clip> clips, Function<String, CompoundTag> scripts) {
         return clipAssets(clips, scripts, ref -> null).build();
     }
 
     /** The same, also answering montage references — what a {@code Play Montage} node resolves through. */
     public static ESAssets clipLibrary(
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,
-            java.util.function.Function<String, CompoundTag> scripts,
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.montage.Montage> montages) {
+            Function<String, Clip> clips, Function<String, CompoundTag> scripts, Function<String, Montage> montages) {
         return clipAssets(clips, scripts, montages).build();
     }
 
@@ -808,32 +755,24 @@ public final class ESGameTestHelpers {
      * targets resolves through (doc 31). Named rather than another {@code clipLibrary} overload:
      * two {@code Function<String, ?>} parameters erase to the same signature.
      */
-    public static ESAssets meshLibrary(
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.mesh.Mesh> meshes) {
+    public static ESAssets meshLibrary(Function<String, Clip> clips, Function<String, Mesh> meshes) {
         return clipAssets(clips, ref -> null, ref -> null)
                 .source(AssetSource.of(ESAssetKinds.MESH, meshes))
                 .build();
     }
 
     /** {@code inner}, plus gameplay abilities — what a granted ability reference resolves through. */
-    public static ESAssets withAbilities(
-            ESAssets inner,
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.ability.AbilityDef> abilities) {
+    public static ESAssets withAbilities(ESAssets inner, Function<String, AbilityDef> abilities) {
         return inFrontOf(inner, ESAssetKinds.ABILITY, abilities);
     }
 
     /** {@code inner}, plus ability sets — what an Ability System's set references resolve through. */
-    public static ESAssets withAbilitySets(
-            ESAssets inner,
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.ability.AbilitySetDef> sets) {
+    public static ESAssets withAbilitySets(ESAssets inner, Function<String, AbilitySetDef> sets) {
         return inFrontOf(inner, ESAssetKinds.ABILITY_SET, sets);
     }
 
     /** {@code inner}, plus gameplay effects — what an {@code Apply Effect} node resolves through. */
-    public static ESAssets withEffects(
-            ESAssets inner,
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.effects.EffectDef> effects) {
+    public static ESAssets withEffects(ESAssets inner, Function<String, EffectDef> effects) {
         return inFrontOf(inner, ESAssetKinds.EFFECT, effects);
     }
 
@@ -841,30 +780,22 @@ public final class ESGameTestHelpers {
      * {@code inner}, plus authored damage formulas' graphs. Separate from {@link #withEffects}: a
      * test that proves an <b>authored</b> formula ran has to be able to say so on its own.
      */
-    public static ESAssets withCalculations(
-            ESAssets inner, java.util.function.Function<String, CompoundTag> calculations) {
+    public static ESAssets withCalculations(ESAssets inner, Function<String, CompoundTag> calculations) {
         return inFrontOf(inner, ESAssetKinds.CALCULATION, calculations);
     }
 
     /** {@code inner}, plus targeting presets. */
-    public static ESAssets withTargetingPresets(
-            ESAssets inner,
-            java.util.function.Function<String, com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset> presets) {
+    public static ESAssets withTargetingPresets(ESAssets inner, Function<String, TargetingPreset> presets) {
         return inFrontOf(inner, ESAssetKinds.TARGETING_PRESET, presets);
     }
 
     /** {@code inner}, plus combo graphs — what an ability with a combo graph resolves its graph through. */
-    public static ESAssets withComboGraphs(
-            ESAssets inner,
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.combo.ComboGraph> graphs) {
+    public static ESAssets withComboGraphs(ESAssets inner, Function<String, ComboGraph> graphs) {
         return inFrontOf(inner, ESAssetKinds.COMBO_GRAPH, graphs);
     }
 
     /** {@code inner} with {@code kind}'s references asked of {@code lookup} first. */
-    private static <K> ESAssets inFrontOf(
-            ESAssets inner,
-            com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind<K> kind,
-            java.util.function.Function<String, ? extends K> lookup) {
+    private static <K> ESAssets inFrontOf(ESAssets inner, ESAssetKind<K> kind, Function<String, ? extends K> lookup) {
         return ESAssets.builder()
                 .source(AssetSource.of(kind, lookup))
                 .source(asSource(inner))
@@ -892,12 +823,12 @@ public final class ESGameTestHelpers {
         return new AssetSource() {
             @Nullable
             @Override
-            public <T> T find(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind<T> kind, String ref) {
+            public <T> T find(ESAssetKind<T> kind, String ref) {
                 return library.get(kind, ref);
             }
 
             @Override
-            public java.util.List<String> refs(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind<?> kind) {
+            public List<String> refs(ESAssetKind<?> kind) {
                 return library.refs(kind);
             }
         };
@@ -910,8 +841,7 @@ public final class ESGameTestHelpers {
      * <p>The component's override rows are read from the asset, not from a running graph, so a test
      * that handed it a live IR ({@code setLiveIr}) would skip the path an author actually uses.
      */
-    public static ESAssets.Builder blueprintAssets(
-            String blueprintRef, CompoundTag ir, net.minecraft.nbt.ListTag exposed) {
+    public static ESAssets.Builder blueprintAssets(String blueprintRef, CompoundTag ir, ListTag exposed) {
         CompoundTag asset = new CompoundTag();
         asset.put(ESAssetKinds.BLUEPRINT_IR_SEGMENT, ir);
         asset.put(ExposedVariables.SEGMENT, exposed);
@@ -921,9 +851,7 @@ public final class ESGameTestHelpers {
 
     /** {@link #clipLibrary} still open, for a test that adds a kind of its own. */
     public static ESAssets.Builder clipAssets(
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,
-            java.util.function.Function<String, CompoundTag> scripts,
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.montage.Montage> montages) {
+            Function<String, Clip> clips, Function<String, CompoundTag> scripts, Function<String, Montage> montages) {
         return ESAssets.builder()
                 .source(AssetSource.of(ESAssetKinds.CLIP, clips))
                 .source(AssetSource.of(ESAssetKinds.SKELETON, ref -> skeleton3()))
@@ -931,7 +859,7 @@ public final class ESGameTestHelpers {
                 .source(AssetSource.of(ESAssetKinds.MONTAGE, montages));
     }
 
-    private static com.lowdragmc.entitystudio.core.clip.Clip twoClips(String ref) {
+    private static Clip twoClips(String ref) {
         return "a".equals(ref) ? constX("a", "spine", 1f, 1f, true) : constX("b", "spine", 3f, 1f, true);
     }
 
@@ -1006,7 +934,7 @@ public final class ESGameTestHelpers {
             AnimGraph root,
             String clipA,
             String clipB,
-            java.util.function.BiConsumer<CustomGraphModelImpl, NodeModel> rule) {
+            BiConsumer<CustomGraphModelImpl, NodeModel> rule) {
         var rootModel = root.graphModel;
         AnimStateMachineGraph sm = new AnimStateMachineGraph(true);
         rootModel.addLocalSubgraph(sm.graphModel);
@@ -1043,8 +971,8 @@ public final class ESGameTestHelpers {
     // ---- a script event's arguments ----
 
     /** Arguments carrying one int parameter {@code n} — what the event tests send and read back. */
-    public static java.util.Map<String, Object> argsOf(int n) {
-        return java.util.Map.of("n", n);
+    public static Map<String, Object> argsOf(int n) {
+        return Map.of("n", n);
     }
 
     /** What an event's {@code n} pin published, or -1 for nothing — a null and a non-number alike. */
@@ -1053,12 +981,8 @@ public final class ESGameTestHelpers {
     }
 
     /** A Custom Script Event node declaring one int parameter {@code n} — its pin is {@code p0}. */
-    public static void declareIntParam(com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel event) {
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(
-                event,
-                com.lowdragmc.entitystudio.runtime.script.EventParams.OPTION,
-                com.lowdragmc.entitystudio.runtime.script.EventParams.write(
-                        java.util.List.of(new com.lowdragmc.entitystudio.runtime.script.EventParams.Param(
-                                "n", com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.INT))));
+    public static void declareIntParam(NodeModel event) {
+        GraphAuthoring.setOption(
+                event, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("n", TypeHandles.INT))));
     }
 }

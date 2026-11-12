@@ -36,6 +36,7 @@ import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -383,7 +384,7 @@ public final class AbilityAsyncGameTest {
         helper.assertTrue(
                 changes.size() == 1 && changes.getFirst()[0] == before - 5f && changes.getFirst()[1] == before,
                 "told once, the new value and the old: "
-                        + changes.stream().map(java.util.Arrays::toString).toList());
+                        + changes.stream().map(Arrays::toString).toList());
         helper.assertTrue(!wait.isActive(), "and ended");
         helper.succeed();
     }

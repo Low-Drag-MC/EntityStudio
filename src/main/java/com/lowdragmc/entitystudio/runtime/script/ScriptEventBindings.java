@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.util.Subscription;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -226,7 +227,7 @@ public final class ScriptEventBindings {
         } catch (Exception | LinkageError e) {
             StackTraceElement[] at = e.getStackTrace();
             String event = one.group().event().id();
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "script-event-close-threw-" + host.side() + "-" + event + "#"
                             + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString()),
                     e,

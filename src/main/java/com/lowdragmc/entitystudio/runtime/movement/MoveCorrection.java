@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.movement;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import net.minecraft.world.entity.Entity;
 
 /**
  * <b>"At the end of your move {@code seq}, you were here, in this state."</b> The one message the
@@ -65,7 +66,7 @@ public record MoveCorrection(int seq, byte[] state) {
      * @return false when the state could not be decoded — see {@link MoveStateCodec#read}. The
      *         caller must not roll back to a snapshot that was never filled in
      */
-    public boolean into(MoveSnapshot snapshot, MovementComponent mover, net.minecraft.world.entity.Entity entity) {
+    public boolean into(MoveSnapshot snapshot, MovementComponent mover, Entity entity) {
         return snapshot.captureEncoded(state, mover, entity);
     }
 }

@@ -10,8 +10,11 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.warp.RootMotionModifier.Phase;
 import com.lowdragmc.entitystudio.core.warp.RootMotionModifier.State;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.TreeSet;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>One montage play's warping</b>: the windows found on the asset, and the state of each one
@@ -132,12 +135,12 @@ public final class MotionWarping {
             float to,
             List<WarpWindow> windows,
             float[] out,
-            org.joml.Vector3f scratch) {
-        java.util.Arrays.fill(out, 0f);
+            Vector3f scratch) {
+        Arrays.fill(out, 0f);
         if (to <= from) {
             return;
         }
-        java.util.TreeSet<Float> cuts = new java.util.TreeSet<>();
+        TreeSet<Float> cuts = new TreeSet<>();
         for (WarpWindow window : windows) {
             if (!(window.modifier() instanceof ScaleModifier)) {
                 continue;
@@ -152,7 +155,7 @@ public final class MotionWarping {
         float[] piece = new float[4];
         float previous = from;
         for (float cut : cuts) {
-            java.util.Arrays.fill(piece, 0f);
+            Arrays.fill(piece, 0f);
             MontageRootMotion.accumulate(montage, clips, previous, cut, piece, scratch);
             float middle = (previous + cut) * 0.5f;
             for (WarpWindow window : windows) {

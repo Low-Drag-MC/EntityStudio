@@ -2,9 +2,13 @@ package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.combat.HitLedger;
+import com.lowdragmc.entitystudio.runtime.collision.BodyEvents;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import java.util.ArrayList;
 import java.util.List;
@@ -375,11 +379,7 @@ public final class AttackWindow {
         // was moving is that much further on here. A margin rather than a look back at where it was, as decided for
         // doc 32 §10 (Unreal has neither)
         Entity struck = target instanceof Entity entity ? entity : null;
-        around.radius = (float) (slack
-                + (struck == null
-                        ? 0.0
-                        : com.lowdragmc.entitystudio.runtime.movement.MovementComponent.travelOver(
-                                struck, BEHIND_TICKS)));
+        around.radius = (float) (slack + (struck == null ? 0.0 : MovementComponent.travelOver(struck, BEHIND_TICKS)));
         query.asking(tracked.source.collider());
         HitResult found = sameTarget(query.overlap(around, point.x, point.y, point.z, UPRIGHT), target, said);
         if (found == null) {
@@ -428,7 +428,7 @@ public final class AttackWindow {
             // the server's own say, Unreal's OnReplicatedTargetDataReceived — and only in a world: a window with no
             // attacker is a test's, with no bus behind it
             AttackReportEvent event = new AttackReportEvent(this, hit);
-            com.lowdragmc.entitystudio.runtime.collision.BodyEvents.post(event);
+            BodyEvents.post(event);
             if (event.isCanceled()) {
                 return Verdict.REFUSED;
             }
@@ -493,10 +493,9 @@ public final class AttackWindow {
      * root motion is carrying it at — else the entity's motion.
      */
     private static double travelPerTick(Entity attacker) {
-        com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover =
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(attacker);
+        MovementComponent mover = ESEntityRuntime.drivingMover(attacker);
         if (mover != null) {
-            return mover.velocity(new org.joml.Vector3f()).length() / 20.0;
+            return mover.velocity(new Vector3f()).length() / 20.0;
         }
         return attacker.getDeltaMovement().length();
     }
@@ -590,7 +589,7 @@ public final class AttackWindow {
         leases.clear();
     }
 
-    private final List<com.lowdragmc.entitystudio.runtime.collision.CollisionLease> leases = new ArrayList<>(1);
+    private final List<CollisionLease> leases = new ArrayList<>(1);
 
     /** Unreal's {@code NotifyTick}: {@code seconds} of window time, and one sweep per source. */
     public void tick(float seconds) {

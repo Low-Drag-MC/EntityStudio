@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.collision;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -280,7 +281,7 @@ public final class CollisionDebug {
                 yield List.of(new Vec3(tip.x, tip.y, tip.z), new Vec3(-tip.x, -tip.y, -tip.z));
             }
             case BOX -> {
-                java.util.ArrayList<Vec3> corners = new java.util.ArrayList<>(8);
+                ArrayList<Vec3> corners = new ArrayList<>(8);
                 Vector3f corner = new Vector3f();
                 for (int sx = -1; sx <= 1; sx += 2) {
                     for (int sy = -1; sy <= 1; sy += 2) {

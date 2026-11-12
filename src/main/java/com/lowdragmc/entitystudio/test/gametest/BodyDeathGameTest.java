@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.body.BodyDeaths;
@@ -85,8 +86,7 @@ public class BodyDeathGameTest {
     }
 
     /** A death ability doing {@code onActivate} as it starts. */
-    private static AbilityDef dying(
-            String name, com.lowdragmc.entitystudio.runtime.ability.GameplayAbility onActivate) {
+    private static AbilityDef dying(String name, GameplayAbility onActivate) {
         return GameplayAbilities.define(
                 "estest:death_" + name,
                 new AbilitySettings(

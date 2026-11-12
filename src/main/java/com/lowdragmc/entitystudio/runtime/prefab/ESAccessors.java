@@ -1,9 +1,40 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
+import com.lowdragmc.entitystudio.core.collision.ChannelName;
+import com.lowdragmc.entitystudio.core.collision.ChannelRule;
+import com.lowdragmc.entitystudio.core.collision.ProfileName;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators;
+import com.lowdragmc.entitystudio.core.navigation.NavAreaName;
+import com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet;
+import com.lowdragmc.entitystudio.core.navigation.NavFilterName;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.core.statetree.*;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfig;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfigs;
+import com.lowdragmc.entitystudio.runtime.ai.perception.SenseName;
+import com.lowdragmc.entitystudio.runtime.body.TaggedShape;
+import com.lowdragmc.entitystudio.runtime.navigation.NavPointLink;
 import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
 import com.lowdragmc.lowdraglib2.syncdata.accessor.direct.CustomDirectAccessor;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import io.netty.buffer.ByteBuf;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.util.ExtraCodecs;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 /**
  * Teaches LDLib2's serializer about EntityStudio's reference types.
@@ -20,43 +51,27 @@ import net.minecraft.network.codec.ByteBufCodecs;
 public final class ESAccessors {
 
     /** A place in the world over the wire: its three doubles. */
-    private static final net.minecraft.network.codec.StreamCodec<io.netty.buffer.ByteBuf, net.minecraft.world.phys.Vec3>
-            VEC3_STREAM = net.minecraft.network.codec.StreamCodec.composite(
-                    ByteBufCodecs.DOUBLE,
-                    v -> v.x,
-                    ByteBufCodecs.DOUBLE,
-                    v -> v.y,
-                    ByteBufCodecs.DOUBLE,
-                    v -> v.z,
-                    net.minecraft.world.phys.Vec3::new);
+    private static final StreamCodec<ByteBuf, Vec3> VEC3_STREAM = StreamCodec.composite(
+            ByteBufCodecs.DOUBLE, v -> v.x, ByteBufCodecs.DOUBLE, v -> v.y, ByteBufCodecs.DOUBLE, v -> v.z, Vec3::new);
 
     /** An Enum Input's pair: its constant as {@code StateTreeAnyEnum} writes one, and its score. */
-    private static final com.mojang.serialization.Codec<
-                    com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs.Pair>
-            ENUM_SCORE_PAIR = com.mojang.serialization.codecs.RecordCodecBuilder.create(instance -> instance.group(
-                    com.mojang.serialization.Codec.STRING
-                            .optionalFieldOf("value", "")
-                            .forGetter(pair -> pair.enumValue.write()),
-                    com.mojang.serialization.Codec.FLOAT
-                            .optionalFieldOf("score", 0.0f)
-                            .forGetter(pair -> pair.score))
-            .apply(
-                    instance,
-                    (value, score) -> new com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs.Pair(
-                            com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum.parse(value), score)));
+    private static final Codec<StateTreeEnumValueScorePairs.Pair> ENUM_SCORE_PAIR =
+            RecordCodecBuilder.create(instance -> instance.group(
+                            Codec.STRING.optionalFieldOf("value", "").forGetter(pair -> pair.enumValue.write()),
+                            Codec.FLOAT.optionalFieldOf("score", 0.0f).forGetter(pair -> pair.score))
+                    .apply(
+                            instance,
+                            (value, score) ->
+                                    new StateTreeEnumValueScorePairs.Pair(StateTreeAnyEnum.parse(value), score)));
     /** An Enum Input's scores: the enum's class name and the pairs in order. */
-    private static final com.mojang.serialization.Codec<
-                    com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs>
-            ENUM_SCORE_PAIRS = com.mojang.serialization.codecs.RecordCodecBuilder.create(instance -> instance.group(
-                    com.mojang.serialization.Codec.STRING
-                            .optionalFieldOf("enum", "")
-                            .forGetter(
-                                    com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs::enumName),
-                    ENUM_SCORE_PAIR
-                            .listOf()
-                            .optionalFieldOf("data", java.util.List.of())
-                            .forGetter(pairs -> pairs.data))
-            .apply(instance, com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs::of));
+    private static final Codec<StateTreeEnumValueScorePairs> ENUM_SCORE_PAIRS =
+            RecordCodecBuilder.create(instance -> instance.group(
+                            Codec.STRING.optionalFieldOf("enum", "").forGetter(StateTreeEnumValueScorePairs::enumName),
+                            ENUM_SCORE_PAIR
+                                    .listOf()
+                                    .optionalFieldOf("data", List.of())
+                                    .forGetter(pairs -> pairs.data))
+                    .apply(instance, StateTreeEnumValueScorePairs::of));
 
     private static boolean registered;
 
@@ -101,11 +116,9 @@ public final class ESAccessors {
 
         // BoneName persists as the bare string a String field wrote, so older files read unchanged.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.skeleton.BoneName.class)
-                        .codec(com.lowdragmc.entitystudio.core.skeleton.BoneName.CODEC)
-                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.core.skeleton.BoneName::of,
-                                com.lowdragmc.entitystudio.core.skeleton.BoneName::name))
+                CustomDirectAccessor.builder(BoneName.class)
+                        .codec(BoneName.CODEC)
+                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(BoneName::of, BoneName::name))
                         .build(),
                 100);
 
@@ -113,33 +126,25 @@ public final class ESAccessors {
         // so that every field naming a channel is drawn as a choice among the registered ones
         // (ChannelName), rather than one of them being a free text box.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.collision.ChannelName.class)
-                        .codec(com.lowdragmc.entitystudio.core.collision.ChannelName.CODEC)
-                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.core.collision.ChannelName::of,
-                                com.lowdragmc.entitystudio.core.collision.ChannelName::id))
+                CustomDirectAccessor.builder(ChannelName.class)
+                        .codec(ChannelName.CODEC)
+                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(ChannelName::of, ChannelName::id))
                         .build(),
                 100);
 
         // An attribute, the same way (Unreal's FGameplayAttribute): drawn as the attribute picker, a bare id on disk.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.attributes.AttributeRef.class)
-                        .codec(com.mojang.serialization.Codec.STRING.xmap(
-                                com.lowdragmc.entitystudio.core.attributes.AttributeRef::of,
-                                com.lowdragmc.entitystudio.core.attributes.AttributeRef::id))
-                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.core.attributes.AttributeRef::of,
-                                com.lowdragmc.entitystudio.core.attributes.AttributeRef::id))
+                CustomDirectAccessor.builder(AttributeRef.class)
+                        .codec(Codec.STRING.xmap(AttributeRef::of, AttributeRef::id))
+                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(AttributeRef::of, AttributeRef::id))
                         .build(),
                 100);
 
         // A collision profile's name, the same way: a dropdown of the registered profiles, a bare string on disk.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.collision.ProfileName.class)
-                        .codec(com.lowdragmc.entitystudio.core.collision.ProfileName.CODEC)
-                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.core.collision.ProfileName::of,
-                                com.lowdragmc.entitystudio.core.collision.ProfileName::id))
+                CustomDirectAccessor.builder(ProfileName.class)
+                        .codec(ProfileName.CODEC)
+                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(ProfileName::of, ProfileName::id))
                         .build(),
                 100);
 
@@ -149,22 +154,20 @@ public final class ESAccessors {
         // serialises it — which for a component is its first deep copy, i.e. being mounted.
         // ⚠️ Mutable, so a copy has to be a new instance, exactly as ESObjectRef above.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.collision.ChannelRule.class)
-                        .codec(com.lowdragmc.entitystudio.core.collision.ChannelRule.CODEC)
-                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.core.collision.ChannelRule::parse,
-                                com.lowdragmc.entitystudio.core.collision.ChannelRule::write))
-                        .copyMark(com.lowdragmc.entitystudio.core.collision.ChannelRule::copy)
+                CustomDirectAccessor.builder(ChannelRule.class)
+                        .codec(ChannelRule.CODEC)
+                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(ChannelRule::parse, ChannelRule::write))
+                        .copyMark(ChannelRule::copy)
                         .build(),
                 100);
 
         // A body shape's row (doc 62 §10) — for the element, as ChannelRule: a component holding List<TaggedShape>.
         // Mutable, so a copy is a new instance.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.runtime.body.TaggedShape.class)
-                        .codec(com.lowdragmc.entitystudio.runtime.body.TaggedShape.CODEC)
-                        .streamCodec(com.lowdragmc.entitystudio.runtime.body.TaggedShape.STREAM_CODEC)
-                        .copyMark(com.lowdragmc.entitystudio.runtime.body.TaggedShape::copy)
+                CustomDirectAccessor.builder(TaggedShape.class)
+                        .codec(TaggedShape.CODEC)
+                        .streamCodec(TaggedShape.STREAM_CODEC)
+                        .copyMark(TaggedShape::copy)
                         .build(),
                 100);
 
@@ -192,13 +195,9 @@ public final class ESAccessors {
         // ⚠️⚠️ Mutable and shared-by-reference if copied naively — a generator holds the author's
         // dials, and two movers sharing one instance would be two bodies tuned by one slider.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator.class)
-                        .codec(com.mojang.serialization.Codec.STRING.xmap(
-                                com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators::parse,
-                                com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators::write))
-                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators::parse,
-                                com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators::write))
+                CustomDirectAccessor.builder(TurnGenerator.class)
+                        .codec(Codec.STRING.xmap(TurnGenerators::parse, TurnGenerators::write))
+                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(TurnGenerators::parse, TurnGenerators::write))
                         .copyMark(generator -> generator == null ? null : generator.copy())
                         .build(),
                 100);
@@ -206,96 +205,82 @@ public final class ESAccessors {
         // A gameplay tag persists as its bare name — the same StringTag a montage's tag list wrote
         // before the type existed — and is interned, so a copy is the same object.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.tags.GameplayTag.class)
-                        .codec(com.lowdragmc.entitystudio.core.tags.GameplayTag.CODEC)
-                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.core.tags.GameplayTag::of,
-                                com.lowdragmc.entitystudio.core.tags.GameplayTag::name))
+                CustomDirectAccessor.builder(GameplayTag.class)
+                        .codec(GameplayTag.CODEC)
+                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(GameplayTag::of, GameplayTag::name))
                         .build(),
                 100);
 
         // A set of tags: a list of names on disk, and MUTABLE — the Inspector edits it in place —
         // so a copy has to be a new container, exactly as ESObjectRef above.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.class)
-                        .codec(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.CODEC)
-                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer::parse,
-                                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer::write))
-                        .copyMark(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer::copy)
+                CustomDirectAccessor.builder(GameplayTagContainer.class)
+                        .codec(GameplayTagContainer.CODEC)
+                        .streamCodec(
+                                ByteBufCodecs.STRING_UTF8.map(GameplayTagContainer::parse, GameplayTagContainer::write))
+                        .copyMark(GameplayTagContainer::copy)
                         .build(),
                 100);
 
         // What a body can do as navigation sees it: a list of capability ids on disk, and MUTABLE — the Inspector
         // ticks it in place — so a copy has to be a new set, as the tag container's.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet.class)
-                        .codec(com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet.CODEC)
-                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet::parse,
-                                com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet::write))
-                        .copyMark(com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet::copy)
+                CustomDirectAccessor.builder(NavCapabilitySet.class)
+                        .codec(NavCapabilitySet.CODEC)
+                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(NavCapabilitySet::parse, NavCapabilitySet::write))
+                        .copyMark(NavCapabilitySet::copy)
                         .build(),
                 100);
 
         // A query filter's name, as a profile's: a dropdown of the registered filters, a bare string on disk.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.navigation.NavFilterName.class)
-                        .codec(com.lowdragmc.entitystudio.core.navigation.NavFilterName.CODEC)
-                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.core.navigation.NavFilterName::of,
-                                com.lowdragmc.entitystudio.core.navigation.NavFilterName::id))
+                CustomDirectAccessor.builder(NavFilterName.class)
+                        .codec(NavFilterName.CODEC)
+                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(NavFilterName::of, NavFilterName::id))
                         .build(),
                 100);
 
         // A nav link's simple link (doc 60): its own fields. ⚠️ Mutable — the Inspector edits it in place — so a copy
         // has to be a new one.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.runtime.navigation.NavPointLink.class)
-                        .codec(com.lowdragmc.entitystudio.runtime.navigation.NavPointLink.CODEC)
-                        .streamCodec(com.lowdragmc.entitystudio.runtime.navigation.NavPointLink.STREAM_CODEC)
+                CustomDirectAccessor.builder(NavPointLink.class)
+                        .codec(NavPointLink.CODEC)
+                        .streamCodec(NavPointLink.STREAM_CODEC)
                         .copyMark(link -> link == null ? null : link.copy())
                         .build(),
                 100);
 
         // An area's name, the same shape: a dropdown of the registered ground areas, a bare string on disk.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.navigation.NavAreaName.class)
-                        .codec(com.lowdragmc.entitystudio.core.navigation.NavAreaName.CODEC)
-                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.core.navigation.NavAreaName::of,
-                                com.lowdragmc.entitystudio.core.navigation.NavAreaName::id))
+                CustomDirectAccessor.builder(NavAreaName.class)
+                        .codec(NavAreaName.CODEC)
+                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(NavAreaName::of, NavAreaName::id))
                         .build(),
                 100);
 
         // A query is its text, immutable.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.class)
-                        .codec(com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.CODEC)
-                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.core.tags.GameplayTagQuery::parse,
-                                com.lowdragmc.entitystudio.core.tags.GameplayTagQuery::write))
+                CustomDirectAccessor.builder(GameplayTagQuery.class)
+                        .codec(GameplayTagQuery.CODEC)
+                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(GameplayTagQuery::parse, GameplayTagQuery::write))
                         .build(),
                 100);
 
         // An Anim Dynamics sphere limit — same shape, same reason, same mutability.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit.class)
-                        .codec(com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit.CODEC)
+                CustomDirectAccessor.builder(AnimPhysSphericalLimit.class)
+                        .codec(AnimPhysSphericalLimit.CODEC)
                         .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit::parse,
-                                com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit::write))
-                        .copyMark(com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit::copy)
+                                AnimPhysSphericalLimit::parse, AnimPhysSphericalLimit::write))
+                        .copyMark(AnimPhysSphericalLimit::copy)
                         .build(),
                 100);
 
         // A sense's name (doc 50 §6): a dropdown of the declared senses, a bare string on disk — a filter name's shape.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.runtime.ai.perception.SenseName.class)
-                        .codec(com.lowdragmc.entitystudio.runtime.ai.perception.SenseName.CODEC)
-                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.runtime.ai.perception.SenseName::of,
-                                com.lowdragmc.entitystudio.runtime.ai.perception.SenseName::id))
+                CustomDirectAccessor.builder(SenseName.class)
+                        .codec(SenseName.CODEC)
+                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(SenseName::of, SenseName::id))
                         .build(),
                 100);
 
@@ -303,8 +288,8 @@ public final class ESAccessors {
         // world
         // millions of blocks wide. Immutable, so no copy mark.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(net.minecraft.world.phys.Vec3.class)
-                        .codec(net.minecraft.world.phys.Vec3.CODEC)
+                CustomDirectAccessor.builder(Vec3.class)
+                        .codec(Vec3.CODEC)
                         .streamCodec(VEC3_STREAM)
                         .build(),
                 100);
@@ -312,14 +297,10 @@ public final class ESAccessors {
         // A state tree's value of any enum (doc 52, Unreal's FStateTreeAnyEnum): the enum's name and the constant's on
         // disk. Mutable, so a copy has to be a new one.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum.class)
-                        .codec(com.mojang.serialization.Codec.STRING.xmap(
-                                com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum::parse,
-                                com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum::write))
-                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                                com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum::parse,
-                                com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum::write))
-                        .copyMark(com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum::copy)
+                CustomDirectAccessor.builder(StateTreeAnyEnum.class)
+                        .codec(Codec.STRING.xmap(StateTreeAnyEnum::parse, StateTreeAnyEnum::write))
+                        .streamCodec(ByteBufCodecs.STRING_UTF8.map(StateTreeAnyEnum::parse, StateTreeAnyEnum::write))
+                        .copyMark(StateTreeAnyEnum::copy)
                         .build(),
                 100);
 
@@ -327,41 +308,30 @@ public final class ESAccessors {
         // what a
         // parameter of one is saved as. Mutable, so a copy has to be a new one.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.statetree.StateTreeFloatInterval.class)
-                        .codec(com.mojang.serialization.codecs.RecordCodecBuilder.create(instance -> instance.group(
-                                        com.mojang.serialization.Codec.FLOAT
-                                                .fieldOf("min")
-                                                .forGetter(interval -> interval.min),
-                                        com.mojang.serialization.Codec.FLOAT
-                                                .fieldOf("max")
-                                                .forGetter(interval -> interval.max))
-                                .apply(
-                                        instance,
-                                        com.lowdragmc.entitystudio.core.statetree.StateTreeFloatInterval::new)))
-                        .streamCodec(net.minecraft.network.codec.StreamCodec.composite(
+                CustomDirectAccessor.builder(StateTreeFloatInterval.class)
+                        .codec(RecordCodecBuilder.create(instance -> instance.group(
+                                        Codec.FLOAT.fieldOf("min").forGetter(interval -> interval.min),
+                                        Codec.FLOAT.fieldOf("max").forGetter(interval -> interval.max))
+                                .apply(instance, StateTreeFloatInterval::new)))
+                        .streamCodec(StreamCodec.composite(
                                 ByteBufCodecs.FLOAT,
                                 interval -> interval.min,
                                 ByteBufCodecs.FLOAT,
                                 interval -> interval.max,
-                                com.lowdragmc.entitystudio.core.statetree.StateTreeFloatInterval::new))
-                        .copyMark(interval -> new com.lowdragmc.entitystudio.core.statetree.StateTreeFloatInterval(
-                                interval.min, interval.max))
+                                StateTreeFloatInterval::new))
+                        .copyMark(interval -> new StateTreeFloatInterval(interval.min, interval.max))
                         .build(),
                 100);
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.statetree.StateTreeTransform.class)
-                        .codec(com.mojang.serialization.codecs.RecordCodecBuilder.create(instance -> instance.group(
-                                        net.minecraft.util.ExtraCodecs.QUATERNIONF
+                CustomDirectAccessor.builder(StateTreeTransform.class)
+                        .codec(RecordCodecBuilder.create(instance -> instance.group(
+                                        ExtraCodecs.QUATERNIONF
                                                 .fieldOf("rotation")
                                                 .forGetter(transform -> transform.rotation),
-                                        net.minecraft.world.phys.Vec3.CODEC
-                                                .fieldOf("translation")
-                                                .forGetter(transform -> transform.translation),
-                                        net.minecraft.world.phys.Vec3.CODEC
-                                                .fieldOf("scale")
-                                                .forGetter(transform -> transform.scale3D))
+                                        Vec3.CODEC.fieldOf("translation").forGetter(transform -> transform.translation),
+                                        Vec3.CODEC.fieldOf("scale").forGetter(transform -> transform.scale3D))
                                 .apply(instance, ESAccessors::transform)))
-                        .streamCodec(net.minecraft.network.codec.StreamCodec.composite(
+                        .streamCodec(StreamCodec.composite(
                                 ByteBufCodecs.QUATERNIONF,
                                 transform -> transform.rotation,
                                 VEC3_STREAM,
@@ -382,13 +352,10 @@ public final class ESAccessors {
         // curve
         // editor moves its keys in place — so a copy has to be a new one.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.curve.RichCurve.class)
-                        .codec(CompoundTag.CODEC.xmap(
-                                com.lowdragmc.entitystudio.core.curve.RichCurveCodec::readCurve,
-                                com.lowdragmc.entitystudio.core.curve.RichCurveCodec::writeCurve))
-                        .streamCodec(ByteBufCodecs.COMPOUND_TAG.map(
-                                com.lowdragmc.entitystudio.core.curve.RichCurveCodec::readCurve,
-                                com.lowdragmc.entitystudio.core.curve.RichCurveCodec::writeCurve))
+                CustomDirectAccessor.builder(RichCurve.class)
+                        .codec(CompoundTag.CODEC.xmap(RichCurveCodec::readCurve, RichCurveCodec::writeCurve))
+                        .streamCodec(
+                                ByteBufCodecs.COMPOUND_TAG.map(RichCurveCodec::readCurve, RichCurveCodec::writeCurve))
                         .copyMark(curve -> curve == null ? null : curve.copy())
                         .build(),
                 100);
@@ -399,13 +366,10 @@ public final class ESAccessors {
         // written.
         // Mutable — rows are added and scored in place — so a copy has to be a new one.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(
-                                com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs.class)
+                CustomDirectAccessor.builder(StateTreeEnumValueScorePairs.class)
                         .codec(ENUM_SCORE_PAIRS)
                         .streamCodec(ByteBufCodecs.fromCodec(ENUM_SCORE_PAIRS))
-                        .copyMark(pairs -> pairs == null
-                                ? null
-                                : com.lowdragmc.entitystudio.core.statetree.StateTreeStructs.copy(pairs))
+                        .copyMark(pairs -> pairs == null ? null : StateTreeStructs.copy(pairs))
                         .build(),
                 100);
 
@@ -413,20 +377,16 @@ public final class ESAccessors {
         // List<AISenseConfig> keeps whichever kinds it holds: the sense's id and its own fields. ⚠️ Mutable — the
         // Inspector edits its dials in place — so a copy has to be a new one.
         AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfig.class)
-                        .codec(com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfigs.CODEC)
-                        .streamCodec(com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfigs.STREAM_CODEC)
+                CustomDirectAccessor.builder(AISenseConfig.class)
+                        .codec(AISenseConfigs.CODEC)
+                        .streamCodec(AISenseConfigs.STREAM_CODEC)
                         .copyMark(config -> config == null ? null : config.copy())
                         .build(),
                 100);
     }
 
-    private static com.lowdragmc.entitystudio.core.statetree.StateTreeTransform transform(
-            org.joml.Quaternionf rotation,
-            net.minecraft.world.phys.Vec3 translation,
-            net.minecraft.world.phys.Vec3 scale) {
-        com.lowdragmc.entitystudio.core.statetree.StateTreeTransform transform =
-                new com.lowdragmc.entitystudio.core.statetree.StateTreeTransform(rotation, translation);
+    private static StateTreeTransform transform(Quaternionf rotation, Vec3 translation, Vec3 scale) {
+        StateTreeTransform transform = new StateTreeTransform(rotation, translation);
         transform.scale3D = scale;
         return transform;
     }
@@ -434,14 +394,14 @@ public final class ESAccessors {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static CustomDirectAccessor<Class> classAccessor() {
         return CustomDirectAccessor.builder(Class.class)
-                .codec(com.mojang.serialization.Codec.STRING.xmap(ESAccessors::classNamed, Class::getName))
+                .codec(Codec.STRING.xmap(ESAccessors::classNamed, Class::getName))
                 .streamCodec(ByteBufCodecs.STRING_UTF8.map(ESAccessors::classNamed, Class::getName))
                 .build();
     }
 
     /** The class a file names, or nothing — Unreal's missing class reference loads as null; it does not fail the load. */
     @SuppressWarnings("rawtypes")
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private static Class classNamed(String name) {
         try {
             return Class.forName(name, false, ESAccessors.class.getClassLoader());

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.io.AssetNames;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -77,10 +78,7 @@ public final class ESTextureCache {
             // Qualified by the file's path, or two non-ASCII names would reduce to one location
             // and the second registration would replace the first (AssetNames.asciiPath).
             ResourceLocation location = ResourceLocation.fromNamespaceAndPath(
-                    EntityStudio.MODID,
-                    "preview/"
-                            + com.lowdragmc.entitystudio.core.io.AssetNames.asciiPath(
-                                    file.getName(), file.getAbsolutePath()));
+                    EntityStudio.MODID, "preview/" + AssetNames.asciiPath(file.getName(), file.getAbsolutePath()));
             Minecraft.getInstance().getTextureManager().register(location, new DynamicTexture(image));
             return location;
         } catch (Exception e) {
@@ -112,7 +110,7 @@ public final class ESTextureCache {
         File cacheRoot = new File(LDLib2.getAssetsDir(), "entitystudio/cache");
         File[] uuidDirs = cacheRoot.listFiles(File::isDirectory);
         if (uuidDirs == null) return null;
-        var stems = com.lowdragmc.entitystudio.core.io.AssetNames.fileCandidates(textureName);
+        var stems = AssetNames.fileCandidates(textureName);
         for (File uuidDir : uuidDirs) {
             File texturesDir = new File(uuidDir, "textures");
             for (String stem : stems) {

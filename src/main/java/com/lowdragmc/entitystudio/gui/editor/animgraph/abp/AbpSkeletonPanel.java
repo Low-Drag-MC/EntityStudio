@@ -20,9 +20,11 @@ import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import javax.annotation.Nonnull;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -176,7 +178,7 @@ public class AbpSkeletonPanel extends UIElement {
             // read the name as already selected and toggled it straight back off. The table
             // therefore lit up for one frame and went out, and the same rebuild-inside-a-click was
             // what threw "Cannot add the same child twice".
-            if (!java.util.Objects.equals(selectedProfile, tintedBy)) {
+            if (!Objects.equals(selectedProfile, tintedBy)) {
                 tintedBy = selectedProfile;
                 bones.invalidateRows();
             }
@@ -235,7 +237,7 @@ public class AbpSkeletonPanel extends UIElement {
             if (selectedProfile != null && profileRoot != null) {
                 for (ProfileNode node : profileRoot.getChildren()) {
                     if (selectedProfile.equals(node.getKey())) {
-                        profiles.setSelected(java.util.List.of(node), false);
+                        profiles.setSelected(List.of(node), false);
                     }
                 }
             }
@@ -350,7 +352,7 @@ public class AbpSkeletonPanel extends UIElement {
         }
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
         menu.leaf(Icons.COPY, labelKey, () -> {
-            net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(text);
+            Minecraft.getInstance().keyboardHandler.setClipboard(text);
         });
         editor.openMenu(this, x, y, menu);
     }

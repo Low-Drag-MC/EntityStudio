@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.movement.MoveDebug;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -40,8 +41,10 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -128,8 +131,8 @@ public class BossFightSyncScenario implements UIScenario {
         volatile int bossId = -1;
         volatile boolean on;
 
-        @net.neoforged.bus.api.SubscribeEvent
-        public void onLevelTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event) {
+        @SubscribeEvent
+        public void onLevelTick(LevelTickEvent.Post event) {
             if (!on || event.getLevel().isClientSide || bossId < 0) {
                 return;
             }
@@ -264,7 +267,7 @@ public class BossFightSyncScenario implements UIScenario {
             return mover != null && mover.isInterpolating();
         });
         s.step("the fight starts", ctx -> {
-            com.lowdragmc.entitystudio.runtime.movement.MoveDebug.reset();
+            MoveDebug.reset();
             TRAIL.at.clear();
             TRAIL.bossId = ctx.<Integer>get(BOSS);
             TRAIL.on = true;
@@ -302,7 +305,7 @@ public class BossFightSyncScenario implements UIScenario {
         // different places. With each end resolving its own, ninety seconds of this fight drew 136 of them; with the
         // client's targets on its request, 13; with only the client aiming, none
         s.check("hardly a correction for facing her differently", ctx -> {
-            int facing = com.lowdragmc.entitystudio.runtime.movement.MoveDebug.facingCorrections();
+            int facing = MoveDebug.facingCorrections();
             ctx.log("corrections blamed on the facing: " + facing);
             return facing <= MAX_FACING_CORRECTIONS;
         });

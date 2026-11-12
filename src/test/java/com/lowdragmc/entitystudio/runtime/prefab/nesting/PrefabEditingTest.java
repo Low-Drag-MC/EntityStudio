@@ -14,11 +14,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -116,7 +112,7 @@ class PrefabEditingTest {
 
     private final Map<ResourceLocation, CompoundTag> files = new HashMap<>();
     /** Prefabs that are there and cannot be read — damaged, or from a newer build. */
-    private final java.util.Set<ResourceLocation> unreadable = new java.util.HashSet<>();
+    private final Set<ResourceLocation> unreadable = new HashSet<>();
 
     private PrefabTemplates templates;
     private PrefabUtility.Library library;
@@ -160,8 +156,8 @@ class PrefabEditingTest {
             }
 
             @Override
-            public java.util.Collection<ResourceLocation> list() {
-                java.util.Set<ResourceLocation> all = new java.util.LinkedHashSet<>(files.keySet());
+            public Collection<ResourceLocation> list() {
+                Set<ResourceLocation> all = new LinkedHashSet<>(files.keySet());
                 all.addAll(unreadable);
                 return all;
             }

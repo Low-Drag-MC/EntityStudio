@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph.expr;
 
+import org.jetbrains.annotations.Nullable;
+
 /**
  * A straight-line (branchless) register program over floats — the compiled form of an
  * expression-node island (value pins) or a transition-rule graph. Bool is 0/1; ints are
@@ -160,7 +162,7 @@ public final class ExprProgram {
      * its prior content is irrelevant. {@code host} is handed to any {@link NativeFunction} the
      * program calls.
      */
-    public float run(float[] params, float[] ctx, float[] regs, @org.jetbrains.annotations.Nullable Object host) {
+    public float run(float[] params, float[] ctx, float[] regs, @Nullable Object host) {
         for (int i = 0; i < ops.length; i += 4) {
             int op = ops[i];
             int a = ops[i + 1];
@@ -246,13 +248,7 @@ public final class ExprProgram {
      *
      * @param out where to copy {@link #resultWidth} floats; must have room from {@code outOffset}
      */
-    public void runInto(
-            float[] params,
-            float[] ctx,
-            float[] regs,
-            @org.jetbrains.annotations.Nullable Object host,
-            float[] out,
-            int outOffset) {
+    public void runInto(float[] params, float[] ctx, float[] regs, @Nullable Object host, float[] out, int outOffset) {
         run(params, ctx, regs, host);
         System.arraycopy(regs, resultReg, out, outOffset, resultWidth);
     }

@@ -28,6 +28,7 @@ import com.lowdragmc.minebox3d.mc.sync.SyncedRiders;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.BoxSweep;
+import com.lowdragmc.minebox3d.physics.Shape;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
@@ -38,6 +39,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3d;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
@@ -334,7 +336,7 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
                 scratch.sweep)) {
             return;
         }
-        com.lowdragmc.minebox3d.physics.Shape shape = scratch.sweep.shape();
+        Shape shape = scratch.sweep.shape();
         if (shape == null || scratch.sweep.normal(scratch.normal).dot(up) < OrientedMover.WALKABLE_COSINE) {
             return;
         }
@@ -354,7 +356,7 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
         final OrientedBox box = new OrientedBox();
         final Quaternionf frame = new Quaternionf();
         final Quaternionf rotation = new Quaternionf();
-        final org.joml.Matrix3d axes = new org.joml.Matrix3d();
+        final Matrix3d axes = new Matrix3d();
         final Vector3f normal = new Vector3f();
         final BoxSweep sweep = new BoxSweep();
     }
@@ -424,8 +426,8 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
             if (!body.isValid()) {
                 return false;
             }
-            return com.lowdragmc.minebox3d.mc.sync.SyncedBodies.isReplica(body)
-                    ? com.lowdragmc.minebox3d.mc.sync.SyncedBodies.isDynamicOnServer(body)
+            return SyncedBodies.isReplica(body)
+                    ? SyncedBodies.isDynamicOnServer(body)
                     : body.type() == BodyType.DYNAMIC;
         }
 

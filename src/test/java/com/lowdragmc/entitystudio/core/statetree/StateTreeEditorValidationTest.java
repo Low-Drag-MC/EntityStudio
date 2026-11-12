@@ -10,10 +10,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOpsTest.Sink;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -161,12 +158,12 @@ class StateTreeEditorValidationTest {
         StateTreeEditorState a = find(data, "A");
         a.parameters.add(
                 "Waits", new StateTreePropertyType(List.class, int.class, StateTreePropertyType.Container.LIST));
-        a.parameters.set("Waits", new java.util.ArrayList<>(List.of(1, 2, 3)));
+        a.parameters.set("Waits", new ArrayList<>(List.of(1, 2, 3)));
         data.addPropertyBinding(value(data), PropertyBindingPath.parse(a.parametersId, "Waits[2]"));
         data.addPropertyBinding(value(data), PropertyBindingPath.parse(a.parametersId, "Waits[1]"));
         StateTreeEditorValidation.validate(data);
         assertEquals(2, data.bindings.size(), "three elements: both kept");
-        a.parameters.set("Waits", new java.util.ArrayList<>(List.of(1, 2)));
+        a.parameters.set("Waits", new ArrayList<>(List.of(1, 2)));
         StateTreeEditorValidation.validate(data);
         assertEquals(
                 List.of("Waits[1]"),

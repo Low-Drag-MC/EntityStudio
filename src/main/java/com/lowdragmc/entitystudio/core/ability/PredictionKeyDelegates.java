@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.ability;
 
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -93,7 +94,7 @@ public final class PredictionKeyDelegates {
                 action.run();
             } catch (Exception | LinkageError e) {
                 StackTraceElement[] at = e.getStackTrace();
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "prediction-callback-threw-" + e.getClass().getName() + "@"
                                 + (at.length == 0 ? "?" : at[0].toString()),
                         e,

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.navigation.follow;
 
 import com.lowdragmc.entitystudio.core.navigation.NavLinkCustom;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jetbrains.annotations.Nullable;
 
@@ -475,7 +476,7 @@ public final class PathFollower {
                 link.onLinkMoveFinished(linkUser);
             } catch (RuntimeException e) {
                 // its own mistake: the body goes on all the same
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "nav-link-finished-" + link.getClass().getName(),
                         "[es] navigation link {} threw on being told a body is done with it: {}",
                         link,
@@ -507,7 +508,7 @@ public final class PathFollower {
         try {
             moves = link.onLinkMoveStarted(linkUser, path.x(segmentEnd), path.y(segmentEnd), path.z(segmentEnd));
         } catch (RuntimeException e) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "nav-link-started-" + link.getClass().getName(),
                     "[es] navigation link {} threw on a body coming to it; walked across as a simple one: {}",
                     link,

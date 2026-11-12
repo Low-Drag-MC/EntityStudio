@@ -3,47 +3,59 @@ package com.lowdragmc.entitystudio.test.gametest;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.ability.AbilityDef;
-import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
-import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
-import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
-import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
-import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
-import com.lowdragmc.entitystudio.core.attributes.ModOp;
-import com.lowdragmc.entitystudio.core.effects.EffectComponents;
-import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
-import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.ability.*;
+import com.lowdragmc.entitystudio.core.attributes.*;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.effects.*;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.gui.editor.ability.AbilityDocument;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitAttributeChangeTask;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagAddedTask;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagRemovedTask;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
-import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.*;
+import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEvents;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.list.ListGetNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
+import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
@@ -113,13 +125,13 @@ public class AbilityGameTest {
     private static final String PAST_BROKEN_MARK_REF = "estest:ability_past_broken";
 
     static {
-        AttributeSets.define(com.lowdragmc.entitystudio.core.attributes.AttributeSetDef.of(
+        AttributeSets.define(AttributeSetDef.of(
                 MARK_SET,
-                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_ENDS, 0f, 0f),
-                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_CANCELLATIONS, 0f, 0f),
-                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_EVENTS, 0f, 0f),
-                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_AFTER_END, 0f, 0f),
-                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_PAST_BROKEN, 0f, 0f)));
+                AttributeDef.atLeast(MARK_ENDS, 0f, 0f),
+                AttributeDef.atLeast(MARK_CANCELLATIONS, 0f, 0f),
+                AttributeDef.atLeast(MARK_EVENTS, 0f, 0f),
+                AttributeDef.atLeast(MARK_AFTER_END, 0f, 0f),
+                AttributeDef.atLeast(MARK_PAST_BROKEN, 0f, 0f)));
     }
 
     private static EffectDef damageOne() {
@@ -166,11 +178,9 @@ public class AbilityGameTest {
                                 ModOp.ADD_BASE,
                                 EffectMagnitude.scalable(
                                         -1f,
-                                        new com.lowdragmc.entitystudio.core.clip.ClipCurve(
-                                                "level",
-                                                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                                                new float[] {1f, 5f},
-                                                new float[] {1f, 5f}))));
+                                        new ClipCurve(
+                                                "level", Interpolation.LINEAR, new float[] {1f, 5f}, new float[] {1f, 5f
+                                                }))));
             case COST_REF -> costFive();
             case ARMOUR_COST_REF ->
                 EffectDef.instant(ARMOUR_COST_REF, EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f));
@@ -201,8 +211,7 @@ public class AbilityGameTest {
         // only CHECKS the gates, and this is what pays them.
         NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(200, 0));
         wire(model, activate, "next", commit, "trigger");
-        NodeModel paid =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(400, 0));
+        NodeModel paid = addNode(model, BranchNode.class, new Vector2f(400, 0));
         wire(model, commit, MemberNodes.RESULT, paid, "cond");
         wire(model, commit, "next", paid, "in");
 
@@ -237,8 +246,7 @@ public class AbilityGameTest {
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(300, 400));
         setInputConstant(mark, EFFECT_CLASS_PIN, END_MARK_REF);
         wire(model, ended, "next", mark, "trigger");
-        NodeModel branch =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 400));
+        NodeModel branch = addNode(model, BranchNode.class, new Vector2f(600, 400));
         wire(model, ended, "wasCancelled", branch, "cond");
         wire(model, mark, "next", branch, "in");
         NodeModel cancelled = addApplyEffectToSelf(model, new Vector2f(900, 400));
@@ -251,11 +259,7 @@ public class AbilityGameTest {
         return AbilityDef.of(SWING_REF, abilityGraph(castSeconds, endItself));
     }
 
-    private record Fixture(
-            net.minecraft.world.entity.Entity pig,
-            ScriptComponent script,
-            AbilitySystemComponent system,
-            AbilityDef ability) {}
+    private record Fixture(Entity pig, ScriptComponent script, AbilitySystemComponent system, AbilityDef ability) {}
 
     private static Fixture fixture(GameTestHelper helper, boolean endItself) {
         return fixture(helper, 0f, endItself);
@@ -274,8 +278,7 @@ public class AbilityGameTest {
     }
 
     private static final AbilitySettings PER_ACTOR = AbilitySettings.NONE.withNet(
-            com.lowdragmc.entitystudio.core.ability.AbilityNetSettings.DEFAULT.withInstancingPolicy(
-                    com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_ACTOR));
+            AbilityNetSettings.DEFAULT.withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR));
 
     /** The same body and library, with an ability whose graph the caller drew. */
     private static Fixture fixtureWith(GameTestHelper helper, CompoundTag graph) {
@@ -292,7 +295,7 @@ public class AbilityGameTest {
                 ref -> SWING_REF.equals(ref) ? ability : null);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
             AbilitySystemComponent system = new AbilitySystemComponent();
-            system.setAttributeSets(java.util.List.of(AttributeSets.VITALS, AttributeSets.COMBAT, MARK_SET));
+            system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, MARK_SET));
             root.addComponent(system);
             ScriptComponent scripted = new ScriptComponent();
             scripted.setScriptRef(SCRIPT_REF);
@@ -306,7 +309,7 @@ public class AbilityGameTest {
                 ability);
     }
 
-    private static void ticks(net.minecraft.world.entity.Entity pig, int times) {
+    private static void ticks(Entity pig, int times) {
         for (int i = 0; i < times; i++) {
             frameThenTick(pig);
         }
@@ -498,7 +501,7 @@ public class AbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAbilityGraphSurvivesBeingSavedAndLoaded(GameTestHelper helper) {
         CompoundTag saved = abilityGraph(0.5f, true);
-        var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(saved, EsAbilityGraph::new);
+        var runner = EsScriptRunner.of(saved, EsAbilityGraph::new);
         assertTrue(helper, "it loaded", runner != null);
         // OnActivate, Commit, Branch, Delay, ApplyEffect, EndSelf,
         // CustomScriptEvent, ApplyEffect,
@@ -588,9 +591,7 @@ public class AbilityGameTest {
         assertTrue(
                 helper,
                 "which is the tree the entity ticks",
-                f.system.owner().tree()
-                        == com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
-                                f.pig, MoverPrefabs.MOUNT));
+                f.system.owner().tree() == ESEntityRuntime.instance(f.pig, MoverPrefabs.MOUNT));
         assertEq(helper, "with nothing hurt yet", 20f, health(f), EPS);
         assertEq(helper, "and no end yet", 0f, ends(f), EPS);
         // ⚠️ A press during the wind-up is refused — a Per Actor ability's rule, the same as a mashed key's, and the
@@ -803,7 +804,7 @@ public class AbilityGameTest {
         assertTrue(helper, "and no instance is kept for the grant", f.system.primaryInstance(handle) == null);
 
         assertTrue(helper, "one ends", first.end(false));
-        assertTrue(helper, "the other goes on", f.system.activations(handle).equals(java.util.List.of(second)));
+        assertTrue(helper, "the other goes on", f.system.activations(handle).equals(List.of(second)));
         assertTrue(
                 helper,
                 "so the grant is still running",
@@ -968,12 +969,9 @@ public class AbilityGameTest {
         var runner = f.system.primaryInstance(handle).runner();
         var entries = runner.graph().entriesOf(EsAbilityGraphNodes.OnActivate.class);
 
-        runner.execute(
-                com.lowdragmc.entitystudio.runtime.script.ScriptContext.standalone(null, 0f)
-                        .whileLive(() -> false),
-                entries);
+        runner.execute(ScriptContext.standalone(null, 0f).whileLive(() -> false), entries);
         assertTrue(helper, "a run nobody wants any more did nothing", !Boolean.TRUE.equals(runner.variable(SEEN_VAR)));
-        runner.execute(com.lowdragmc.entitystudio.runtime.script.ScriptContext.standalone(null, 0f), entries);
+        runner.execute(ScriptContext.standalone(null, 0f), entries);
         assertTrue(helper, "the same run, wanted, did", Boolean.TRUE.equals(runner.variable(SEEN_VAR)));
         helper.succeed();
     }
@@ -991,7 +989,7 @@ public class AbilityGameTest {
          * and starts the ability again.
          */
         @ScriptCallable
-        public static void pingEndAndRestart(com.lowdragmc.entitystudio.runtime.script.ScriptContext context) {
+        public static void pingEndAndRestart(ScriptContext context) {
             if (context.latent() instanceof AbilityActivation run) {
                 run.callCustomScriptEvent(EVENT_NAME, null);
                 run.end(false);
@@ -1005,8 +1003,8 @@ public class AbilityGameTest {
          * the first run asked for is still waiting when the second one begins.
          */
         @ScriptCallable
-        public static void waitEndAndRestart(com.lowdragmc.entitystudio.runtime.script.LatentInfo latent) {
-            com.lowdragmc.entitystudio.runtime.script.LatentAction done = () -> {};
+        public static void waitEndAndRestart(LatentInfo latent) {
+            LatentAction done = () -> {};
             latent.start(done);
             latent.finish(done);
             if (latent.host() instanceof AbilityActivation run) {
@@ -1017,7 +1015,7 @@ public class AbilityGameTest {
 
         /** Ends the run, starts the ability again, and ends that run — if it is still going — once its start returns. */
         @ScriptCallable
-        public static void restartAndEndAtOnce(com.lowdragmc.entitystudio.runtime.script.ScriptContext context) {
+        public static void restartAndEndAtOnce(ScriptContext context) {
             if (context.latent() instanceof AbilityActivation run) {
                 run.end(false);
                 run.system().tryActivateAbility(run.spec().handle());
@@ -1027,7 +1025,7 @@ public class AbilityGameTest {
 
         /** Ends the run and starts the ability again. */
         @ScriptCallable
-        public static void endAndRestart(com.lowdragmc.entitystudio.runtime.script.ScriptContext context) {
+        public static void endAndRestart(ScriptContext context) {
             if (context.latent() instanceof AbilityActivation run) {
                 run.end(false);
                 run.system().tryActivateAbility(run.spec().handle());
@@ -1036,7 +1034,7 @@ public class AbilityGameTest {
 
         /** Puts {@link #FIRED_INSIDE} on the run's body — told to whatever listens, from inside the run under way. */
         @ScriptCallable
-        public static void holdTag(com.lowdragmc.entitystudio.runtime.script.ScriptContext context) {
+        public static void holdTag(ScriptContext context) {
             if (context.latent() instanceof AbilityActivation run) {
                 run.system().addLooseTag(GameplayTag.of(FIRED_INSIDE));
             }
@@ -1044,8 +1042,8 @@ public class AbilityGameTest {
 
         /** Waits for nothing — its wait finishes as it starts, so its {@code Completed} comes back queued behind the run. */
         @ScriptCallable
-        public static void waitForNothing(com.lowdragmc.entitystudio.runtime.script.LatentInfo latent) {
-            com.lowdragmc.entitystudio.runtime.script.LatentAction done = () -> {};
+        public static void waitForNothing(LatentInfo latent) {
+            LatentAction done = () -> {};
             latent.start(done);
             latent.finish(done);
         }
@@ -1063,21 +1061,20 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel both =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode.class, new Vector2f(240, 0));
+        NodeModel both = addNode(model, SequenceNode.class, new Vector2f(240, 0));
         wire(model, activate, "next", both, "in");
         NodeModel step = addFunction(model, Probes.class, first, new Vector2f(480, -120));
-        wire(model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(1), step, MemberNodes.TRIGGER);
+        wire(model, both, PortIds.out(1), step, MemberNodes.TRIGGER);
         if ("waitForNothing".equals(first)) {
             NodeModel mark = addApplyEffectToSelf(model, new Vector2f(720, -120));
             setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
             wire(model, step, MemberNodes.COMPLETED, mark, "trigger");
         }
         if (thenBreak) {
-            wire(model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(2), brokenBranch(model, 720, 120), "in");
+            wire(model, both, PortIds.out(2), brokenBranch(model, 720, 120), "in");
         } else {
             NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(480, 120));
-            wire(model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(2), end, "trigger");
+            wire(model, both, PortIds.out(2), end, "trigger");
         }
         NodeModel ping = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 400));
         setOption(ping, "name", EVENT_NAME);
@@ -1286,10 +1283,8 @@ public class AbilityGameTest {
      * @return the branch, to wire an exec pin into
      */
     private static NodeModel brokenBranch(CustomGraphModelImpl model, float x, float y) {
-        NodeModel first = addNode(
-                model, com.lowdragmc.kilagraph.blueprint.nodes.list.ListGetNode.class, new Vector2f(x - 240, y + 160));
-        setOption(
-                first, "type", com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.BOOL.getIdentification());
+        NodeModel first = addNode(model, ListGetNode.class, new Vector2f(x - 240, y + 160));
+        setOption(first, "type", TypeHandles.BOOL.getIdentification());
         NodeModel branch = addNode(model, BranchNode.class, new Vector2f(x, y));
         wire(model, first, "value", branch, "cond");
         NodeModel past = addApplyEffectToSelf(model, new Vector2f(x + 240, y));
@@ -1415,11 +1410,9 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel asked = addNode(model, EsAbilityGraphNodes.ShouldRespondToEvent.class, new Vector2f(0, 400));
-        NodeModel event = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak(
-                model, GameplayEventData.class, new Vector2f(0, 560));
+        NodeModel event = GraphAuthoring.addBreak(model, GameplayEventData.class, new Vector2f(0, 560));
         wire(model, asked, "payload", event, MemberNodes.STRUCT);
-        NodeModel small = addNode(
-                model, com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode.class, new Vector2f(240, 560));
+        NodeModel small = addNode(model, LessThanNode.class, new Vector2f(240, 560));
         wire(model, event, "eventMagnitude", small, "a");
         setInputConstant(small, "b", 1f);
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(240, 400));
@@ -1491,7 +1484,7 @@ public class AbilityGameTest {
         assertTrue(
                 helper,
                 "said on this side, for this definition of it",
-                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("graph-flow-threw-server-" + f.ability.id() + "#"
+                WarnOnce.saidAny("graph-flow-threw-server-" + f.ability.id() + "#"
                         + Integer.toHexString(
                                 System.identityHashCode(f.system.ability(handle).def())) + "-"));
         // which lost only that flow, not the runner: what follows runs on it
@@ -1587,7 +1580,7 @@ public class AbilityGameTest {
                         null,
                         "",
                         "")
-                .withTriggers(java.util.List.of(AbilityTrigger.onTagAdded(self)))
+                .withTriggers(List.of(AbilityTrigger.onTagAdded(self)))
                 .withNet(PER_ACTOR.net().withRetriggerInstancedAbility(true));
         Fixture f = fixtureWith(helper, abilityGraph(0f, false), settings);
         ticks(f.pig, 2);
@@ -1605,23 +1598,20 @@ public class AbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theInstancingPolicyIsSaved(GameTestHelper helper) {
-        CompoundTag written = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.writeSettings(PER_ACTOR);
-        AbilitySettings back = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.readSettings(written);
+        CompoundTag written = AbilityCodec.writeSettings(PER_ACTOR);
+        AbilitySettings back = AbilityCodec.readSettings(written);
         assertTrue(helper, "⭐ it came back", back.net().instancedPerActor() && back.equals(PER_ACTOR));
         assertEq(
                 helper,
                 "by name",
                 "INSTANCED_PER_ACTOR",
                 written.getCompound("net").getString("instancing"));
-        CompoundTag bare = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.writeSettings(AbilitySettings.NONE);
+        CompoundTag bare = AbilityCodec.writeSettings(AbilitySettings.NONE);
         assertTrue(helper, "the default writes nothing", !bare.contains("net"));
         assertTrue(
                 helper,
                 "and reads back as Unreal's default, Per Execution",
-                com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.readSettings(bare)
-                                .net()
-                                .instancingPolicy()
-                        == com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_EXECUTION);
+                AbilityCodec.readSettings(bare).net().instancingPolicy() == InstancingPolicy.INSTANCED_PER_EXECUTION);
         helper.succeed();
     }
 
@@ -1651,7 +1641,7 @@ public class AbilityGameTest {
                         new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY, source))
                 .withTargetRequirements(
                         new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY, target));
-        var document = new com.lowdragmc.entitystudio.gui.editor.ability.AbilityDocument();
+        var document = new AbilityDocument();
         document.setSettings(authored);
         AbilitySettings saved = document.toSettings();
         assertTrue(
@@ -1676,9 +1666,7 @@ public class AbilityGameTest {
         Fixture f = fixtureWith(
                 helper,
                 abilityGraph(0f, false),
-                AbilitySettings.NONE.withNet(
-                        com.lowdragmc.entitystudio.core.ability.AbilityNetSettings.DEFAULT
-                                .withRetriggerInstancedAbility(true)));
+                AbilitySettings.NONE.withNet(AbilityNetSettings.DEFAULT.withRetriggerInstancedAbility(true)));
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
 
@@ -1709,8 +1697,7 @@ public class AbilityGameTest {
     private static EffectDef cooldown() {
         return EffectDef.builder(COOLDOWN_REF)
                 .lasting(2f)
-                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantTagsToTarget(
-                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(ON_COOLDOWN)))
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(ON_COOLDOWN)))
                 .build();
     }
 
@@ -1725,14 +1712,12 @@ public class AbilityGameTest {
     private static AbilitySettings gates(
             String cost, String cooldown, String require, String ignore, String owned, String cancel, String block) {
         return AbilitySettings.of(
-                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(SWING_TAG),
-                new com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements(
-                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(require),
-                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(ignore),
-                        null),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(owned),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(cancel),
-                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(block),
+                GameplayTagContainer.parse(SWING_TAG),
+                new GameplayTagRequirements(
+                        GameplayTagContainer.parse(require), GameplayTagContainer.parse(ignore), null),
+                GameplayTagContainer.parse(owned),
+                GameplayTagContainer.parse(cancel),
+                GameplayTagContainer.parse(block),
                 cost,
                 cooldown);
     }
@@ -1785,14 +1770,14 @@ public class AbilityGameTest {
         Fixture f = fixture(helper, true);
         ticks(f.pig, 2);
         AbilitySettings twoCosts = new AbilitySettings(
-                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(SWING_TAG),
+                GameplayTagContainer.parse(SWING_TAG),
                 null,
                 null,
                 null,
                 null,
                 COST_REF,
                 "",
-                java.util.List.of(ARMOUR_COST_REF),
+                List.of(ARMOUR_COST_REF),
                 null);
         int handle = f.system.grantAbility(gated(twoCosts), 1);
 
@@ -1867,8 +1852,7 @@ public class AbilityGameTest {
         wire(model, activate, "next", wait, "trigger");
         NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(400, 0));
         wire(model, wait, "completed", commit, "trigger");
-        NodeModel paid =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 0));
+        NodeModel paid = addNode(model, BranchNode.class, new Vector2f(600, 0));
         wire(model, commit, MemberNodes.RESULT, paid, "cond");
         wire(model, commit, "next", paid, "in");
         NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(800, 0));
@@ -1901,18 +1885,12 @@ public class AbilityGameTest {
 
         assertTrue(helper, "the first swing goes", f.system.tryActivateAbility(handle));
         assertEq(helper, "and took a health", 19f, health(f), EPS);
-        assertTrue(
-                helper,
-                "the cooldown effect is on the body",
-                f.system.hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(ON_COOLDOWN)));
+        assertTrue(helper, "the cooldown effect is on the body", f.system.hasTag(GameplayTag.of(ON_COOLDOWN)));
         assertTrue(helper, "so the second is refused", !f.system.tryActivateAbility(handle));
         assertEq(helper, "with nothing lost to it", 19f, health(f), EPS);
 
         ticks(f.pig, 45); // the 2 s cooldown effect runs out
-        assertTrue(
-                helper,
-                "the tag went with the effect",
-                !f.system.hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(ON_COOLDOWN)));
+        assertTrue(helper, "the tag went with the effect", !f.system.hasTag(GameplayTag.of(ON_COOLDOWN)));
         assertTrue(helper, "and it swings again", f.system.tryActivateAbility(handle));
         assertEq(helper, "for a second health", 18f, health(f), EPS);
         helper.succeed();
@@ -1931,11 +1909,11 @@ public class AbilityGameTest {
         int handle = f.system.grantAbility(gated(gates("", "", "equipped.sword", CASTING, "", "", "")), 1);
 
         assertTrue(helper, "without the sword it is refused", !f.system.tryActivateAbility(handle));
-        f.system.addLooseTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("equipped.sword"));
+        f.system.addLooseTag(GameplayTag.of("equipped.sword"));
         assertTrue(helper, "with it, it goes", f.system.tryActivateAbility(handle));
         assertEq(helper, "taking a health", 19f, health(f), EPS);
 
-        f.system.addLooseTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CASTING));
+        f.system.addLooseTag(GameplayTag.of(CASTING));
         assertTrue(helper, "and a blocked tag stops it even with the sword", !f.system.tryActivateAbility(handle));
         assertEq(helper, "with nothing lost to it", 19f, health(f), EPS);
         helper.succeed();
@@ -1957,7 +1935,7 @@ public class AbilityGameTest {
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(gated(0.5f, gates("", "", "", "", CASTING, "", "")), 1);
 
-        var casting = com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CASTING);
+        var casting = GameplayTag.of(CASTING);
         assertTrue(helper, "nothing is casting yet", !f.system.hasTag(casting));
         f.system.tryActivateAbility(handle);
         ticks(f.pig, 2);
@@ -2004,10 +1982,7 @@ public class AbilityGameTest {
                 0f,
                 f.system.attribute(MARK_AFTER_END),
                 EPS);
-        assertTrue(
-                helper,
-                "and nothing is left holding it",
-                !f.system.hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CASTING)));
+        assertTrue(helper, "and nothing is left holding it", !f.system.hasTag(GameplayTag.of(CASTING)));
         helper.succeed();
     }
 
@@ -2021,8 +1996,7 @@ public class AbilityGameTest {
         NodeModel stillCasting =
                 addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag", new Vector2f(200, 150));
         setInputConstant(stillCasting, "tagToCheck", CASTING);
-        NodeModel after =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(400, 0));
+        NodeModel after = addNode(model, BranchNode.class, new Vector2f(400, 0));
         wire(model, end, "next", after, "in");
         wire(model, stillCasting, MemberNodes.RESULT, after, "cond");
         NodeModel afterMark = addApplyEffectToSelf(model, new Vector2f(600, 0));
@@ -2033,8 +2007,7 @@ public class AbilityGameTest {
         NodeModel casting =
                 addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag", new Vector2f(200, 550));
         setInputConstant(casting, "tagToCheck", CASTING);
-        NodeModel during =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(400, 400));
+        NodeModel during = addNode(model, BranchNode.class, new Vector2f(400, 400));
         wire(model, ended, "next", during, "in");
         wire(model, casting, MemberNodes.RESULT, during, "cond");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(600, 400));
@@ -2127,9 +2100,8 @@ public class AbilityGameTest {
                 "swing",
                 "swing",
                 1f,
-                java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSection("A", 0f)),
-                new com.lowdragmc.entitystudio.core.montage.MontageBlend(
-                        0.1f, com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""),
+                List.of(new MontageSection("A", 0f)),
+                new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
                 true);
         var assets = withAbilities(
                 withEffects(
@@ -2143,7 +2115,7 @@ public class AbilityGameTest {
                 ref -> null);
         var component = giveBlueprint(pig, montageSlotBlueprint("idle"), assets, root -> {
             AbilitySystemComponent system = new AbilitySystemComponent();
-            system.setAttributeSets(java.util.List.of(AttributeSets.VITALS, AttributeSets.COMBAT, MARK_SET));
+            system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, MARK_SET));
             root.addComponent(system);
             root.addComponent(new ScriptComponent());
         });
@@ -2237,11 +2209,7 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel play = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask.class,
-                "playMontageAndWait",
-                new Vector2f(300, 0));
+        NodeModel play = addFunction(model, PlayMontageAndWaitTask.class, "playMontageAndWait", new Vector2f(300, 0));
         setInputConstant(play, "montageToPlay", MONTAGE_REF);
         setInputConstant(play, "stopWhenAbilityEnds", stopWhenAbilityEnds);
         wire(model, activate, "next", play, "trigger");
@@ -2257,10 +2225,7 @@ public class AbilityGameTest {
     private static boolean playing(Fixture f) {
         var blueprint = f.system.owner() == null
                 ? null
-                : f.system
-                        .owner()
-                        .getComponentInChildren(
-                                com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
+                : f.system.owner().getComponentInChildren(AnimationBlueprintComponent.class);
         return blueprint != null && !blueprint.montages().instances().isEmpty();
     }
 
@@ -2353,11 +2318,7 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel play = addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask.class,
-                "playMontageAndWait",
-                new Vector2f(300, 0));
+        NodeModel play = addFunction(model, PlayMontageAndWaitTask.class, "playMontageAndWait", new Vector2f(300, 0));
         setInputConstant(play, "montageToPlay", "file(./ldlib2/assets/entitystudio/montages/nowhere.es_montage.nbt)");
         wire(model, activate, "next", play, "trigger");
         NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(600, 0));
@@ -2457,23 +2418,22 @@ public class AbilityGameTest {
     public static void oneEffectReachesEveryBodyTheAimNames(GameTestHelper helper) {
         Fixture f = fixture(helper, true);
         ticks(f.pig, 2);
-        var crowd = new java.util.ArrayList<net.minecraft.world.entity.Entity>();
+        var crowd = new ArrayList<Entity>();
         for (int i = 0; i < 3; i++) {
             crowd.add(withPlayerHealth(pig(helper, new BlockPos(3 + i, 2, 3))));
         }
         ticks(f.pig, 2);
         float[] before = new float[crowd.size()];
         for (int i = 0; i < crowd.size(); i++) {
-            before[i] = ((net.minecraft.world.entity.LivingEntity) crowd.get(i)).getHealth();
+            before[i] = ((LivingEntity) crowd.get(i)).getHealth();
         }
         float casterBefore = health(f);
 
         // ⚠️ The caster is IN the list, and Unreal applies to whatever the list names — leaving yourself
         // out is Filter Target Data with No Self (GameplayAbilityTargetDataFilter.h:34–61)
-        var aimed = new java.util.ArrayList<>(crowd);
+        var aimed = new ArrayList<>(crowd);
         aimed.add(f.pig);
-        var handle = com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.fromActors(aimed, false)
-                .filter(com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter.noSelf(f.pig));
+        var handle = TargetDataHandle.fromActors(aimed, false).filter(TargetDataFilter.noSelf(f.pig));
         int applied = f.system.applyEffectToTargets(handle, effect(DAMAGE_REF), 1);
         ticks(f.pig, 2);
 
@@ -2481,16 +2441,13 @@ public class AbilityGameTest {
         for (int i = 0; i < crowd.size(); i++) {
             assertTrue(
                     helper,
-                    "body " + i + " took damage: "
-                            + ((net.minecraft.world.entity.LivingEntity) crowd.get(i)).getHealth() + " was "
-                            + before[i],
-                    ((net.minecraft.world.entity.LivingEntity) crowd.get(i)).getHealth() < before[i] - 0.01f);
+                    "body " + i + " took damage: " + ((LivingEntity) crowd.get(i)).getHealth() + " was " + before[i],
+                    ((LivingEntity) crowd.get(i)).getHealth() < before[i] - 0.01f);
         }
         assertEq(helper, "⚠️ and the caster is untouched — filtered out", casterBefore, health(f), EPS);
 
         // and unfiltered it is not skipped, as Unreal's ApplyGameplayEffectSpec does not skip it
-        int self = f.system.applyEffectToTargets(
-                com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.fromActor(f.pig), effect(DAMAGE_REF), 1);
+        int self = f.system.applyEffectToTargets(TargetDataHandle.fromActor(f.pig), effect(DAMAGE_REF), 1);
         ticks(f.pig, 2);
         assertEq(helper, "a caster in the list on purpose takes it", 1f, self, EPS);
         assertTrue(helper, "and loses health: " + health(f), health(f) < casterBefore - 0.01f);
@@ -2533,19 +2490,15 @@ public class AbilityGameTest {
                         ModOp.ADD_BASE,
                         EffectMagnitude.fromAttribute(
                                 -0.5f,
-                                new com.lowdragmc.entitystudio.core.effects.AttributeCapture(
-                                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(
-                                                AttributeSets.HEALTH),
-                                        com.lowdragmc.entitystudio.core.effects.AttributeCapture.Side.TARGET,
-                                        com.lowdragmc.entitystudio.core.effects.AttributeCapture.Calculation.MAGNITUDE,
+                                new AttributeCapture(
+                                        AttributeRef.of(AttributeSets.HEALTH),
+                                        AttributeCapture.Side.TARGET,
+                                        AttributeCapture.Calculation.MAGNITUDE,
                                         true),
                                 0f,
                                 0f)));
         f.system.applyEffectToTargets(
-                com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.fromActors(
-                        java.util.List.of(weak.pig, tough.pig), false),
-                proportional,
-                1);
+                TargetDataHandle.fromActors(List.of(weak.pig, tough.pig), false), proportional, 1);
         ticks(f.pig, 2);
 
         float weakLost = weakHealth - weak.system.attribute(AttributeSets.HEALTH);
@@ -2590,18 +2543,17 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel both =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode.class, new Vector2f(200, 0));
+        NodeModel both = addNode(model, SequenceNode.class, new Vector2f(200, 0));
         wire(model, activate, "next", both, "in");
         NodeModel first = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(400, -120));
         setInputConstant(first, "eventTag", EVENT_TAG);
-        wire(model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(1), first, "trigger");
+        wire(model, both, PortIds.out(1), first, "trigger");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(600, -120));
         setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
         wire(model, first, "eventReceived", mark, "trigger");
         NodeModel second = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(400, 120));
         setInputConstant(second, "eventTag", EVENT_TAG);
-        wire(model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(2), second, "trigger");
+        wire(model, both, PortIds.out(2), second, "trigger");
         NodeModel restart = addFunction(model, Probes.class, "endAndRestart", new Vector2f(600, 120));
         wire(model, second, "eventReceived", restart, MemberNodes.TRIGGER);
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -2632,24 +2584,20 @@ public class AbilityGameTest {
     }
 
     /** The delegate {@link #PULSE} is raised on, one for each body — broadcast from outside any run. */
-    private static final java.util.Map<
-                    AbilitySystemComponent, com.lowdragmc.entitystudio.core.util.MulticastDelegate<Object>>
-            PULSE_ON = new java.util.WeakHashMap<>();
+    private static final Map<AbilitySystemComponent, MulticastDelegate<Object>> PULSE_ON = new WeakHashMap<>();
 
     /** An event on a delegate of the test's own, heard on the body's ability system. Its text is Tag Changed's. */
-    private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> PULSE =
-            com.lowdragmc.entitystudio.runtime.event.ESEvent.builder(
-                            "estest:ability_pulse",
-                            AbilitySystemComponent.ON_TAG_CHANGED.label(),
-                            AbilitySystemComponent.class,
-                            Object.class)
-                    .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
-                    .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
-                    .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
-                    .delegate(system -> PULSE_ON.computeIfAbsent(
-                            system, s -> new com.lowdragmc.entitystudio.core.util.MulticastDelegate<>()))
-                    .locator(AbilitySystemComponent.ON_TAG_CHANGED.locator())
-                    .build();
+    private static final ESEvent<AbilitySystemComponent, Object> PULSE = ESEvent.builder(
+                    "estest:ability_pulse",
+                    AbilitySystemComponent.ON_TAG_CHANGED.label(),
+                    AbilitySystemComponent.class,
+                    Object.class)
+            .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
+            .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
+            .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
+            .delegate(system -> PULSE_ON.computeIfAbsent(system, s -> new MulticastDelegate<>()))
+            .locator(AbilitySystemComponent.ON_TAG_CHANGED.locator())
+            .build();
 
     /**
      * <pre>
@@ -2675,11 +2623,7 @@ public class AbilityGameTest {
         wire(model, restarts, "next", marks, "trigger");
         NodeModel restart = addFunction(model, Probes.class, "endAndRestart", new Vector2f(720, 200));
         if (unbindFirst) {
-            NodeModel unbindAll = addFunction(
-                    model,
-                    com.lowdragmc.entitystudio.runtime.script.BoundEvents.class,
-                    "unbindAllEvents",
-                    new Vector2f(480, 200));
+            NodeModel unbindAll = addFunction(model, BoundEvents.class, "unbindAllEvents", new Vector2f(480, 200));
             setInputConstant(unbindAll, "event", PULSE.id());
             wire(model, restarts, EsDelegateNodes.ON_FIRED, unbindAll, MemberNodes.TRIGGER);
             wire(model, unbindAll, MemberNodes.NEXT, restart, MemberNodes.TRIGGER);
@@ -2702,7 +2646,7 @@ public class AbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aBindingLetGoOfWithItsRunRunsNothingOfItsOnFired(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.runtime.event.ESEvents.register(PULSE);
+        ESEvents.register(PULSE);
         Fixture f = fixtureWith(helper, twoBindingsGraph(), PER_ACTOR);
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
@@ -2728,7 +2672,7 @@ public class AbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aBindingUnboundAndLetGoOfWithItsRunRunsNothingOfItsOnFired(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.runtime.event.ESEvents.register(PULSE);
+        ESEvents.register(PULSE);
         Fixture f = fixtureWith(helper, twoBindingsGraph(true), PER_ACTOR);
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
@@ -2781,8 +2725,7 @@ public class AbilityGameTest {
         wire(model, ended, "next", endMark, "trigger");
         // ⚠️ The wasCancelled branch, as abilityGraph has it — without it `cancellations()` reads 0
         // whatever the ability was told, and an assertion about being cancelled could not fail.
-        NodeModel branch =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 400));
+        NodeModel branch = addNode(model, BranchNode.class, new Vector2f(600, 400));
         wire(model, ended, "wasCancelled", branch, "cond");
         wire(model, endMark, "next", branch, "in");
         NodeModel cancelled = addApplyEffectToSelf(model, new Vector2f(900, 400));
@@ -2886,11 +2829,9 @@ public class AbilityGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel event = addFunction(model, AbilityActivation.class, "getTriggeringEventData", new Vector2f(0, 200));
-        NodeModel triggered = addNode(
-                model, com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode.class, new Vector2f(150, 200));
+        NodeModel triggered = addNode(model, NotNullNode.class, new Vector2f(150, 200));
         wire(model, event, MemberNodes.RESULT, triggered, "in");
-        NodeModel branch =
-                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
+        NodeModel branch = addNode(model, BranchNode.class, new Vector2f(300, 0));
         wire(model, activate, "next", branch, "in");
         wire(model, triggered, "out", branch, "cond");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(600, 0));
@@ -2945,13 +2886,9 @@ public class AbilityGameTest {
         wire(model, mark, "next", end, "trigger");
         NodeModel asked = addNode(model, EsAbilityGraphNodes.ShouldRespondToEvent.class, new Vector2f(0, 300));
         if (answers) {
-            NodeModel payload = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak(
-                    model, GameplayEventData.class, new Vector2f(200, 400));
+            NodeModel payload = GraphAuthoring.addBreak(model, GameplayEventData.class, new Vector2f(200, 400));
             wire(model, asked, "payload", payload, MemberNodes.STRUCT);
-            NodeModel big = addNode(
-                    model,
-                    com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class,
-                    new Vector2f(400, 400));
+            NodeModel big = addNode(model, GreaterThanNode.class, new Vector2f(400, 400));
             wire(model, payload, "eventMagnitude", big, "a");
             setInputConstant(big, "b", 1f);
             NodeModel answer = addNode(model, EsAbilityGraphNodes.ReturnNode.class, new Vector2f(600, 300));
@@ -3032,19 +2969,19 @@ public class AbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void theSourceAndTargetTagsAreSaved(GameTestHelper helper) {
         AbilitySettings settings = AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))
-                .withSourceRequirements(new com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements(
+                .withSourceRequirements(new GameplayTagRequirements(
                         GameplayTagContainer.parse("team.red"), GameplayTagContainer.parse("state.disguised"), null))
-                .withTargetRequirements(new com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements(
+                .withTargetRequirements(new GameplayTagRequirements(
                         GameplayTagContainer.parse("state.exposed"), GameplayTagContainer.EMPTY, null));
-        CompoundTag written = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.writeSettings(settings);
-        AbilitySettings back = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.readSettings(written);
+        CompoundTag written = AbilityCodec.writeSettings(settings);
+        AbilitySettings back = AbilityCodec.readSettings(written);
         assertTrue(helper, "⭐ they came back", back.equals(settings));
         assertTrue(
                 helper,
                 "with what each side requires and refuses",
                 back.sourceRequirements().ignore().equals(GameplayTagContainer.parse("state.disguised"))
                         && back.targetRequirements().require().equals(GameplayTagContainer.parse("state.exposed")));
-        CompoundTag bare = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.writeSettings(AbilitySettings.NONE);
+        CompoundTag bare = AbilityCodec.writeSettings(AbilitySettings.NONE);
         assertTrue(helper, "none written when there are none", !bare.contains("source") && !bare.contains("target"));
         helper.succeed();
     }

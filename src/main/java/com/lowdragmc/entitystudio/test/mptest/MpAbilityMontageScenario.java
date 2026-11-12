@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
+import com.lowdragmc.entitystudio.gui.editor.example.AresMoves;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenInput;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
@@ -20,6 +21,7 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
@@ -196,7 +198,7 @@ public class MpAbilityMontageScenario implements MPScenario {
     private static AbilitySpec dodge(AbilitySystemComponent system) {
         for (AbilitySpec spec : system.abilities()) {
             // ⚠️ case aside: a library names an asset by its file, which it writes in lower case
-            if (spec.def().id().toLowerCase(java.util.Locale.ROOT).contains("dodge")) {
+            if (spec.def().id().toLowerCase(Locale.ROOT).contains("dodge")) {
                 return spec;
             }
         }
@@ -205,7 +207,7 @@ public class MpAbilityMontageScenario implements MPScenario {
 
     /** Where {@code name} is among the dodge montage's sections, which is how a link is held. */
     private static int dodgeSection(String name) {
-        return com.lowdragmc.entitystudio.gui.editor.example.AresMoves.DODGE_SECTIONS.indexOf(name);
+        return AresMoves.DODGE_SECTIONS.indexOf(name);
     }
 
     @Nullable

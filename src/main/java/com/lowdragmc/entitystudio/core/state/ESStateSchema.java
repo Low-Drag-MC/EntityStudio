@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.state;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.joml.Vector3f;
 
@@ -293,7 +294,7 @@ public final class ESStateSchema<T> {
 
         private final List<ESStateField<T>> fields = new ArrayList<>();
         /** Set on a {@link #as} view: fields go to the parent instead of to this list. */
-        private java.util.function.Consumer<ESStateField<T>> sink;
+        private Consumer<ESStateField<T>> sink;
 
         private Builder<T> add(ESStateField<T> field) {
             if (sink != null) {

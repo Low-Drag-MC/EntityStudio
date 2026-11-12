@@ -15,6 +15,8 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -320,10 +322,10 @@ class ESObjectTest {
         sword.addChild(gem);
         ESObject placed = place(character, sword);
 
-        var found = character.getComponentsInChildren(Marker.class, new java.util.ArrayList<Marker>());
+        var found = character.getComponentsInChildren(Marker.class, new ArrayList<Marker>());
 
         assertEquals(
-                java.util.List.of(
+                List.of(
                         mine,
                         placed.getComponent(Marker.class),
                         placed.findByName("gem").getComponent(Marker.class)),

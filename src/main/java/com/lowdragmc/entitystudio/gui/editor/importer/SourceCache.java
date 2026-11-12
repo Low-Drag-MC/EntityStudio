@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.render.ESRenderCaches;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -125,13 +128,12 @@ public final class SourceCache {
      */
     public static int checkAll() {
         int[] checked = {0};
-        com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.forEachEntry(
-                com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource.INSTANCE, (name, model) -> {
-                    checked[0]++;
-                    if (!stampMatches(model)) {
-                        ensureParsed(model);
-                    }
-                });
+        AssetLookup.forEachEntry(SourceModelResource.INSTANCE, (name, model) -> {
+            checked[0]++;
+            if (!stampMatches(model)) {
+                ensureParsed(model);
+            }
+        });
         return checked[0];
     }
 
@@ -206,13 +208,13 @@ public final class SourceCache {
             // derived data changed: every render cache is keyed on the identity of a mesh or a
             // texture that has just been rebuilt, so all of them are stale — not only the textures,
             // which is all this dropped before ESRenderCaches gathered them into one call
-            com.lowdragmc.entitystudio.client.render.ESRenderCaches.releaseAll();
+            ESRenderCaches.releaseAll();
         }
         // new/changed files are picked up by the cache providers' own rescan (container-polled) —
         // but a lookup in the next half second would be answered from the index as it was BEFORE
         // this parse (AssetLookup's refresh throttle), and "import, then build from the import" is
         // one command away from here
-        com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.invalidate();
+        AssetLookup.invalidate();
         return issues;
     }
 
@@ -225,7 +227,7 @@ public final class SourceCache {
         }
         // the cache providers drop the deleted folder's entries on their next rescan, which the
         // throttle must not hold off until after whoever deleted this has asked again
-        com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.invalidate();
+        AssetLookup.invalidate();
     }
 
     // ------------------------------------------------------------------

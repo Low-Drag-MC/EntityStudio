@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -41,7 +43,7 @@ public final class EsTypeHandles {
      * toolkit and EntityStudio consumes them. Defining a second handle for the same three floats
      * would produce two pin types that look identical and refuse to connect.
      */
-    public static final TypeHandle VECTOR = com.lowdragmc.kilagraph.graph.type.KGTypeHandles.VEC3;
+    public static final TypeHandle VECTOR = KGTypeHandles.VEC3;
 
     /**
      * The Java binding of a width nothing else claims.
@@ -63,7 +65,7 @@ public final class EsTypeHandles {
 
     /** Class-load trigger; also forces KilaGraph's type registrations. */
     public static void init() {
-        com.lowdragmc.kilagraph.graph.type.KGTypeHandles.init();
+        KGTypeHandles.init();
     }
 
     /**
@@ -104,9 +106,9 @@ public final class EsTypeHandles {
         // same pin type and wire together without anyone arranging it
         TypeHandle shared =
                 switch (type.width()) {
-                    case 2 -> com.lowdragmc.kilagraph.graph.type.KGTypeHandles.VEC2;
-                    case 3 -> com.lowdragmc.kilagraph.graph.type.KGTypeHandles.VEC3;
-                    case 4 -> com.lowdragmc.kilagraph.graph.type.KGTypeHandles.VEC4;
+                    case 2 -> KGTypeHandles.VEC2;
+                    case 3 -> KGTypeHandles.VEC3;
+                    case 4 -> KGTypeHandles.VEC4;
                     default -> null;
                 };
         if (shared != null) {
@@ -177,7 +179,7 @@ public final class EsTypeHandles {
      * Never null for a bound shape: LDLib2 seeds a port's constant from the type's default and then
      * hands it straight to the accessor, which reads fields off it.
      */
-    private static java.util.function.Supplier<Object> defaultFor(int width) {
+    private static Supplier<Object> defaultFor(int width) {
         return switch (width) {
             case 2 -> Vector2f::new;
             case 3 -> Vector3f::new;

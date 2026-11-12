@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
@@ -292,7 +293,7 @@ public final class RigidBodyNodeGameTest {
             assertTrue(helper, "simulating, it holds a world", run.sim.isRunning() && held > 0);
             // what the client's frame driver does every frame, seen or not: five seconds of the world's time pass
             // unevaluated
-            com.lowdragmc.entitystudio.runtime.prefab.FrameTime.advanceWorld(6f);
+            FrameTime.advanceWorld(6f);
             RigidBodySimulation.sweepIdle();
             assertTrue(
                     helper,

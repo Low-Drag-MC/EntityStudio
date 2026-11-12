@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
@@ -37,7 +38,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * "follow the clip") is settled at compile time; a pin can only carry the two the graph can
      * decide between.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private final ValuePin loopPin;
     /**
      * Where the playhead starts — Unreal's {@code StartPosition}, a pin there and here. Read on
@@ -80,7 +81,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
             int clipRefIndex,
             ValuePin playRate,
             LoopMode loopMode,
-            @org.jetbrains.annotations.Nullable ValuePin loopPin,
+            @Nullable ValuePin loopPin,
             ValuePin startPosition,
             int syncGroup,
             SyncRole syncRole,
@@ -179,7 +180,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * <p>⚠️ Changing the variable re-seeds the playhead — a clip swapped under a running one would
      * otherwise come in at whatever second the old one had reached. Unreal reinitialises too.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private Clip clipOf(AnimGraphInstance instance) {
         return clipOf(instance, state(instance));
     }
@@ -188,7 +189,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * The same, for a caller that already has the state — which the per-frame ones do. An ordinary
      * player then costs a field read and a branch here, and touches nothing else.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private Clip clipOf(AnimGraphInstance instance, State s) {
         if (clipRefIndex < 0) {
             return s.clip;
@@ -209,7 +210,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         return s.clip;
     }
 
-    private void resetState(@org.jetbrains.annotations.Nullable AnimGraphInstance instance, State s) {
+    private void resetState(@Nullable AnimGraphInstance instance, State s) {
         s.startPending = instance == null;
         float start = instance == null ? 0f : startPosition.eval(instance);
         s.raw = start;
@@ -440,7 +441,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
                 binding, out, RootMotionSupport.travelInPose(motion, time, new Vector3f()), motion.turnAt(time));
     }
 
-    boolean effectiveLoop(@org.jetbrains.annotations.Nullable AnimGraphInstance instance, Clip clip) {
+    boolean effectiveLoop(@Nullable AnimGraphInstance instance, Clip clip) {
         if (loopPin != null && instance != null) {
             return loopPin.eval(instance) > 0.5f;
         }
@@ -460,7 +461,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * overrides a looping clip to one-shot, the end time is nudged below the duration so the
      * clip's own wrap ({@code Clip.normalizeTime}) cannot fold it back to the start.
      */
-    private float sampleTime(@org.jetbrains.annotations.Nullable AnimGraphInstance instance, Clip clip, float raw) {
+    private float sampleTime(@Nullable AnimGraphInstance instance, Clip clip, float raw) {
         float d = clip.duration();
         if (effectiveLoop(instance, clip)) {
             float t = raw % d;

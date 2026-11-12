@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
+import com.lowdragmc.entitystudio.runtime.movement.SimulatedBackend;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
@@ -25,8 +27,11 @@ import java.util.TreeSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -185,8 +190,7 @@ public final class ESMountGameTest {
         Pig pig = spawnPig(helper);
         double y = pig.getY();
         boolean wasAlive = pig.isAlive();
-        net.minecraft.world.entity.ai.attributes.AttributeInstance speed =
-                pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        AttributeInstance speed = pig.getAttribute(Attributes.MOVEMENT_SPEED);
         double before = speed == null ? 0 : speed.getValue();
 
         IESEntity.of(pig).addESMount(ESMount.of("wings", id("wings")));
@@ -260,11 +264,8 @@ public final class ESMountGameTest {
         ESMounts mounts = new ESMounts(
                 List.of(ESMount.of("wings", id("wings")), new ESMount("crown", id("crown"), ESMountFlags.REPLACE)));
 
-        var encoded = ESMounts.CODEC
-                .encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, mounts)
-                .getOrThrow();
-        ESMounts decoded =
-                ESMounts.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, encoded).getOrThrow();
+        var encoded = ESMounts.CODEC.encodeStart(NbtOps.INSTANCE, mounts).getOrThrow();
+        ESMounts decoded = ESMounts.CODEC.parse(NbtOps.INSTANCE, encoded).getOrThrow();
 
         assertEq(helper, "both survived", 2, decoded.mounts().size());
         assertEq(
@@ -306,43 +307,31 @@ public final class ESMountGameTest {
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         var mover = MoverPrefabs.give(pig);
         assertTrue(helper, "with CONTROL the mover owns the pig", mover.ownsTarget());
-        assertTrue(
-                helper,
-                "and is the one driving it",
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(pig) != null);
-        var tree = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT);
+        assertTrue(helper, "and is the one driving it", ESEntityRuntime.drivingMover(pig) != null);
+        var tree = ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT);
 
         // same id, same prefab, CONTROL cleared
         IESEntity.of(pig).addESMount(new ESMount(MoverPrefabs.MOUNT, MoverPrefabs.REF, ESMountFlags.ADDITIVE));
-        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(pig);
+        ESLevelRuntime.tick(pig);
 
         assertTrue(helper, "clearing CONTROL makes the mover let go of the body", !mover.ownsTarget());
-        assertTrue(
-                helper,
-                "and nothing is driving the pig any more",
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(pig) == null);
+        assertTrue(helper, "and nothing is driving the pig any more", ESEntityRuntime.drivingMover(pig) == null);
         assertTrue(
                 helper,
                 "the tree was NOT rebuilt — a flag is not a new prefab",
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT) == tree);
+                ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT) == tree);
 
         // and back again, which is the half a naive fix gets wrong
         IESEntity.of(pig).addESMount(new ESMount(MoverPrefabs.MOUNT, MoverPrefabs.REF, ESMountFlags.CONTROL_ONLY));
-        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(pig);
+        ESLevelRuntime.tick(pig);
 
         assertTrue(helper, "setting CONTROL again takes the body back", mover.ownsTarget());
-        assertTrue(
-                helper,
-                "and it is the driver once more",
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(pig) != null);
+        assertTrue(helper, "and it is the driver once more", ESEntityRuntime.drivingMover(pig) != null);
         assertTrue(
                 helper,
                 "with a backend that can actually move something",
-                mover.backend() != com.lowdragmc.entitystudio.runtime.movement.SimulatedBackend.INSTANCE);
-        assertTrue(
-                helper,
-                "and still the same tree",
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT) == tree);
+                mover.backend() != SimulatedBackend.INSTANCE);
+        assertTrue(helper, "and still the same tree", ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT) == tree);
         helper.succeed();
     }
 
@@ -360,20 +349,18 @@ public final class ESMountGameTest {
             ESAssets.installServer(ESAssets.of(MoverPrefabs.source(mover -> {})));
             Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
             IESEntity.of(pig).addESMount(new ESMount(MoverPrefabs.MOUNT, id("no_such_prefab"), ESMountFlags.ADDITIVE));
-            com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(pig);
+            ESLevelRuntime.tick(pig);
             assertTrue(
                     helper,
                     "a prefab that is not there builds nothing",
-                    com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT)
-                            == null);
+                    ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT) == null);
 
             IESEntity.of(pig).addESMount(new ESMount(MoverPrefabs.MOUNT, MoverPrefabs.REF, ESMountFlags.ADDITIVE));
-            com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(pig);
+            ESLevelRuntime.tick(pig);
             assertTrue(
                     helper,
                     "named rightly, it is built on the next tick",
-                    com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT)
-                            != null);
+                    ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT) != null);
         } finally {
             ESAssets.installServer(previous);
         }
@@ -403,27 +390,22 @@ public final class ESMountGameTest {
     public static void reloadingRebuildsTheTreeAndKeepsTheMount(GameTestHelper helper) {
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         MoverPrefabs.give(pig);
-        var before = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT);
+        var before = ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT);
         assertTrue(helper, "there is a tree to begin with", before != null);
 
-        int reloaded = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.reloadPrefabs(pig.level());
+        int reloaded = ESLevelRuntime.reloadPrefabs(pig.level());
         assertTrue(helper, "the pig was one of the entities reloaded", reloaded >= 1);
         assertTrue(
-                helper,
-                "and its tree is gone right away",
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT) == null);
+                helper, "and its tree is gone right away", ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT) == null);
 
-        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(pig);
+        ESLevelRuntime.tick(pig);
 
-        var after = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT);
+        var after = ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT);
         assertTrue(helper, "one tick later it is back", after != null);
         assertTrue(helper, "and it is a new tree, not the one that was there", after != before);
         assertTrue(
                 helper, "the mount itself was never touched", IESEntity.of(pig).esMount(MoverPrefabs.MOUNT) != null);
-        assertTrue(
-                helper,
-                "and the rebuilt tree drives the pig again",
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(pig) != null);
+        assertTrue(helper, "and the rebuilt tree drives the pig again", ESEntityRuntime.drivingMover(pig) != null);
         helper.succeed();
     }
 
@@ -451,14 +433,8 @@ public final class ESMountGameTest {
                 "the host's own model is suppressed",
                 IESEntity.of(pig).esMount(MoverPrefabs.MOUNT).hidesHostRender());
         assertTrue(helper, "but the mover does not own the pig", !mover.ownsTarget());
-        assertTrue(
-                helper,
-                "so vanilla is still moving it",
-                !com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.isDriven(pig));
-        assertTrue(
-                helper,
-                "and the mover is still there to be read from",
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(pig) == mover);
+        assertTrue(helper, "so vanilla is still moving it", !DrivenEntities.isDriven(pig));
+        assertTrue(helper, "and the mover is still there to be read from", ESEntityRuntime.mover(pig) == mover);
         helper.succeed();
     }
 

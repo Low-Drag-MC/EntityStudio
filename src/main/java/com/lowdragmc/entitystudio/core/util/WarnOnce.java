@@ -1,9 +1,12 @@
 package com.lowdragmc.entitystudio.core.util;
 
+import java.util.Arrays;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.helpers.MessageFormatter;
 
 /**
  * Says something out loud once per key, and then stops.
@@ -81,20 +84,17 @@ public final class WarnOnce {
         // slf4j's own substitution, which is what the other twenty-three call sites expect. ⚠️ The
         // three-argument form: the two-argument one takes a trailing exception for a stack trace and
         // leaves its {} as text
-        return "[es] "
-                + org.slf4j.helpers.MessageFormatter.arrayFormat(message, args, null)
-                        .getMessage();
+        return "[es] " + MessageFormatter.arrayFormat(message, args, null).getMessage();
     }
 
-    private static final java.util.regex.Pattern PRINTF =
-            java.util.regex.Pattern.compile("%[-#+ 0,(]*\\d*(\\.\\d+)?[sdfxXeE]");
+    private static final Pattern PRINTF = Pattern.compile("%[-#+ 0,(]*\\d*(\\.\\d+)?[sdfxXeE]");
 
     /** ⚠️ A warning must never be the thing that throws — a bad format string costs the text, not the run. */
     private static String safeFormat(String message, Object... args) {
         try {
             return String.format(message, args);
         } catch (RuntimeException e) {
-            return message + " " + java.util.Arrays.toString(args);
+            return message + " " + Arrays.toString(args);
         }
     }
 

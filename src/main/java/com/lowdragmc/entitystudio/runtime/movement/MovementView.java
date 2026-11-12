@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -56,8 +58,8 @@ public interface MovementView {
      * so: this is what makes the vocabulary additive rather than a list of vanilla behaviours to opt
      * out of.
      */
-    default com.lowdragmc.entitystudio.core.movement.Stance stance() {
-        return com.lowdragmc.entitystudio.core.movement.Stance.STANDING;
+    default Stance stance() {
+        return Stance.STANDING;
     }
 
     /** Blocks per second, world space. */
@@ -135,7 +137,7 @@ public interface MovementView {
     float roll();
 
     /** The three angles as one rotation — see {@code core/movement/Orientation} for the convention. */
-    org.joml.Quaternionf orientation(org.joml.Quaternionf dest);
+    Quaternionf orientation(Quaternionf dest);
 
     /**
      * The orientation part way between last tick's and this one's, for drawing.
@@ -145,21 +147,21 @@ public interface MovementView {
      * between" is exactly the question a renderer gets wrong once and then draws a body that snaps
      * every tick — and because two of the three have no {@code …O} field on the entity to reach for.
      */
-    org.joml.Quaternionf renderOrientation(float partialTicks, org.joml.Quaternionf dest);
+    Quaternionf renderOrientation(float partialTicks, Quaternionf dest);
 
     /**
      * {@link #renderOrientation} without the body's frame: the three angles alone, which are
      * measured against the body's up (doc 43). What a renderer that has already turned into
      * {@link #renderGravityFrame} draws with.
      */
-    org.joml.Quaternionf renderLocalOrientation(float partialTicks, org.joml.Quaternionf dest);
+    Quaternionf renderLocalOrientation(float partialTicks, Quaternionf dest);
 
     /**
      * <b>The frame the body is drawn in</b> — the rotation taking the world's up onto the body's,
      * eased across a change of up rather than cut to it (see {@code DrawnFrame}). The identity for a
      * body standing the world's way up, which is every body nothing has turned.
      */
-    org.joml.Quaternionf renderGravityFrame(float partialTicks, org.joml.Quaternionf dest);
+    Quaternionf renderGravityFrame(float partialTicks, Quaternionf dest);
 
     /** Whether {@link #renderGravityFrame} is the identity — nothing to turn — at this moment. */
     boolean isDrawnUpright(float partialTicks);

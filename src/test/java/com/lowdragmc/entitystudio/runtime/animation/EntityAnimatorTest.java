@@ -9,7 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.ClipResolver;
+import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
@@ -285,7 +287,7 @@ class EntityAnimatorTest {
         assertEquals(1, runner.runsInPrepare, "not ready, so prepare ran it");
     }
 
-    private static final class CountingRunner implements com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner {
+    private static final class CountingRunner implements EventGraphRunner {
         private final boolean ready;
         int runs;
         int runsInPrepare;
@@ -296,7 +298,7 @@ class EntityAnimatorTest {
         }
 
         @Override
-        public void run(com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance instance, float deltaSeconds) {
+        public void run(AnimGraphInstance instance, float deltaSeconds) {
             runs++;
             if (inPrepare) {
                 runsInPrepare++;

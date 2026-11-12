@@ -5,13 +5,17 @@ import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import com.mojang.serialization.Codec;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -44,7 +48,7 @@ public class AimOffsetEditorNode extends AnimEditorNode {
                 "blendSpace",
                 TypeHandles.STRING,
                 "",
-                com.mojang.serialization.Codec.STRING,
+                Codec.STRING,
                 Component.translatable("es.node.option.blend_space"),
                 (get, set) -> IConfigurable.create(group -> group.addConfigurator(new AssetRefConfigurator<>(
                         "", get, set, BlendSpaceResource.INSTANCE, BlendSpace.class, ref -> Icons.NODE))));
@@ -57,8 +61,7 @@ public class AimOffsetEditorNode extends AnimEditorNode {
                 context,
                 this,
                 "blendSpace",
-                com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
-                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLEND_SPACE),
+                EsAssetTypeHandles.of(ESAssetKinds.BLEND_SPACE),
                 "",
                 Component.translatable("es.node.option.blend_space"));
         context.addInputPort("base", AnimTypeHandles.POSE_LOCAL)
@@ -85,8 +88,7 @@ public class AimOffsetEditorNode extends AnimEditorNode {
     /** The asset's name in the title — the setting itself is a Details row (see the Sequence Player). */
     @Override
     public Component getDisplayName() {
-        String asset = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(
-                readStringOption("blendSpace", ""));
+        String asset = AssetLookup.displayName(readStringOption("blendSpace", ""));
         return asset.isEmpty() ? super.getDisplayName() : Component.translatable("es.node.aim_offset.named", asset);
     }
 }

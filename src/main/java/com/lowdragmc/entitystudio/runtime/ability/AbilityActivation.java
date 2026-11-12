@@ -5,29 +5,33 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
+import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Thrown;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
-import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
-import com.lowdragmc.entitystudio.runtime.script.LatentAction;
-import com.lowdragmc.entitystudio.runtime.script.LatentHost;
-import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
-import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
-import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
+import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -994,7 +998,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         // a resume can also come from a montage callback or an event, not only a timer; this is the gate for those
         if (!ended) {
             body.resume(this, node, extra);
-        } else if (extra instanceof com.lowdragmc.entitystudio.runtime.script.LatentInfo.Resume finished) {
+        } else if (extra instanceof LatentInfo.Resume finished) {
             finished.completes(); // the node will not go on, so its finished wait is let go here
         }
     }
@@ -1121,8 +1125,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * @return whether it was heard
      */
     @ScriptCallable(keywords = {"combo", "turn", "root motion"})
-    public boolean setComboMoveTurn(com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn turn) {
-        com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo = combo();
+    public boolean setComboMoveTurn(RootMotionTurn turn) {
+        ComboRun combo = combo();
         return combo != null && combo.setTurnForThisMove(turn);
     }
 
@@ -1161,7 +1165,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /** The combo this run plays, while it plays one — or null: an ability with no combo graph, or one not begun. */
     @Nullable
-    public com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo() {
+    public ComboRun combo() {
         return body instanceof ComboAbilityBody combo ? combo.run() : null;
     }
 
@@ -1483,8 +1487,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      *
      * @param optionalRelevantTags given why it is not: {@code ActivateFailCooldownTag} when set, and the cooldown tags held
      */
-    public boolean checkCooldown(
-            @Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer optionalRelevantTags) {
+    public boolean checkCooldown(@Nullable GameplayTagContainer optionalRelevantTags) {
         return body.checkCooldown(this, optionalRelevantTags);
     }
 
@@ -1499,7 +1502,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      *
      * @param optionalRelevantTags given why it could not: {@code ActivateFailCostTag} when set
      */
-    public boolean checkCost(@Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer optionalRelevantTags) {
+    public boolean checkCost(@Nullable GameplayTagContainer optionalRelevantTags) {
         return body.checkCost(this, optionalRelevantTags);
     }
 
@@ -1513,7 +1516,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * effect grants; null with no cooldown effect.
      */
     @Nullable
-    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer getCooldownTags() {
+    public GameplayTagContainer getCooldownTags() {
         return body.getCooldownTags(this);
     }
 
@@ -1534,9 +1537,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * ({@code GameplayAbility.cpp:349-443}); built in, {@code AbilitySystemComponent.doesAbilitySatisfyTagRequirements}.
      */
     public boolean doesAbilitySatisfyTagRequirements(
-            @Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer sourceTags,
-            @Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer targetTags,
-            @Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer optionalRelevantTags) {
+            @Nullable GameplayTagContainer sourceTags,
+            @Nullable GameplayTagContainer targetTags,
+            @Nullable GameplayTagContainer optionalRelevantTags) {
         return body.doesAbilitySatisfyTagRequirements(this, sourceTags, targetTags, optionalRelevantTags);
     }
 
@@ -1548,7 +1551,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      *
      * @param relevantTags what it gives as why it says no — a fresh container, Unreal's {@code K2FailTags}
      */
-    boolean ownCanActivateAbility(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer relevantTags) {
+    boolean ownCanActivateAbility(GameplayTagContainer relevantTags) {
         return body.canActivateAbility(this, relevantTags);
     }
 
@@ -1743,15 +1746,14 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * @param grant      this run's grant, or null when it has gone
      */
     public void applyAbilityTagsToSpec(EffectSpec effectSpec, @Nullable AbilitySpec grant) {
-        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer sourceTags = effectSpec.sourceSpecTags();
+        GameplayTagContainer sourceTags = effectSpec.sourceSpecTags();
         sourceTags.addAll(spec.def().settings().assetTags());
         if (grant == null) {
             return;
         }
         sourceTags.addAll(grant.dynamicSpecSourceTags());
-        if (grant.sourceObject() instanceof com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface owner) {
-            com.lowdragmc.entitystudio.core.tags.GameplayTagContainer theirs =
-                    new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+        if (grant.sourceObject() instanceof GameplayTagAssetInterface owner) {
+            GameplayTagContainer theirs = new GameplayTagContainer();
             owner.getOwnedGameplayTags(theirs);
             sourceTags.addAll(theirs);
         }
@@ -2101,18 +2103,17 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @ScriptCallable(pure = true)
     public GameplayAbilityActorInfo getActorInfo() {
         Entity body = system.hostEntity();
-        var controller = body == null
-                        || com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.controllingPlayer(body) == null
+        var controller = body == null || ESEntityRuntime.controllingPlayer(body) == null
                 ? null
-                : bodyComponent(com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class);
+                : bodyComponent(ControllerComponent.class);
         return new GameplayAbilityActorInfo(
                 body,
                 body,
                 controller,
                 system,
                 getOwningComponentFromActorInfo(),
-                com.lowdragmc.entitystudio.runtime.script.MontagePlays.blueprintOf(system.owner()),
-                bodyComponent(com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class));
+                MontagePlays.blueprintOf(system.owner()),
+                bodyComponent(MovementComponent.class));
     }
 
     /**
@@ -2121,16 +2122,15 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @Nullable
     @ScriptCallable(pure = true, displayName = "Get Skeletal Mesh Component From Actor Info")
-    public com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent getOwningComponentFromActorInfo() {
-        return bodyComponent(com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class);
+    public SkinnedMeshRendererComponent getOwningComponentFromActorInfo() {
+        return bodyComponent(SkinnedMeshRendererComponent.class);
     }
 
     /** A component of the body this ability acts through: on its entity's trees, else on the ability system's own. */
     @Nullable
     private <T> T bodyComponent(Class<T> type) {
         Entity body = system.hostEntity();
-        com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime runtime =
-                body == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(body);
+        ESEntityRuntime runtime = body == null ? null : ESEntityRuntime.of(body);
         T found = runtime == null ? null : runtime.find(type);
         if (found == null && system.owner() != null) {
             found = system.owner().root().getComponentInChildren(type);
@@ -2145,8 +2145,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable(pure = true)
     public EffectContext getGrantedByEffectContext() {
-        com.lowdragmc.entitystudio.core.effects.ActiveEffect effect =
-                system.effects().byHandle(system.findActiveGameplayEffectHandle(spec.handle()));
+        ActiveEffect effect = system.effects().byHandle(system.findActiveGameplayEffectHandle(spec.handle()));
         return effect == null ? EffectContext.NONE : effect.spec().context();
     }
 
@@ -2293,11 +2292,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @ScriptCallable(pure = true)
     public TargetingLocation makeTargetLocationInfoFromOwnerSkeletalMeshComponent(String socketName) {
         var mesh = getOwningComponentFromActorInfo();
-        com.lowdragmc.entitystudio.runtime.prefab.ESObject meshObject = mesh == null ? null : mesh.owner();
-        com.lowdragmc.entitystudio.runtime.prefab.ESObject rig =
-                meshObject == null ? null : mesh.rootBone().resolve(meshObject.root());
-        com.lowdragmc.entitystudio.runtime.prefab.ESObject socket =
-                rig == null || socketName == null || socketName.isEmpty() ? null : rig.findByPath(socketName);
+        ESObject meshObject = mesh == null ? null : mesh.owner();
+        ESObject rig = meshObject == null ? null : mesh.rootBone().resolve(meshObject.root());
+        ESObject socket = rig == null || socketName == null || socketName.isEmpty() ? null : rig.findByPath(socketName);
         return TargetingLocation.of(socket != null ? socket : meshObject);
     }
 
@@ -2323,7 +2320,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
                 try {
                     task.externalConfirm();
                 } catch (Exception | LinkageError e) {
-                    thrown = com.lowdragmc.entitystudio.core.util.Thrown.first(thrown, e);
+                    thrown = Thrown.first(thrown, e);
                 } finally {
                     if (endTask) {
                         letGo(() -> endTask(task));
@@ -2331,7 +2328,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
                 }
             }
         }
-        com.lowdragmc.entitystudio.core.util.Thrown.handOn(thrown);
+        Thrown.handOn(thrown);
     }
 
     /**

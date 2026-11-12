@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -734,8 +735,7 @@ class ExecutionsTest {
                         EffectMagnitude.fromAttribute(
                                 -1f,
                                 new AttributeCapture(
-                                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(
-                                                AttributeSets.ATTACK_POWER),
+                                        AttributeRef.of(AttributeSets.ATTACK_POWER),
                                         AttributeCapture.Side.SOURCE,
                                         AttributeCapture.Calculation.MAGNITUDE,
                                         false),

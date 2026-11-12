@@ -30,6 +30,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -86,7 +87,7 @@ public final class MeshDrawing {
     /** What the drawer bound for one entity's materials since recording started; empty for an entity it never drew. */
     public static Map<String, ResourceLocation> recordedTexturesForEntity(int entityId) {
         Map<String, ResourceLocation> drawn = recordingByEntity.get(entityId);
-        return drawn == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(drawn));
+        return drawn == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(drawn));
     }
 
     /**
@@ -132,14 +133,12 @@ public final class MeshDrawing {
 
     /** Every texture drawn with since {@link #recordTextures} switched recording on, in first-use order; empty when off. */
     public static Set<ResourceLocation> recordedTextures() {
-        return recording == null
-                ? Set.of()
-                : java.util.Collections.unmodifiableSet(new LinkedHashSet<>(recording.values()));
+        return recording == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(recording.values()));
     }
 
     /** The same, by the name of the material that drew with it ({@code ""} for an unassigned slot); empty when off. */
     public static Map<String, ResourceLocation> recordedTexturesByMaterial() {
-        return recording == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(recording));
+        return recording == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(recording));
     }
 
     /**

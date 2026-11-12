@@ -16,6 +16,8 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import net.minecraft.client.CameraType;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -76,8 +78,7 @@ public class YunlingKeysScenario implements UIScenario {
                     double x = player.getX() + 200, z = player.getZ() - 200;
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level()
-                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     // looking down enough to keep her in view as she falls back toward the camera
                     player.connection.teleport(x, y, z, 0f, 35f);
                     player.setDeltaMovement(0, 0, 0);
@@ -302,7 +303,7 @@ public class YunlingKeysScenario implements UIScenario {
     }
 
     /** How far apart two places are across the ground. */
-    private static double across(net.minecraft.world.phys.Vec3 entity, Vector3d place) {
+    private static double across(Vec3 entity, Vector3d place) {
         return Math.hypot(entity.x - place.x, entity.z - place.z);
     }
 

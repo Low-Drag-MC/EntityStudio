@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -273,7 +276,7 @@ class ESComponentTypeTest {
         object.addComponent(new Twin());
         object.addComponent(new Twin());
 
-        var found = object.getComponentsInChildren(Twin.class, new java.util.ArrayList<Twin>());
+        var found = object.getComponentsInChildren(Twin.class, new ArrayList<Twin>());
 
         assertEquals(2, found.size(), "the plural search sees both, or allowing two would be a lie");
     }
@@ -295,7 +298,7 @@ class ESComponentTypeTest {
                 ESComponentType.of("es_test_probe", Probe::new).companions("es_test_twin", "es_test_pair");
 
         assertEquals(
-                java.util.List.of("es_test_twin", "es_test_pair"),
+                List.of("es_test_twin", "es_test_pair"),
                 type.companions(),
                 "in the order declared: the first one added is the first one an author sees");
     }
@@ -349,7 +352,7 @@ class ESComponentTypeTest {
     void aDeepCopyKeepsAnUnknownComponentAndItsBytes() {
         ESObject object = new ESObject("o");
         UnknownComponent unknown = new UnknownComponent("es_test_nobody_registered_this");
-        net.minecraft.nbt.CompoundTag payload = new net.minecraft.nbt.CompoundTag();
+        CompoundTag payload = new CompoundTag();
         payload.putString("note", "keep me");
         unknown.deserialize(payload);
         object.addComponent(unknown);
@@ -380,7 +383,7 @@ class ESComponentTypeTest {
         // (the controller is what turns it) — the two things an author most reasonably assumes
         // "Player Input" already does.
         assertEquals(
-                java.util.List.of("input_context", "controller"),
+                List.of("input_context", "controller"),
                 ESComponents.of("player_input").companions());
     }
 }

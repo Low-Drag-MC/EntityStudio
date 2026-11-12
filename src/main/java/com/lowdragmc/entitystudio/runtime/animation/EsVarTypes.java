@@ -2,10 +2,16 @@ package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
 import java.lang.reflect.Type;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
@@ -53,8 +59,7 @@ public final class EsVarTypes {
     /** The reverse, filled as types are derived, so a recorded id can find its handle again. */
     private static final Map<String, TypeHandle> BY_ID = new ConcurrentHashMap<>();
     /** ⚠️ Before {@link #MOVEMENT}: static initialisers run in source order and that one offers. */
-    private static final java.util.Set<TypeHandle> OFFERED =
-            java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
+    private static final Set<TypeHandle> OFFERED = Collections.synchronizedSet(new LinkedHashSet<>());
 
     static {
         // ⚠️ Before anything is derived, and this is load-bearing. KilaGraph registers its type
@@ -100,9 +105,9 @@ public final class EsVarTypes {
     }
 
     /** In offer order. */
-    public static java.util.List<TypeHandle> offered() {
+    public static List<TypeHandle> offered() {
         synchronized (OFFERED) {
-            return java.util.List.copyOf(OFFERED);
+            return List.copyOf(OFFERED);
         }
     }
 
@@ -124,8 +129,8 @@ public final class EsVarTypes {
      * <p>{@code handleFor} falls through to {@code fromType} for a class nothing overrode, so this
      * is the right call for every type, not only the overridden ones.
      */
-    public static TypeHandle handleFor(java.lang.reflect.Type javaType) {
-        return com.lowdragmc.kilagraph.graph.type.KGTypeHandles.handleFor(javaType);
+    public static TypeHandle handleFor(Type javaType) {
+        return KGTypeHandles.handleFor(javaType);
     }
 
     /**
@@ -156,9 +161,8 @@ public final class EsVarTypes {
         if (of(handle).width() > 0) {
             return true;
         }
-        java.lang.reflect.Type resolved = handle.resolve();
-        return resolved != null
-                && com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries.findByTypeOrNull(resolved) != null;
+        Type resolved = handle.resolve();
+        return resolved != null && AccessorRegistries.findByTypeOrNull(resolved) != null;
     }
 
     /**
@@ -236,7 +240,7 @@ public final class EsVarTypes {
      * reference variable of type Unknown instead of a bool.
      */
     private static boolean resolves(TypeHandle handle) {
-        java.lang.reflect.Type resolved = handle.resolve();
+        Type resolved = handle.resolve();
         return resolved != null
                 && !resolved.equals(TypeHandles.UNKNOWN.resolve())
                 && !resolved.equals(TypeHandles.MISSING.resolve());

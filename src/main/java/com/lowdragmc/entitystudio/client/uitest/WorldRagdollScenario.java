@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import com.lowdragmc.entitystudio.client.debug.builtin.PoseSourceDebugger;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.render.OutlineView;
 import com.lowdragmc.entitystudio.client.render.PhysicsBodyOutlines;
 import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
@@ -14,11 +15,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.PoseSourcePhysics;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -27,10 +24,13 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
+import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -89,8 +89,7 @@ public class WorldRagdollScenario implements UIScenario {
                     double x = player.getX() + 200, z = player.getZ() + 200;
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level()
-                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 25f);
                     player.setDeltaMovement(0, 0, 0);
                 })
@@ -166,8 +165,7 @@ public class WorldRagdollScenario implements UIScenario {
                 Skeleton skeleton = blueprint.poseSkeleton();
                 int head = skeleton.indexOf("Head");
                 ModelPose drawn = blueprint.modelPose();
-                Vector3f lies = new org.joml.Matrix4f(
-                                drawn.matrix(skeleton.joint(head).parent()))
+                Vector3f lies = new Matrix4f(drawn.matrix(skeleton.joint(head).parent()))
                         .invertAffine()
                         .mul(drawn.matrix(head))
                         .getTranslation(new Vector3f());
@@ -204,7 +202,7 @@ public class WorldRagdollScenario implements UIScenario {
                 StudioEntity entity = EsUiTest.nearestStudioEntity(ctx);
                 Vector3d root = rootInWorld(ctx);
                 Vec3 at = new Vec3(root.x, root.y, root.z);
-                var culled = com.lowdragmc.entitystudio.client.prefab.RenderBounds.cullingBox(entity);
+                var culled = RenderBounds.cullingBox(entity);
                 ctx.log("own box " + entity.getBoundingBox() + ", for culling " + culled);
                 return !entity.getBoundingBox().inflate(0.5).contains(at) && culled.contains(at);
             });
@@ -465,11 +463,11 @@ public class WorldRagdollScenario implements UIScenario {
     }
 
     /** The lowest and highest of a body's bones drawn, over the ground its entity stands on. */
-    static double[] boneHeights(AnimationBlueprintComponent blueprint, net.minecraft.world.entity.Entity entity) {
+    static double[] boneHeights(AnimationBlueprintComponent blueprint, Entity entity) {
         Skeleton skeleton = blueprint.poseSkeleton();
         ModelPose pose = blueprint.modelPose();
         Matrix4d place = new Matrix4d();
-        blueprint.modelToWorld(place, com.lowdragmc.entitystudio.runtime.prefab.FrameTime.partialTicks());
+        blueprint.modelToWorld(place, FrameTime.partialTicks());
         double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY;
         Vector3f at = new Vector3f();
         for (int i = 0; i < skeleton.jointCount(); i++) {

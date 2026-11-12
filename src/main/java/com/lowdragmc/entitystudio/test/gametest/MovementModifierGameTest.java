@@ -4,17 +4,28 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierType;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.MoveCorrection;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -182,8 +193,8 @@ public final class MovementModifierGameTest {
         // ⚠️⚠️ And a pool rather than a column: the body is driven along +Z and a one-block puddle
         // is left behind on the second tick.
         for (int z = 0; z <= 5; z++) {
-            helper.setBlock(new BlockPos(1, 2, z), net.minecraft.world.level.block.Blocks.WATER);
-            helper.setBlock(new BlockPos(1, 3, z), net.minecraft.world.level.block.Blocks.WATER);
+            helper.setBlock(new BlockPos(1, 2, z), Blocks.WATER);
+            helper.setBlock(new BlockPos(1, 3, z), Blocks.WATER);
         }
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 3, 1));
         MoverPrefabs.give(entity);
@@ -255,21 +266,17 @@ public final class MovementModifierGameTest {
     public static void aCorrectionStartsWhatItBroughtInAndEndsWhatItTookAway(GameTestHelper helper) {
         StudioEntity entity = body(helper);
         MovementComponent mover = entity.movement();
-        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        mover.assumeRole(MovementRole.AUTONOMOUS);
         tick(entity, 3); // frames 0..2
         Lifetime.EVENTS.clear();
         int stun = mover.queueModifier(new Lifetime().tagged(GameplayTag.of("stun")));
         tick(entity, 1); // frame 3, where it starts
-        var word = com.lowdragmc.entitystudio.runtime.movement.MoveCorrection.of(3, mover);
+        var word = MoveCorrection.of(3, mover);
 
         mover.cancelModifier(stun);
         mover.queueModifier(new Lifetime().tagged(GameplayTag.of("slow")));
         tick(entity, 1); // frame 4
-        assertEq(
-                helper,
-                "as this copy lived it",
-                java.util.List.of("start stun", "end stun", "start slow"),
-                Lifetime.EVENTS);
+        assertEq(helper, "as this copy lived it", List.of("start stun", "end stun", "start slow"), Lifetime.EVENTS);
 
         mover.receiveCorrection(word);
         tick(entity, 1);
@@ -277,7 +284,7 @@ public final class MovementModifierGameTest {
         assertEq(
                 helper,
                 "and the stun it brought back started, the slow it took away ended",
-                java.util.List.of("start stun", "end stun", "start slow", "start stun", "end slow"),
+                List.of("start stun", "end stun", "start slow", "start stun", "end slow"),
                 Lifetime.EVENTS);
         helper.succeed();
     }
@@ -287,24 +294,21 @@ public final class MovementModifierGameTest {
      * back was read off the wire — made by this type's factory, not by the test.
      */
     private static final class Lifetime extends MovementModifier {
-        static final java.util.List<String> EVENTS = new java.util.ArrayList<>();
-        static final com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierType<Lifetime> TYPE =
-                com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers.register(
-                        "es:test/lifetime", Lifetime::new);
+        static final List<String> EVENTS = new ArrayList<>();
+        static final MovementModifierType<Lifetime> TYPE =
+                MovementModifiers.register("es:test/lifetime", Lifetime::new);
 
         Lifetime() {
             this.duration = -1f;
         }
 
         @Override
-        public com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierType<?> type() {
+        public MovementModifierType<?> type() {
             return TYPE;
         }
 
         @Override
-        public void applyTo(
-                com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                com.lowdragmc.entitystudio.core.movement.MoveState state) {}
+        public void applyTo(SharedSettings settings, MoveState state) {}
 
         @Override
         public void onStart(Context context) {
@@ -317,10 +321,10 @@ public final class MovementModifierGameTest {
         }
 
         @Override
-        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {}
+        public void write(ESStateOut out) {}
 
         @Override
-        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {}
+        public void read(ESStateIn in) {}
 
         @Override
         public MovementModifier copy() {

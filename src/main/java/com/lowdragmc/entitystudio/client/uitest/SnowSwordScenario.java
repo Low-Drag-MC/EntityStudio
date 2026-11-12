@@ -1,39 +1,40 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.core.ability.VanillaRule;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
+import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
-import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample;
-import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordInput;
-import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordMoves;
-import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
-import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
+import com.lowdragmc.entitystudio.core.tags.GameplayTags;
+import com.lowdragmc.entitystudio.gui.editor.example.*;
+import com.lowdragmc.entitystudio.gui.editor.resource.*;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.combat.AttackReportEvent;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
+import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.input.MappingContexts;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
+import com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -41,20 +42,41 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.minebox3d.mc.LevelBodies;
+import com.lowdragmc.minebox3d.mc.LevelPhysics;
+import com.lowdragmc.minebox3d.physics.*;
+import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -156,8 +178,7 @@ public class SnowSwordScenario implements UIScenario {
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     // ⚠️ the chunk first: an unloaded chunk's heightmap answers the world's floor
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level()
-                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 0f);
                     player.setDeltaMovement(0, 0, 0);
                 })
@@ -199,9 +220,8 @@ public class SnowSwordScenario implements UIScenario {
             // ⭐ struck, its camera does not tilt and the sound plays (the user, 10-27) — on the client that draws it
             g.check("⭐ struck, its camera does not tilt, and it sounds as it is", ctx -> {
                 var self = ctx.mc().player;
-                float tilt = com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(self);
-                float sound = com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge.factor(
-                        self, com.lowdragmc.entitystudio.core.ability.VanillaRule.HURT_SOUND);
+                float tilt = CameraComponent.hurtTiltOf(self);
+                float sound = VanillaDamageBridge.factor(self, VanillaRule.HURT_SOUND);
                 ctx.log("its hurt tilt " + tilt + ", its hurt sound " + sound);
                 return tilt == 0f && sound == 1f;
             });
@@ -331,7 +351,7 @@ public class SnowSwordScenario implements UIScenario {
                             .filter(ref -> !ref.replace('\\', '/').contains(marker))
                             .toList();
                     List<String> unlisted = new ArrayList<>();
-                    for (var type : List.<com.lowdragmc.lowdraglib2.editor.resource.Resource<?>>of(
+                    for (var type : List.<Resource<?>>of(
                             MontageResource.INSTANCE,
                             ClipResource.INSTANCE,
                             BlendSpaceResource.INSTANCE,
@@ -341,7 +361,7 @@ public class SnowSwordScenario implements UIScenario {
                             InputActionResource.INSTANCE,
                             InputContextResource.INSTANCE,
                             ScriptResource.INSTANCE,
-                            com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource.INSTANCE,
+                            ComboGraphResource.INSTANCE,
                             TagTableResource.INSTANCE,
                             EffectResource.INSTANCE)) {
                         boolean listed = type.getResourceInstance().getCustomProviders().values().stream()
@@ -357,15 +377,15 @@ public class SnowSwordScenario implements UIScenario {
                     return outside.isEmpty() && unlisted.isEmpty();
                 })
                 .check("and none of it is left in the library's own folder", ctx -> {
-                    java.io.File[] left = new java.io.File(ResourceFolders.root(), ResourceFolders.LIBRARY)
+                    File[] left = new File(ResourceFolders.root(), ResourceFolders.LIBRARY)
                             .listFiles((dir, name) -> name.startsWith(SnowSwordExample.PREFIX));
-                    ctx.log("left in global: " + (left == null ? "[]" : java.util.Arrays.toString(left)));
+                    ctx.log("left in global: " + (left == null ? "[]" : Arrays.toString(left)));
                     return left == null || left.length == 0;
                 })
                 .check("its tags are declared, each with what it means", ctx -> {
                     List<String> undeclared = new ArrayList<>();
                     for (var entry : SnowSwordMoves.tagTable()) {
-                        GameplayTag tag = com.lowdragmc.entitystudio.core.tags.GameplayTags.lookup(entry.name());
+                        GameplayTag tag = GameplayTags.lookup(entry.name());
                         if (tag == null || tag.comment().isEmpty()) {
                             undeclared.add(entry.name());
                         }
@@ -573,10 +593,7 @@ public class SnowSwordScenario implements UIScenario {
         Vector3f velocity = mover.getVelocity();
         float travel = (float) Math.toDegrees(Math.atan2(-velocity.x, velocity.z));
         float body = bodyYaw();
-        return new float[] {
-            net.minecraft.util.Mth.wrapDegrees(body - player.getYRot()),
-            net.minecraft.util.Mth.wrapDegrees(body - travel)
-        };
+        return new float[] {Mth.wrapDegrees(body - player.getYRot()), Mth.wrapDegrees(body - travel)};
     }
 
     /**
@@ -648,8 +665,7 @@ public class SnowSwordScenario implements UIScenario {
             MovementComponent mover = ESEntityRuntime.drivingMover(ctx.mc().player);
             if (instance != null && mover != null) {
                 float scale = Float.NaN;
-                for (var node :
-                        instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode.class)) {
+                for (var node : instance.nodesOf(StrideWarpingNode.class)) {
                     scale = node.bound(instance).strideScale();
                 }
                 String state = instance.activeStateName();
@@ -665,8 +681,7 @@ public class SnowSwordScenario implements UIScenario {
                                 since,
                                 instance.activeStateName(),
                                 instance.getParam(instance.paramIndex(SnowSwordExample.MOVING)),
-                                instance.getParam(instance.paramIndex(
-                                        com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DIRECTION)),
+                                instance.getParam(instance.paramIndex(CharacterExample.DIRECTION)),
                                 mover.getGroundSpeed(),
                                 scale));
             }
@@ -758,14 +773,13 @@ public class SnowSwordScenario implements UIScenario {
                 feet[i] = pose.matrix(joint).getTranslation(new Vector3f());
             }
             // the body's velocity in the rig's own space, where the feet are
-            Vector3f velocity =
-                    new org.joml.Matrix4f(instance.rigToWorld()).invert().transformDirection(mover.getVelocity());
+            Vector3f velocity = new Matrix4f(instance.rigToWorld()).invert().transformDirection(mover.getVelocity());
             velocity.y = 0f;
             frames.add(new float[] {
                 feet[0].x, feet[0].y, feet[0].z, feet[1].x, feet[1].y, feet[1].z, velocity.x * dt, velocity.z * dt, dt
             });
             bodySpeed = Math.max(bodySpeed, velocity.length());
-            for (var node : instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode.class)) {
+            for (var node : instance.nodesOf(StrideWarpingNode.class)) {
                 scales += node.bound(instance).strideScale();
                 readings++;
             }
@@ -1065,7 +1079,7 @@ public class SnowSwordScenario implements UIScenario {
                 float at = ctx.get(FACING_BEFORE + ".at");
                 boolean ok = at > 0.3f;
                 for (int side = 0; side < 2; side++) {
-                    float turned = Math.abs(net.minecraft.util.Mth.wrapDegrees(after[side] - before[side]));
+                    float turned = Math.abs(Mth.wrapDegrees(after[side] - before[side]));
                     ctx.log((side == 0 ? "client" : "server") + " turned " + turned + "° under " + move
                             + ", still playing at " + at);
                     ok &= turned > 20f;
@@ -1096,11 +1110,11 @@ public class SnowSwordScenario implements UIScenario {
         s.group("its first light swing takes a blow's worth of health off a pig", g -> {
             startRecording(g);
             g.server("put a pig where the blade comes down", sc -> {
-                net.minecraft.server.level.ServerPlayer player = sc.player();
+                ServerPlayer player = sc.player();
                 MovementComponent mover = ESEntityRuntime.drivingMover(player);
                 float yaw = mover == null ? player.getYRot() : mover.yaw();
                 double radians = Math.toRadians(yaw);
-                var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                var pig = EntityType.PIG.create(sc.level());
                 if (pig == null) {
                     throw new IllegalStateException("no pig");
                 }
@@ -1151,41 +1165,39 @@ public class SnowSwordScenario implements UIScenario {
         s.group("its first light swing pushes a crate it strikes", g -> {
             startRecording(g);
             g.server("put a crate where the blade comes down", sc -> {
-                net.minecraft.server.level.ServerPlayer player = sc.player();
+                ServerPlayer player = sc.player();
                 MovementComponent mover = ESEntityRuntime.drivingMover(player);
                 double radians = Math.toRadians(mover == null ? player.getYRot() : mover.yaw());
-                var physics = com.lowdragmc.minebox3d.mc.LevelPhysics.of(sc.level());
-                var crate = physics.createBody(new com.lowdragmc.minebox3d.physics.BodyDef()
-                        .type(com.lowdragmc.minebox3d.physics.BodyType.DYNAMIC)
+                var physics = LevelPhysics.of(sc.level());
+                var crate = physics.createBody(new BodyDef()
+                        .type(BodyType.DYNAMIC)
                         .position(
                                 player.getX() - Math.sin(radians) * PIG_AHEAD,
                                 player.getY() + 0.5,
                                 player.getZ() + Math.cos(radians) * PIG_AHEAD)
                         .name("es_test:crate"));
-                crate.createShape(
-                        new com.lowdragmc.minebox3d.physics.ShapeDef().density(200),
-                        com.lowdragmc.minebox3d.physics.Geometry.Box.of(0.5f, 0.5f, 0.5f));
-                com.lowdragmc.minebox3d.mc.LevelBodies.setSynced(crate, true);
+                crate.createShape(new ShapeDef().density(200), Geometry.Box.of(0.5f, 0.5f, 0.5f));
+                LevelBodies.setSynced(crate, true);
                 // only the Shove moves it: a body walking into it would push it off as well
-                com.lowdragmc.minebox3d.mc.LevelBodies.setPushedByEntities(crate, false);
+                LevelBodies.setPushedByEntities(crate, false);
                 sc.put(CRATE, crate);
             });
             g.settleMs(1000).server("where it rests", sc -> {
-                var crate = sc.<com.lowdragmc.minebox3d.physics.Body>get(CRATE);
-                sc.put(CRATE_FROM, crate.position(new org.joml.Vector3d()));
+                var crate = sc.<Body>get(CRATE);
+                sc.put(CRATE_FROM, crate.position(new Vector3d()));
             });
             tap(g, "tap", LIGHT);
             watch(g, "the first stage swings", ctx -> position(ctx, "Light1") > 0.5f);
             g.timeoutMs(10_000).waitUntil("the crate is pushed off, away from the body", ctx -> {
                 var server = ctx.mc().getSingleplayerServer();
-                var crate = ctx.<com.lowdragmc.minebox3d.physics.Body>get(CRATE);
+                var crate = ctx.<Body>get(CRATE);
                 var player = ctx.mc().player;
                 if (server == null || player == null || !crate.isValid()) {
                     return false;
                 }
-                org.joml.Vector3d from = ctx.get(CRATE_FROM);
-                org.joml.Vector3d now = server.submit(() -> crate.position(new org.joml.Vector3d()))
-                        .join();
+                Vector3d from = ctx.get(CRATE_FROM);
+                Vector3d now =
+                        server.submit(() -> crate.position(new Vector3d())).join();
                 double away = Math.hypot(now.x - player.getX(), now.z - player.getZ())
                         - Math.hypot(from.x - player.getX(), from.z - player.getZ());
                 ctx.log("the crate went " + String.format("%.2f", away) + " further off");
@@ -1196,7 +1208,7 @@ public class SnowSwordScenario implements UIScenario {
         });
         s.teardownServer("the crate away", sc -> {
             Object crate = sc.get(CRATE);
-            if (crate instanceof com.lowdragmc.minebox3d.physics.Body body && body.isValid()) {
+            if (crate instanceof Body body && body.isValid()) {
                 body.destroy();
             }
         });
@@ -1325,7 +1337,7 @@ public class SnowSwordScenario implements UIScenario {
             float doneBy,
             double[][] pigs,
             int expected,
-            @Nullable java.util.function.Consumer<LocalPlayer> key,
+            @Nullable Consumer<LocalPlayer> key,
             double farthest) {
         s.group(title, g -> {
             startRecording(g);
@@ -1333,12 +1345,12 @@ public class SnowSwordScenario implements UIScenario {
                 // ⚠️ a group that failed before it took its pigs away left them: every move aims now, and would aim
                 // at those
                 pigsAway(sc);
-                net.minecraft.server.level.ServerPlayer player = sc.player();
+                ServerPlayer player = sc.player();
                 MovementComponent mover = ESEntityRuntime.drivingMover(player);
                 double radians = Math.toRadians(mover == null ? player.getYRot() : mover.yaw());
                 List<Integer> ids = new ArrayList<>();
                 for (double[] at : pigs) {
-                    var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                    var pig = EntityType.PIG.create(sc.level());
                     if (pig == null) {
                         throw new IllegalStateException("no pig");
                     }
@@ -1419,12 +1431,12 @@ public class SnowSwordScenario implements UIScenario {
         // the body's own right is (−cos, −sin); left is the opposite, a yaw 90° less
         double left = dx * Math.cos(radians) + dz * Math.sin(radians);
         double ahead = -dx * Math.sin(radians) + dz * Math.cos(radians);
-        float off = Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - ((float) from[2] - 90f)));
+        float off = Math.abs(Mth.wrapDegrees(yaw - ((float) from[2] - 90f)));
         String line = String.format("%s: went %.2f left and %.2f ahead, facing %.1f° off left", side, left, ahead, off);
         if (ctx != null) {
             ctx.log(line);
         } else {
-            com.lowdragmc.entitystudio.EntityStudio.LOGGER.info("[es_snow_sword] {}", line);
+            EntityStudio.LOGGER.info("[es_snow_sword] {}", line);
         }
         return left > 3.0 && Math.abs(ahead) < left && off < 20f;
     }
@@ -1458,12 +1470,12 @@ public class SnowSwordScenario implements UIScenario {
         double dz = pigZ - z;
         double distance = Math.hypot(dx, dz);
         float toward = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        float off = Math.abs(net.minecraft.util.Mth.wrapDegrees(toward - yaw));
+        float off = Math.abs(Mth.wrapDegrees(toward - yaw));
         String line = String.format("%s: %.2f from the pig, facing %.1f° off it", side, distance, off);
         if (ctx != null) {
             ctx.log(line);
         } else {
-            com.lowdragmc.entitystudio.EntityStudio.LOGGER.info("[es_snow_sword] {}", line);
+            EntityStudio.LOGGER.info("[es_snow_sword] {}", line);
         }
         return off < 20f && distance > 0.8 && distance < farthest;
     }
@@ -1483,7 +1495,7 @@ public class SnowSwordScenario implements UIScenario {
     private static void sideBlows(ScenarioBuilder s) {
         // ⚠️ a man, not a pig: as tall as the one who swings, which is who these blows are drawn against — a pig is
         // half the height and half again as wide, and is met by a blade that would pass a man by
-        var man = net.minecraft.world.entity.EntityType.VILLAGER;
+        var man = EntityType.VILLAGER;
         blowLands(s, "the war art's blow lands on someone where it flies", SKILL, "Skill1", man, 6.0, 0.0, false);
         blowLands(s, "and on someone half way there", SKILL, "Skill1", man, 3.0, 0.0, false);
         // ⏳ not one past where it would land (8.5): the dash stretched that far is fast enough at the contact that the
@@ -1518,11 +1530,8 @@ public class SnowSwordScenario implements UIScenario {
             g.settleMs(500).checkServer("three blows' worth off him", sc -> {
                 var target =
                         sc.level().getEntity(sc.<List<Integer>>get(AIM_PIGS).getFirst());
-                float lost = target instanceof net.minecraft.world.entity.LivingEntity living
-                        ? 200f - living.getHealth()
-                        : -1f;
-                com.lowdragmc.entitystudio.EntityStudio.LOGGER.info(
-                        "[es_snow_sword] Skill1 then Skill2: lost {}", lost);
+                float lost = target instanceof LivingEntity living ? 200f - living.getHealth() : -1f;
+                EntityStudio.LOGGER.info("[es_snow_sword] Skill1 then Skill2: lost {}", lost);
                 return Math.abs(lost - 3 * SnowSwordMoves.SKILL_DAMAGE) < 0.01f;
             });
             settle(g, 15_000);
@@ -1534,14 +1543,10 @@ public class SnowSwordScenario implements UIScenario {
     }
 
     /** A still, two-hundred-health {@code kind} at {@code (ahead, right)} of the body, on both sides. */
-    private static void putDown(
-            ScenarioBuilder g,
-            net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.Mob> kind,
-            double ahead,
-            double right) {
+    private static void putDown(ScenarioBuilder g, EntityType<? extends Mob> kind, double ahead, double right) {
         g.server("put him down", sc -> {
             pigsAway(sc);
-            net.minecraft.server.level.ServerPlayer player = sc.player();
+            ServerPlayer player = sc.player();
             MovementComponent mover = ESEntityRuntime.drivingMover(player);
             double radians = Math.toRadians(mover == null ? player.getYRot() : mover.yaw());
             var target = kind.create(sc.level());
@@ -1549,7 +1554,7 @@ public class SnowSwordScenario implements UIScenario {
                 throw new IllegalStateException("no " + kind);
             }
             target.setNoAi(true);
-            var health = target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+            var health = target.getAttribute(Attributes.MAX_HEALTH);
             if (health != null) {
                 health.setBaseValue(200);
             }
@@ -1574,7 +1579,7 @@ public class SnowSwordScenario implements UIScenario {
             String title,
             KeySpec press,
             String move,
-            net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.Mob> kind,
+            EntityType<? extends Mob> kind,
             double ahead,
             double right,
             boolean hold) {
@@ -1591,7 +1596,7 @@ public class SnowSwordScenario implements UIScenario {
             String title,
             KeySpec press,
             String move,
-            net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.Mob> kind,
+            EntityType<? extends Mob> kind,
             double ahead,
             double right,
             boolean hold,
@@ -1607,8 +1612,8 @@ public class SnowSwordScenario implements UIScenario {
                 pigsAway(sc);
                 stopProbe(sc);
                 stopReports(sc);
-                net.minecraft.server.level.ServerPlayer player = sc.player();
-                net.minecraft.server.level.ServerLevel level = sc.level();
+                ServerPlayer player = sc.player();
+                ServerLevel level = sc.level();
                 MovementComponent mover = ESEntityRuntime.drivingMover(player);
                 double radians = Math.toRadians(mover == null ? player.getYRot() : mover.yaw());
                 var target = kind.create(level);
@@ -1617,7 +1622,7 @@ public class SnowSwordScenario implements UIScenario {
                 }
                 // ⚠️ still: a target that wanders or is knocked away reads as a blow that missed
                 target.setNoAi(true);
-                var health = target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+                var health = target.getAttribute(Attributes.MAX_HEALTH);
                 if (health != null) {
                     health.setBaseValue(200);
                 }
@@ -1630,7 +1635,7 @@ public class SnowSwordScenario implements UIScenario {
                 sc.put(AIM_PIGS, List.of(id));
                 List<String> rows = new CopyOnWriteArrayList<>();
                 int[] tick = {0};
-                java.util.function.Consumer<net.neoforged.neoforge.event.tick.ServerTickEvent.Post> watcher = e -> {
+                Consumer<ServerTickEvent.Post> watcher = e -> {
                     tick[0]++;
                     String row =
                             probeRow(player, EsUiTest.blueprintOf(player), level.getEntity(id), move, "t" + tick[0]);
@@ -1638,20 +1643,19 @@ public class SnowSwordScenario implements UIScenario {
                         rows.add(row);
                     }
                 };
-                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
-                        net.neoforged.neoforge.event.tick.ServerTickEvent.Post.class, watcher);
+                NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, watcher);
                 sc.put(PROBE, watcher);
                 sc.put(PROBE + ".rows", rows);
                 // ⭐ and every hit this client's blade reported on him that the server bore out (doc 32 §10)
                 List<Boolean> reported = new CopyOnWriteArrayList<>();
-                java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.combat.AttackReportEvent> heard = e -> {
+                Consumer<AttackReportEvent> heard = e -> {
                     if (e.hit().attacker() == player
                             && e.hit().target() != null
                             && e.hit().target().getId() == id) {
                         reported.add(e.hit().firstHitOnTarget());
                     }
                 };
-                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(heard);
+                NeoForge.EVENT_BUS.addListener(heard);
                 sc.put(REPORTS, heard);
                 sc.put(REPORTS + ".heard", reported);
             });
@@ -1706,10 +1710,8 @@ public class SnowSwordScenario implements UIScenario {
                 stopProbe(sc);
                 var target =
                         sc.level().getEntity(sc.<List<Integer>>get(AIM_PIGS).getFirst());
-                float lost = target instanceof net.minecraft.world.entity.LivingEntity living
-                        ? 200f - living.getHealth()
-                        : -1f;
-                com.lowdragmc.entitystudio.EntityStudio.LOGGER.info(
+                float lost = target instanceof LivingEntity living ? 200f - living.getHealth() : -1f;
+                EntityStudio.LOGGER.info(
                         "[es_snow_sword] {} on {} at ({}, {}): lost {}",
                         move,
                         kind.toShortString(),
@@ -1719,7 +1721,7 @@ public class SnowSwordScenario implements UIScenario {
                 // what the server's swing was, tick by tick, for a blow that missed: where the blade and the body were
                 if (lost <= 0f) {
                     for (String row : rows) {
-                        com.lowdragmc.entitystudio.EntityStudio.LOGGER.info("[es_snow_sword] server {}", row);
+                        EntityStudio.LOGGER.info("[es_snow_sword] server {}", row);
                     }
                 }
                 return lost > 0f;
@@ -1736,11 +1738,9 @@ public class SnowSwordScenario implements UIScenario {
                         stopReports(sc);
                         var target = sc.level()
                                 .getEntity(sc.<List<Integer>>get(AIM_PIGS).getFirst());
-                        float lost = target instanceof net.minecraft.world.entity.LivingEntity living
-                                ? 200f - living.getHealth()
-                                : -1f;
+                        float lost = target instanceof LivingEntity living ? 200f - living.getHealth() : -1f;
                         float most = played.blows().size() * played.damage();
-                        com.lowdragmc.entitystudio.EntityStudio.LOGGER.info(
+                        EntityStudio.LOGGER.info(
                                 "[es_snow_sword] {}{}: {} report(s) borne out (first on him: {}), lost {} of at most {}",
                                 move,
                                 firstPerson ? " in first person" : "",
@@ -1759,24 +1759,15 @@ public class SnowSwordScenario implements UIScenario {
                 Entity target = ctx.mc()
                         .level
                         .getEntity(ctx.<List<Integer>>get(AIM_PIGS).getFirst());
-                var bar = target == null
-                        ? null
-                        : ESEntityRuntime.instance(
-                                target, com.lowdragmc.entitystudio.gui.editor.example.TargetHealthBars.MOUNT);
-                var ui = bar == null
-                        ? null
-                        : bar.root().getComponent(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.class);
+                var bar = target == null ? null : ESEntityRuntime.instance(target, TargetHealthBars.MOUNT);
+                var ui = bar == null ? null : bar.root().getComponent(WorldUIComponent.class);
                 if (ui == null) {
                     return false;
                 }
                 float over = bar.root().transform().localPosition().y();
                 float head = target.getType().getDimensions().height();
                 ctx.log("the bar " + over + " up, the one struck " + head + " tall");
-                return ui.isActive()
-                        && Math.abs(over
-                                        - head
-                                        - com.lowdragmc.entitystudio.gui.editor.example.TargetHealthBars.CLEARANCE)
-                                < 1e-3f;
+                return ui.isActive() && Math.abs(over - head - TargetHealthBars.CLEARANCE) < 1e-3f;
             });
             g.check("(this client's frames while a window was open)", ctx -> {
                 for (String row : ctx.<List<String>>get(PROBE + ".client")) {
@@ -1797,8 +1788,8 @@ public class SnowSwordScenario implements UIScenario {
     /** Stops listening for reports, if a group still is. */
     private static void stopReports(ServerContext sc) {
         Object heard = sc.get(REPORTS);
-        if (heard instanceof java.util.function.Consumer<?>) {
-            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(heard);
+        if (heard instanceof Consumer<?>) {
+            NeoForge.EVENT_BUS.unregister(heard);
             sc.put(REPORTS, "stopped");
         }
     }
@@ -1806,8 +1797,8 @@ public class SnowSwordScenario implements UIScenario {
     /** Stops writing down the server's ticks, if a group still is. */
     private static void stopProbe(ServerContext sc) {
         Object watcher = sc.get(PROBE);
-        if (watcher instanceof java.util.function.Consumer<?>) {
-            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(watcher);
+        if (watcher instanceof Consumer<?>) {
+            NeoForge.EVENT_BUS.unregister(watcher);
             sc.put(PROBE, "stopped");
         }
     }
@@ -1837,16 +1828,13 @@ public class SnowSwordScenario implements UIScenario {
             return null;
         }
         var blade = blueprint.owner().root().findByName(SnowSwordExample.WEAPON_COLLIDER);
-        var collider = blade == null
-                ? null
-                : blade.getComponent(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class);
+        var collider = blade == null ? null : blade.getComponent(ColliderComponent.class);
         String bladeText = "no blade";
         double gap = Double.NaN;
         if (collider != null && collider.isInWorld()) {
-            org.joml.Vector3d middle = collider.worldPositionAbsolute(new org.joml.Vector3d());
-            com.lowdragmc.entitystudio.core.collision.EsShape shape =
-                    collider.worldShape(new com.lowdragmc.entitystudio.core.collision.EsShape());
-            boolean cuboid = shape.kind == com.lowdragmc.entitystudio.core.collision.EsShape.Kind.BOX;
+            Vector3d middle = collider.worldPositionAbsolute(new Vector3d());
+            EsShape shape = collider.worldShape(new EsShape());
+            boolean cuboid = shape.kind == EsShape.Kind.BOX;
             float length = cuboid ? shape.halfExtents.z : shape.halfHeight;
             Vector3f half = (cuboid ? new Vector3f(0f, 0f, length) : new Vector3f(0f, length, 0f))
                     .rotate(collider.worldRotation());
@@ -1866,7 +1854,7 @@ public class SnowSwordScenario implements UIScenario {
             }
         }
         int open = 0;
-        for (var window : com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows.view()) {
+        for (var window : OpenAttackWindows.view()) {
             if (window.info().attacker() == body) {
                 open++;
             }
@@ -1876,7 +1864,7 @@ public class SnowSwordScenario implements UIScenario {
         MovementComponent mover = ESEntityRuntime.drivingMover(body);
         if (mover != null) {
             for (var layered : mover.state().layered.moves()) {
-                if (layered instanceof com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove montage
+                if (layered instanceof MontageRootMotionMove montage
                         && montage.montageRef.contains(SnowSwordExample.PREFIX + move)) {
                     carried = montage.startPosition + montage.elapsed * montage.playRate;
                 }
@@ -1895,7 +1883,7 @@ public class SnowSwordScenario implements UIScenario {
                 open,
                 pig == null ? Double.NaN : pig.getX(),
                 pig == null ? Double.NaN : pig.getZ(),
-                pig instanceof net.minecraft.world.entity.LivingEntity living ? living.getHealth() : Float.NaN);
+                pig instanceof LivingEntity living ? living.getHealth() : Float.NaN);
     }
 
     /**
@@ -2134,7 +2122,7 @@ public class SnowSwordScenario implements UIScenario {
     private static void struck(ScenarioBuilder s) {
         s.server("make the world able to hurt it — and nothing else able to", sc -> {
             sc.put(DIFFICULTY, sc.level().getDifficulty());
-            sc.server().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+            sc.server().setDifficulty(Difficulty.NORMAL, true);
             sc.put(SPAWNING, sc.level().getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING));
             sc.level().getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, sc.server());
         });
@@ -2413,28 +2401,16 @@ public class SnowSwordScenario implements UIScenario {
                         true,
                         "",
                         0,
-                        new com.lowdragmc.entitystudio.core.notify.NotifyEvent[] {
-                            com.lowdragmc.entitystudio.core.notify.NotifyEvent.state(
-                                    1,
-                                    0.2f,
-                                    0.4f,
-                                    0,
-                                    new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify(
-                                            WINDOW_CONTEXT))
+                        new NotifyEvent[] {
+                            NotifyEvent.state(1, 0.2f, 0.4f, 0, new InputContextWindowNotify(WINDOW_CONTEXT))
                         });
-                ctx.require(
-                        "not asked for before",
-                        !com.lowdragmc.entitystudio.runtime.input.MappingContexts.isAdded(WINDOW_CONTEXT));
+                ctx.require("not asked for before", !MappingContexts.isAdded(WINDOW_CONTEXT));
                 blueprint(ctx).montages().play(windowed, "", 1f, 0f, true);
             });
             g.timeoutMs(5_000)
-                    .waitUntil(
-                            "⭐ asked for inside the window",
-                            ctx -> com.lowdragmc.entitystudio.runtime.input.MappingContexts.isAdded(WINDOW_CONTEXT));
+                    .waitUntil("⭐ asked for inside the window", ctx -> MappingContexts.isAdded(WINDOW_CONTEXT));
             g.timeoutMs(5_000)
-                    .waitUntil(
-                            "⭐ and given back once it closes",
-                            ctx -> !com.lowdragmc.entitystudio.runtime.input.MappingContexts.isAdded(WINDOW_CONTEXT));
+                    .waitUntil("⭐ and given back once it closes", ctx -> !MappingContexts.isAdded(WINDOW_CONTEXT));
             g.step("stop it", ctx -> blueprint(ctx).montages().stop(0f, null));
         });
     }
@@ -2517,7 +2493,7 @@ public class SnowSwordScenario implements UIScenario {
     private record Struck(float health, double pushed) {}
 
     private static void worldBack(ServerContext sc) {
-        net.minecraft.world.Difficulty was = sc.get(DIFFICULTY);
+        Difficulty was = sc.get(DIFFICULTY);
         if (was != null) {
             sc.server().setDifficulty(was, true);
         }
@@ -2566,10 +2542,10 @@ public class SnowSwordScenario implements UIScenario {
     }
 
     private static void strikeNow(ServerContext sc, String label, float amount) {
-        net.minecraft.server.level.ServerPlayer player = sc.player();
+        ServerPlayer player = sc.player();
         MovementComponent mover = ESEntityRuntime.drivingMover(player);
         double yaw = Math.toRadians(mover == null ? player.yBodyRot : mover.yaw());
-        var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+        var pig = EntityType.PIG.create(sc.level());
         if (pig == null) {
             throw new IllegalStateException("no pig");
         }
@@ -2741,7 +2717,7 @@ public class SnowSwordScenario implements UIScenario {
 
     /** Where the body faces on this client: its mover's yaw. */
     private static float bodyYaw() {
-        LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+        LocalPlayer player = Minecraft.getInstance().player;
         MovementComponent mover = player == null ? null : ESEntityRuntime.drivingMover(player);
         return mover != null ? mover.yaw() : player == null ? 0f : player.getYRot();
     }
@@ -2753,7 +2729,7 @@ public class SnowSwordScenario implements UIScenario {
         if (from == null || drift == null) {
             return;
         }
-        float now = Math.abs(net.minecraft.util.Mth.wrapDegrees(bodyYaw() - from));
+        float now = Math.abs(Mth.wrapDegrees(bodyYaw() - from));
         if (now > drift) {
             ctx.put(FACING_DRIFT, now);
         }
@@ -2911,13 +2887,13 @@ public class SnowSwordScenario implements UIScenario {
         }
         MovementComponent mover = ESEntityRuntime.drivingMover(ctx.mc().player);
         return String.format(
-                java.util.Locale.ROOT,
+                Locale.ROOT,
                 "state %s | block %s | Moving %.0f LocomotionSpeed %.2f | speed %.2f",
                 animation.activeStateName(),
                 block == null
                         ? "-"
                         : String.format(
-                                java.util.Locale.ROOT,
+                                Locale.ROOT,
                                 "w %.2f %s @ %.2f",
                                 block.weight(),
                                 block.currentSection(),
@@ -3295,11 +3271,11 @@ public class SnowSwordScenario implements UIScenario {
     }
 
     @Nullable
-    private static net.minecraft.world.entity.LivingEntity pig(TestContext ctx) {
+    private static LivingEntity pig(TestContext ctx) {
         Integer id = ctx.get(PIG);
         Entity entity =
                 id == null || ctx.mc().level == null ? null : ctx.mc().level.getEntity(id);
-        return entity instanceof net.minecraft.world.entity.LivingEntity living ? living : null;
+        return entity instanceof LivingEntity living ? living : null;
     }
 
     /** Every pair of state notifies that share a track and overlap in time. */

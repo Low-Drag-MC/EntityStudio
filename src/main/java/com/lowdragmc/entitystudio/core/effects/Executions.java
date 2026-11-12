@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -70,7 +71,7 @@ public final class Executions {
             String id,
             ExecutionContext context,
             ExecutionOutput output,
-            @Nullable java.util.function.Function<String, Execution> authored) {
+            @Nullable Function<String, Execution> authored) {
         Execution execution = id == null ? null : REGISTERED.get(id.toLowerCase(Locale.ROOT));
         if (execution == null && authored != null && id != null) {
             execution = authored.apply(id);

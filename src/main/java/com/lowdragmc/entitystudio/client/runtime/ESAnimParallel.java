@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -8,6 +10,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Runs the worker half of a frame on more than one core</b> — Unreal's
@@ -72,10 +75,10 @@ public final class ESAnimParallel {
         // to be "no" — and two independent defaults that have to agree is exactly how a switch ends
         // up half on. This class is loaded by the frame driver's first `enabled()`, before anything
         // has asked a runner whether it is ready.
-        com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution.setWorkerExecutionAllowed(enabled);
+        EventGraphExecution.setWorkerExecutionAllowed(enabled);
     }
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private static ThreadPoolExecutor pool;
     /** One complaint per session: work that throws does it for every entity, every frame. */
     private static boolean reported;
@@ -94,7 +97,7 @@ public final class ESAnimParallel {
         enabled = value;
         // the Event Graph half only leaves the render thread when there is a worker to leave it for,
         // because getting it there means sealing a structure that is otherwise free to grow
-        com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution.setWorkerExecutionAllowed(value);
+        EventGraphExecution.setWorkerExecutionAllowed(value);
     }
 
     /** How many threads are available besides the caller's. 0 means everything runs inline. */
@@ -162,7 +165,7 @@ public final class ESAnimParallel {
     }
 
     /** In flight between {@link #submit} and {@link #await}; null when nothing is outstanding. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private static Future<?>[] inFlight;
 
     /**
@@ -244,7 +247,7 @@ public final class ESAnimParallel {
             return;
         }
         inFlight = null;
-        long started = com.lowdragmc.entitystudio.runtime.StudioProfiler.begin();
+        long started = StudioProfiler.begin();
         for (Future<?> task : tasks) {
             try {
                 task.get();
@@ -254,7 +257,7 @@ public final class ESAnimParallel {
                 Thread.currentThread().interrupt();
             }
         }
-        com.lowdragmc.entitystudio.runtime.StudioProfiler.endWait(started);
+        StudioProfiler.endWait(started);
     }
 
     /**

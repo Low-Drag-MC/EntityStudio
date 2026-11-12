@@ -1,33 +1,11 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
-import com.lowdragmc.entitystudio.core.statetree.StateTree;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorDescriptions;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorValidation;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
-import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
-import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeStateLink;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeText;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTransitionResult;
+import com.lowdragmc.entitystudio.core.statetree.*;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.NodeFormatting;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ReactivateRule;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
@@ -42,6 +20,8 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsyncWaitGameplayTagCountChanged;
+import com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsyncWaitGameplayTagRemoved;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeNodeGraphCodec;
@@ -103,19 +83,25 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import java.lang.ref.WeakReference;
+import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.locale.Language;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
@@ -123,6 +109,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -1143,7 +1130,7 @@ public final class StateTreeGraphNodesGameTest {
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 40)
     @PrefixGameTestTemplate(false)
     public static void eachKindsGraphIsAnEntryOfItsOwnPickerAndMakesItsNode(GameTestHelper helper) {
-        Map<StateTreeNodeTypes.Kind, CompoundTag> graphs = new java.util.EnumMap<>(StateTreeNodeTypes.Kind.class);
+        Map<StateTreeNodeTypes.Kind, CompoundTag> graphs = new EnumMap<>(StateTreeNodeTypes.Kind.class);
         graphs.put(
                 StateTreeNodeTypes.Kind.TASK,
                 nodeGraph(
@@ -1175,7 +1162,7 @@ public final class StateTreeGraphNodesGameTest {
                 StateTreeGraphConsideration.class);
         List<Object> library = new ArrayList<>();
         graphs.forEach((kind, graph) -> {
-            library.add("estest:pick/four_" + kind.name().toLowerCase(java.util.Locale.ROOT));
+            library.add("estest:pick/four_" + kind.name().toLowerCase(Locale.ROOT));
             library.add(graph);
         });
         StateTreeEditorData data = tree();
@@ -1183,7 +1170,7 @@ public final class StateTreeGraphNodesGameTest {
         // the library on this side, as the editor asks it
         body(helper, 2, data, library.toArray());
         for (StateTreeNodeTypes.Kind kind : StateTreeNodeTypes.Kind.GRAPH_KINDS) {
-            String ref = "estest:pick/four_" + kind.name().toLowerCase(java.util.Locale.ROOT);
+            String ref = "estest:pick/four_" + kind.name().toLowerCase(Locale.ROOT);
             Map<String, StateTreeNodeTypes.Entry> entries = picked(kind);
             helper.assertTrue(
                     entries.keySet().equals(Set.of(ref)), kind + "'s picker, its own graph alone: " + entries.keySet());
@@ -2208,8 +2195,8 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /** The words of a key, as the server's English has them. */
-    private static java.util.function.UnaryOperator<String> english() {
-        return key -> net.minecraft.locale.Language.getInstance().getOrDefault(key);
+    private static UnaryOperator<String> english() {
+        return key -> Language.getInstance().getOrDefault(key);
     }
 
     /**
@@ -4177,7 +4164,7 @@ public final class StateTreeGraphNodesGameTest {
             GameTestHelper helper, int x, StateTreeEditorData data, String ref, CompoundTag graph) {
         return body(helper, x, library(data, new ConcurrentHashMap<>(Map.of(ref, graph))), root -> {
             AbilitySystemComponent system = new AbilitySystemComponent();
-            system.setAttributeSets(List.of(com.lowdragmc.entitystudio.core.attributes.AttributeSets.VITALS));
+            system.setAttributeSets(List.of(AttributeSets.VITALS));
             root.addComponent(system);
         });
     }
@@ -4209,7 +4196,7 @@ public final class StateTreeGraphNodesGameTest {
             NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
             NodeModel wait = GraphAuthoring.addFunction(
                     model,
-                    com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsyncWaitGameplayTagRemoved.class,
+                    AbilityAsyncWaitGameplayTagRemoved.class,
                     "waitGameplayTagRemoveFromActor",
                     new Vector2f(300, 0));
             GraphAuthoring.setInputConstant(wait, "tag", CASTING.name());
@@ -4273,7 +4260,7 @@ public final class StateTreeGraphNodesGameTest {
             NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
             NodeModel watch = GraphAuthoring.addFunction(
                     model,
-                    com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsyncWaitGameplayTagCountChanged.class,
+                    AbilityAsyncWaitGameplayTagCountChanged.class,
                     "waitGameplayTagCountChangedOnActor",
                     new Vector2f(300, 0));
             GraphAuthoring.setInputConstant(watch, "tag", CASTING.name());
@@ -4313,7 +4300,7 @@ public final class StateTreeGraphNodesGameTest {
             NodeModel start = GraphAuthoring.addNode(model, entry, new Vector2f());
             NodeModel watch = GraphAuthoring.addFunction(
                     model,
-                    com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsyncWaitGameplayTagCountChanged.class,
+                    AbilityAsyncWaitGameplayTagCountChanged.class,
                     "waitGameplayTagCountChangedOnActor",
                     new Vector2f(300, 0));
             GraphAuthoring.setInputConstant(watch, "tag", CASTING.name());
@@ -4370,33 +4357,21 @@ public final class StateTreeGraphNodesGameTest {
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
     public static void aDistanceWorkedOutByGetActorLocationChoosesTheState(GameTestHelper helper) {
-        net.minecraft.world.phys.Vec3 place = helper.absoluteVec(new net.minecraft.world.phys.Vec3(2.5, 2, 2.5));
+        Vec3 place = helper.absoluteVec(new Vec3(2.5, 2, 2.5));
         StateTreeEditorData data = tree();
         StateTreeEditorState root = data.addSubTree("Root");
         StateTreeEditorState near = root.addChildState("Near");
         near.addTask(new FloatProbe("Near"));
-        StateTreeEditorNode<com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareDistance>
-                within = near.addEnterCondition(
-                        new com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareDistance(
-                                com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.ComparisonOperator
-                                        .LESS,
-                                false));
-        within
-                        .<com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareDistance.Data>
-                                getInstanceData()
-                        .target =
-                place;
-        within
-                        .<com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareDistance.Data>
-                                getInstanceData()
-                        .distance =
-                3;
+        StateTreeEditorNode<StateTreeCommonConditions.CompareDistance> within =
+                near.addEnterCondition(new StateTreeCommonConditions.CompareDistance(
+                        StateTreeCommonConditions.ComparisonOperator.LESS, false));
+        within.<StateTreeCommonConditions.CompareDistance.Data>getInstanceData().target = place;
+        within.<StateTreeCommonConditions.CompareDistance.Data>getInstanceData().distance = 3;
         StateTreeEditorNode<StateTreeActorPropertyFunctions.GetActorLocation> location =
                 data.addFunctionBinding(new StateTreeActorPropertyFunctions.GetActorLocation(), within, "source");
         data.addPropertyBinding(
-                com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath.empty(
-                        data.schema.contextData().getFirst().id()),
-                com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath.parse(location.id, "input"));
+                PropertyBindingPath.empty(data.schema.contextData().getFirst().id()),
+                PropertyBindingPath.parse(location.id, "input"));
         root.addChildState("Far").addTask(new FloatProbe("Far"));
         StateTreeComponent atThePlace = body(helper, 2, data);
         StateTreeComponent offIt = body(helper, 8, data);
@@ -4419,20 +4394,17 @@ public final class StateTreeGraphNodesGameTest {
         data.rootParameters.add("In", float.class);
         data.rootParameters.set("In", in);
         StateTreeEditorState root = data.addSubTree("Root");
-        root.selectionBehavior = com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior
-                .TRY_SELECT_CHILDREN_WITH_HIGHEST_UTILITY;
+        root.selectionBehavior = StateTreeTypes.SelectionBehavior.TRY_SELECT_CHILDREN_WITH_HIGHEST_UTILITY;
         StateTreeEditorState curved = root.addChildState("Curved");
         curved.addTask(new FloatProbe("Curved"));
-        StateTreeEditorNode<com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.FloatInput> input =
-                curved.addConsideration(
-                        new com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.FloatInput());
+        StateTreeEditorNode<StateTreeCommonConsiderations.FloatInput> input =
+                curved.addConsideration(new StateTreeCommonConsiderations.FloatInput());
         input.getNode().responseCurve.curveInfo.addKey(0.0f, value);
         data.addPropertyBinding(data.rootParametersId, "In", input.id, "input");
         StateTreeEditorState plain = root.addChildState("Plain");
         plain.addTask(new FloatProbe("Plain"));
-        plain.addConsideration(new com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.Constant())
-                .<com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.Constant.Data>
-                        getInstanceData()
+        plain.addConsideration(new StateTreeCommonConsiderations.Constant())
+                .<StateTreeCommonConsiderations.Constant.Data>getInstanceData()
                 .constant = 0.5f;
         return data;
     }
@@ -4475,39 +4447,33 @@ public final class StateTreeGraphNodesGameTest {
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
     public static void anEnumInputScoresByTheValueItIsBoundTo(GameTestHelper helper) {
-        java.util.function.Function<java.time.DayOfWeek, StateTreeEditorData> scored = day -> {
+        Function<DayOfWeek, StateTreeEditorData> scored = day -> {
             StateTreeEditorData data = tree();
-            data.rootParameters.add("Day", java.time.DayOfWeek.class);
+            data.rootParameters.add("Day", DayOfWeek.class);
             data.rootParameters.set("Day", day);
             StateTreeEditorState root = data.addSubTree("Root");
-            root.selectionBehavior = com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior
-                    .TRY_SELECT_CHILDREN_WITH_HIGHEST_UTILITY;
+            root.selectionBehavior = StateTreeTypes.SelectionBehavior.TRY_SELECT_CHILDREN_WITH_HIGHEST_UTILITY;
             StateTreeEditorState scoredState = root.addChildState("Scored");
             scoredState.addTask(new FloatProbe("Scored"));
-            StateTreeEditorNode<com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.EnumInput>
-                    input = scoredState.addConsideration(
-                            new com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.EnumInput());
-            com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings.bind(
+            StateTreeEditorNode<StateTreeCommonConsiderations.EnumInput> input =
+                    scoredState.addConsideration(new StateTreeCommonConsiderations.EnumInput());
+            StateTreeEditorBindings.bind(
                     data,
-                    com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath.parse(data.rootParametersId, "Day"),
-                    com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath.parse(input.id, "input"));
+                    PropertyBindingPath.parse(data.rootParametersId, "Day"),
+                    PropertyBindingPath.parse(input.id, "input"));
             var pairs = input.getNode().enumValueScorePairs;
-            pairs.data.add(com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs.Pair.of(
-                    java.time.DayOfWeek.TUESDAY, 0.9f));
-            pairs.data.add(com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs.Pair.of(
-                    java.time.DayOfWeek.MONDAY, 0.1f));
+            pairs.data.add(StateTreeEnumValueScorePairs.Pair.of(DayOfWeek.TUESDAY, 0.9f));
+            pairs.data.add(StateTreeEnumValueScorePairs.Pair.of(DayOfWeek.MONDAY, 0.1f));
             StateTreeEditorState plain = root.addChildState("Plain");
             plain.addTask(new FloatProbe("Plain"));
-            plain.addConsideration(
-                            new com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.Constant())
-                    .<com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.Constant.Data>
-                            getInstanceData()
+            plain.addConsideration(new StateTreeCommonConsiderations.Constant())
+                    .<StateTreeCommonConsiderations.Constant.Data>getInstanceData()
                     .constant = 0.5f;
             return data;
         };
-        StateTreeComponent tuesday = body(helper, 2, scored.apply(java.time.DayOfWeek.TUESDAY));
-        StateTreeComponent monday = body(helper, 5, scored.apply(java.time.DayOfWeek.MONDAY));
-        StateTreeComponent friday = body(helper, 8, scored.apply(java.time.DayOfWeek.FRIDAY));
+        StateTreeComponent tuesday = body(helper, 2, scored.apply(DayOfWeek.TUESDAY));
+        StateTreeComponent monday = body(helper, 5, scored.apply(DayOfWeek.MONDAY));
+        StateTreeComponent friday = body(helper, 8, scored.apply(DayOfWeek.FRIDAY));
         helper.succeedWhen(() -> {
             helper.assertTrue(
                     heard(tuesday.hostEntity()).equals(List.of("Scored 0")),

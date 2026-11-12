@@ -48,11 +48,8 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.lang.reflect.Field;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -167,7 +164,7 @@ final class StateTreeNodeEditor {
         }
 
         String idPart() {
-            return where.name().toLowerCase(java.util.Locale.ROOT) + (transitionId == null ? "" : "_" + transitionId);
+            return where.name().toLowerCase(Locale.ROOT) + (transitionId == null ? "" : "_" + transitionId);
         }
     }
 
@@ -941,7 +938,7 @@ final class StateTreeNodeEditor {
                 for (ConditionEvaluationMode mode : ConditionEvaluationMode.values()) {
                     menu.leaf(
                             condition.evaluationMode == mode ? Icons.RADIOBOX_MARKED : Icons.RADIOBOX_BLANK,
-                            "es.state_tree.editor.node.menu." + mode.name().toLowerCase(java.util.Locale.ROOT),
+                            "es.state_tree.editor.node.menu." + mode.name().toLowerCase(Locale.ROOT),
                             () -> edit("es.state_tree.editor.undo.condition_evaluation_mode", () -> {
                                 Found at = find(ref, id);
                                 if (at != null && at.node.getNode() instanceof StateTreeConditionBase c) {
@@ -1186,7 +1183,7 @@ final class StateTreeNodeEditor {
     }
 
     /** A small button on a node's header: does not fold the node it sits on. */
-    private static Button smallButton(String text, String tooltipKey, java.util.function.Consumer<UIEvent> onClick) {
+    private static Button smallButton(String text, String tooltipKey, Consumer<UIEvent> onClick) {
         Button button = StateTreeDetailsPanel.headerButton(text, tooltipKey, onClick);
         button.layout(l -> l.height(StateTreeWidgets.HEADER_BUTTON));
         return button;

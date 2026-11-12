@@ -8,7 +8,10 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.IGraphCommand;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
@@ -110,16 +113,14 @@ public class MoveGraph extends Graph {
     }
 
     @Override
-    public boolean canExecuteCommand(com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.IGraphCommand command) {
-        if (command
-                instanceof
-                com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands.DeleteElementsCommand delete) {
+    public boolean canExecuteCommand(IGraphCommand command) {
+        if (command instanceof GraphCommands.DeleteElementsCommand delete) {
             return delete.elementsToDelete.stream().noneMatch(MoveGraph::isFixedNode);
         }
         return super.canExecuteCommand(command);
     }
 
-    public static boolean isFixedNode(com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel model) {
+    public static boolean isFixedNode(GraphElementModel model) {
         return model instanceof ICustomNodeModel custom && custom.getNode() instanceof MoveResultEditorNodes.Proposed;
     }
 

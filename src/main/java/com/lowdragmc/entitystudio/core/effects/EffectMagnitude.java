@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -70,10 +73,7 @@ public record EffectMagnitude(
         // and a magnitude that read back as another would make the same effect two (ActiveEffects.findStack)
         capture = capture == null || capture.isEmpty()
                 ? new AttributeCapture(
-                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.EMPTY,
-                        AttributeCapture.Side.TARGET,
-                        AttributeCapture.Calculation.MAGNITUDE,
-                        true)
+                        AttributeRef.EMPTY, AttributeCapture.Side.TARGET, AttributeCapture.Calculation.MAGNITUDE, true)
                 : capture;
         dataTag = dataTag == null ? GameplayTag.NONE : dataTag;
         dataName = dataName == null ? "" : dataName;
@@ -205,8 +205,8 @@ public record EffectMagnitude(
      */
     public float compute(
             int level,
-            @Nullable com.lowdragmc.entitystudio.core.attributes.AttributeContainer source,
-            @Nullable com.lowdragmc.entitystudio.core.attributes.AttributeContainer target,
+            @Nullable AttributeContainer source,
+            @Nullable AttributeContainer target,
             @Nullable SetByCallerMagnitudes caller) {
         return switch (type) {
             case SCALABLE_FLOAT -> atLevel(value, curve, level);
@@ -228,7 +228,7 @@ public record EffectMagnitude(
                         caller == null ? null : dataTag.isValid() ? caller.get(dataTag) : caller.getByName(dataName);
                 // missing reads as 0 and says so once, as Unreal logs an error and uses 0
                 if (set == null) {
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    WarnOnce.warn(
                             "set-by-caller-" + key,
                             "nothing set the magnitude '{}' this effect asked for; using 0",
                             key);

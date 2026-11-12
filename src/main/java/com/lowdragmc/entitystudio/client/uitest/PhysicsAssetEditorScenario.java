@@ -1,17 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.core.physics.ChainPresets;
-import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
-import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
-import com.lowdragmc.entitystudio.core.physics.JointMotion;
-import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
-import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
-import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
-import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
-import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
-import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
-import com.lowdragmc.entitystudio.core.physics.PhysicsType;
-import com.lowdragmc.entitystudio.core.physics.Provenance;
+import com.lowdragmc.entitystudio.core.physics.*;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.physics.ChainPreset;
 import com.lowdragmc.entitystudio.gui.editor.physics.LimitHandles;
@@ -51,13 +40,21 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.io.File;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
@@ -123,7 +120,7 @@ public class PhysicsAssetEditorScenario implements UIScenario {
         s.step(
                 "keep the editor's settings and the simulation's options to put back; the viewport's as they come",
                 ctx -> {
-                    net.minecraft.nbt.CompoundTag kept = EditorPrefs.snapshot();
+                    CompoundTag kept = EditorPrefs.snapshot();
                     ctx.put(PREFS, kept);
                     ctx.put(OPTIONS_WAS, new float[] {
                         PhysicsSimulation.OPTIONS.physicsBlend, PhysicsSimulation.OPTIONS.pokeStrength
@@ -180,7 +177,7 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                 .step("the head, by name or the highest", ctx -> {
                     ctx.put(HEAD, head(ctx));
                     var rig = view(ctx).preview().previewedSkeleton();
-                    List<String> joints = new java.util.ArrayList<>();
+                    List<String> joints = new ArrayList<>();
                     for (int i = 0; i < rig.jointCount(); i++) {
                         joints.add(rig.joint(i).name() + "<" + rig.joint(i).parent());
                     }
@@ -572,10 +569,10 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                             ctx -> view(ctx).tools().mode() == PhysicsToolsPanel.Mode.REGENERATE_BODIES)
                     .step("remember its fitted shapes; make it twice as wide by hand", ctx -> {
                         ctx.put(BEFORE_BODY, asset(ctx).body(ctx.get(HEAD)).copy());
-                        view(ctx).edit(net.minecraft.network.chat.Component.literal("widen"), null, () -> {
+                        view(ctx).edit(Component.literal("widen"), null, () -> {
                             PhysicsBody head = asset(ctx).body(ctx.get(HEAD));
                             head.shapes.getFirst().radius *= 2;
-                            com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.shapesEdited(head);
+                            PhysicsAssetEdits.shapesEdited(head);
                         });
                     })
                     .click("#es_physics_generate")
@@ -1450,9 +1447,8 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                                     "the hand's row off the skeleton tree onto Left Out's Add Bone",
                                     ctx -> treeRow(ctx, PhysicsTreeNode.Kind.BODY, "Hand_L"),
                                     ctx -> {
-                                        var at = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(
-                                                ctx.el("#es_physics_chain_excluded_0_add")
-                                                        .element());
+                                        var at = ElementBounds.of(ctx.el("#es_physics_chain_excluded_0_add")
+                                                .element());
                                         return new float[] {at.centerX(), at.centerY()};
                                     })
                             .waitUntil(
@@ -1887,7 +1883,7 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                             state(ctx).select(new PhysicsSelection.Body("Torso"));
                             view(ctx)
                                     .edit(
-                                            net.minecraft.network.chat.Component.literal("damping"),
+                                            Component.literal("damping"),
                                             null,
                                             () -> asset(ctx).body("Torso").linearDamping += 0.5f);
                         })
@@ -2035,7 +2031,7 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                                 .dragTo(ctx.<float[]>get(DRAG_TO)[0], ctx.<float[]>get(DRAG_TO)[1], Keys.MOUSE_RIGHT))
                         .waitUntil("the body held came up after the cursor", ctx -> {
                             var grab = view(ctx).preview().simulation().grabHandle();
-                            var held = grab == null ? null : grab.heldPoint(0, new org.joml.Vector3d());
+                            var held = grab == null ? null : grab.heldPoint(0, new Vector3d());
                             return held != null && held.y > ctx.<Vector3f>get(CENTER).y + 0.3f;
                         })
                         .settleMs(300)
@@ -2088,7 +2084,7 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                             String pinned = simulation.pinned().iterator().next();
                             String front = pinned.equals(ctx.get(HEAD)) ? "Torso" : ctx.get(HEAD);
                             ctx.log(pinned + " pinned, " + front + " in front of it");
-                            var held = simulation.pin(pinned).heldPoint(0, new org.joml.Vector3d());
+                            var held = simulation.pin(pinned).heldPoint(0, new Vector3d());
                             Vector3f pin = new Vector3f((float) held.x, (float) held.y, (float) held.z);
                             Vector3f toward = worldCenter(ctx, new PhysicsSelection.Shape(front, 0))
                                     .sub(pin);
@@ -2337,16 +2333,15 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                         "a body on a ghost bone, nothing selected", ctx -> {
                             view(ctx)
                                     .edit(
-                                            net.minecraft.network.chat.Component.literal("ghost"),
+                                            Component.literal("ghost"),
                                             null,
-                                            () -> com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.addShape(
+                                            () -> PhysicsAssetEdits.addShape(
                                                     asset(ctx), "Ghost", PhysicsShape.Kind.SPHERE, false));
                             state(ctx).clearSelection();
                         })
                 .awaitElement("#es_physics_remove_missing")
                 .check("the tree lists it apart", ctx -> view(ctx).tree().tree().getNodeUIs().keySet().stream()
-                        .anyMatch(node -> node.kind()
-                                == com.lowdragmc.entitystudio.gui.editor.physics.PhysicsTreeNode.Kind.MISSING))
+                        .anyMatch(node -> node.kind() == PhysicsTreeNode.Kind.MISSING))
                 .settleMs(300)
                 .screenshot("physics_11_missing_bone"));
         // a point, not the element: a button acts on the press, and this one goes with what it removed
@@ -2374,7 +2369,7 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                 }));
 
         s.teardown("put the editor's settings back", ctx -> {
-            net.minecraft.nbt.CompoundTag saved = ctx.get(PREFS);
+            CompoundTag saved = ctx.get(PREFS);
             if (saved != null) {
                 EditorPrefs.restore(saved);
             }
@@ -2443,8 +2438,8 @@ public class PhysicsAssetEditorScenario implements UIScenario {
         return descendant(ctx.el("#es_physics_chain_preset_picker").element(), e -> e.hasClass(cls));
     }
 
-    private static UIElement descendant(UIElement under, java.util.function.Predicate<UIElement> which) {
-        java.util.ArrayDeque<UIElement> left = new java.util.ArrayDeque<>(under.getChildren());
+    private static UIElement descendant(UIElement under, Predicate<UIElement> which) {
+        ArrayDeque<UIElement> left = new ArrayDeque<>(under.getChildren());
         while (!left.isEmpty()) {
             UIElement element = left.pop();
             if (which.test(element)) {
@@ -2628,8 +2623,8 @@ public class PhysicsAssetEditorScenario implements UIScenario {
     }
 
     /** Where each body's bone is drawn now. */
-    private static java.util.Map<String, Vector3f> places(TestContext ctx) {
-        java.util.Map<String, Vector3f> places = new java.util.HashMap<>();
+    private static Map<String, Vector3f> places(TestContext ctx) {
+        Map<String, Vector3f> places = new HashMap<>();
         for (PhysicsBody body : asset(ctx).bodies) {
             places.put(body.bone, world(ctx, body.bone).getTranslation(new Vector3f()));
         }
@@ -2637,7 +2632,7 @@ public class PhysicsAssetEditorScenario implements UIScenario {
     }
 
     /** The furthest any body's bone has gone from {@code before}. */
-    private static float moved(TestContext ctx, java.util.Map<String, Vector3f> before) {
+    private static float moved(TestContext ctx, Map<String, Vector3f> before) {
         float most = 0;
         for (var entry : places(ctx).entrySet()) {
             Vector3f was = before.get(entry.getKey());
@@ -2716,7 +2711,7 @@ public class PhysicsAssetEditorScenario implements UIScenario {
         return view(ctx).preview().sceneEditor().getTransformGizmo();
     }
 
-    private static java.util.Set<String> hidden(TestContext ctx) {
+    private static Set<String> hidden(TestContext ctx) {
         return view(ctx).preview().hiddenBodies();
     }
 

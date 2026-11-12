@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
@@ -172,7 +173,7 @@ public class ControllerComponent extends ESComponent {
             return;
         }
         host.setYRot(yaw);
-        host.setXRot(net.minecraft.util.Mth.clamp(pitch, -90f, 90f));
+        host.setXRot(Mth.clamp(pitch, -90f, 90f));
         host.yRotO = host.getYRot();
         host.xRotO = host.getXRot();
     }

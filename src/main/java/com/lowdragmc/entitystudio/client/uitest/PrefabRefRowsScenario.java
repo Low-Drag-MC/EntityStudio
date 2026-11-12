@@ -32,6 +32,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import com.lowdragmc.lowdraglib2.uitest.target.Texts;
+import java.io.File;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -233,7 +234,7 @@ public class PrefabRefRowsScenario implements UIScenario {
         s.teardown("delete the prefab this wrote", ctx -> {
             ResourceLocation prefab = ctx.get(PREFAB);
             if (prefab != null) {
-                java.io.File file = PrefabLoader.fileFor(prefab);
+                File file = PrefabLoader.fileFor(prefab);
                 if (file.isFile() && !file.delete()) {
                     ctx.log("could not delete " + file);
                 }

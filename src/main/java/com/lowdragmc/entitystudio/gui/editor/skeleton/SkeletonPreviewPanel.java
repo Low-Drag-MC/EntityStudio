@@ -1,9 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimPreviewPanel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.view.BoneObjects;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -14,6 +16,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import org.jetbrains.annotations.Nullable;
 
@@ -47,8 +50,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public class SkeletonPreviewPanel extends UIElement {
 
-    private final com.lowdragmc.entitystudio.gui.editor.view.BoneObjects boneObjects =
-            new com.lowdragmc.entitystudio.gui.editor.view.BoneObjects();
+    private final BoneObjects boneObjects = new BoneObjects();
 
     /**
      * Weight 0 — the bone takes no part.
@@ -87,12 +89,11 @@ public class SkeletonPreviewPanel extends UIElement {
         Style.defaultPipeline(
                 getLayout(), l -> l.widthPercent(100).heightPercent(100).flexDirection(FlexDirection.COLUMN));
 
-        this.previewBlueprint =
-                new AnimationBlueprint(new com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph(true));
+        this.previewBlueprint = new AnimationBlueprint(new AnimGraph(true));
         this.previewBlueprint.setPreviewSubject(state.document.previewSubject());
 
         // headless guard: the GameTest server constructs views with no client
-        if (net.minecraft.client.Minecraft.getInstance() == null) {
+        if (Minecraft.getInstance() == null) {
             preview = null;
             return;
         }

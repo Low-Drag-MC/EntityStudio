@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.warp;
 
+import java.util.Locale;
+
 /**
  * "The body is closer than / further than this" — Unreal's
  * {@code UMotionWarpingSwitchOffDistanceCondition} ({@code MotionWarpingSwitchOffCondition.h:121-182}).
@@ -73,6 +75,6 @@ public final class DistanceCondition extends SwitchOffCondition {
     @Override
     public String describe() {
         return "distance " + (op == Op.LESS_THAN ? "<" : ">") + " " + distance
-                + (axes == Axes.ALL ? "" : " (" + axes.name().toLowerCase(java.util.Locale.ROOT) + ")");
+                + (axes == Axes.ALL ? "" : " (" + axes.name().toLowerCase(Locale.ROOT) + ")");
     }
 }

@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -36,8 +35,7 @@ import org.jetbrains.annotations.Nullable;
  * ({@link LivePhotonFx#bindLevel}) in an editor — a preview that bound none shows nothing, and says
  * so once.
  */
-public final class PhotonFxPlayerComponent extends ESComponent
-        implements FxPlayer, com.lowdragmc.entitystudio.runtime.prefab.BoundedRenderer {
+public final class PhotonFxPlayerComponent extends ESComponent implements FxPlayer, BoundedRenderer {
 
     public static final String TYPE = "fx_player";
 
@@ -68,11 +66,10 @@ public final class PhotonFxPlayerComponent extends ESComponent
 
     /** With no custom box (Niagara's Fixed Bounds) an effect cannot say how far it reaches, and its prop is never culled. */
     @Configurable(name = "es.bounds", tips = "es.fx_player.bounds.tips", subConfigurable = true)
-    private final com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings bounds =
-            new com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings();
+    private final BoundsSettings bounds = new BoundsSettings();
 
     @Override
-    public com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings boundsSettings() {
+    public BoundsSettings boundsSettings() {
         return bounds;
     }
 
@@ -232,7 +229,7 @@ public final class PhotonFxPlayerComponent extends ESComponent
         if (level == null) {
             if (!warnedNoLevel) {
                 warnedNoLevel = true;
-                com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
+                EntityStudio.LOGGER.warn(
                         "FX Player on '{}' has no level to play into: the tree rides no entity, stands in no level and no preview bound one",
                         object.name());
             }

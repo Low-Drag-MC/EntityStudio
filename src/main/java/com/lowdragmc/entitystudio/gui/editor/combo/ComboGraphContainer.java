@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.util.Tuple;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Combo graphs are made and opened here</b>: {@code +} in the panel makes an empty one, a double-click opens it in its own
@@ -135,7 +136,7 @@ public class ComboGraphContainer extends ResourceProviderContainer<ComboGraph> {
     }
 
     /** The editor open on {@code path}, or null — what a test drives. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public static ComboGraphEditorView openOn(IResourcePath path) {
         for (var opened : OPEN_VIEWS.values()) {
             if (opened.getA().equals(path)) {

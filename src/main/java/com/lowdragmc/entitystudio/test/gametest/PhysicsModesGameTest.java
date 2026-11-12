@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -12,8 +13,14 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.PhysicsMovementTarget;
+import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.minebox3d.mc.LevelPhysics;
+import com.lowdragmc.minebox3d.physics.BodyDef;
+import com.lowdragmc.minebox3d.physics.BodyType;
+import com.lowdragmc.minebox3d.physics.Geometry;
+import com.lowdragmc.minebox3d.physics.ShapeDef;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -25,6 +32,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -453,7 +461,7 @@ public final class PhysicsModesGameTest {
                 }
                 falling[i] = now;
                 if (after[i] != null) {
-                    double y = physical.body().position(new org.joml.Vector3d()).y;
+                    double y = physical.body().position(new Vector3d()).y;
                     after[i][0] = Math.min(after[i][0], y);
                     after[i][1] = Math.max(after[i][1], y);
                 }
@@ -470,7 +478,7 @@ public final class PhysicsModesGameTest {
                     for (int i = 0; i < bodies.length; i++) {
                         PhysicsMovementTarget physical =
                                 (PhysicsMovementTarget) bodies[i].movement().target();
-                        double rest = physical.body().position(new org.joml.Vector3d()).y;
+                        double rest = physical.body().position(new Vector3d()).y;
                         EntityStudio.LOGGER.info(
                                 "[es] a fall from {}: landed {} time(s), from the landing on {}..{} off"
                                         + " where it rests",
@@ -501,7 +509,7 @@ public final class PhysicsModesGameTest {
         boolean[] jumped = new boolean[1];
         helper.onEachTick(() -> {
             if (jumped[0] && jumper.movement().target() instanceof PhysicsMovementTarget physical) {
-                lowest[0] = Math.min(lowest[0], physical.body().position(new org.joml.Vector3d()).y);
+                lowest[0] = Math.min(lowest[0], physical.body().position(new Vector3d()).y);
             }
         });
         helper.startSequence()
@@ -511,7 +519,7 @@ public final class PhysicsModesGameTest {
                 .thenExecute(() -> {
                     rest[0] = ((PhysicsMovementTarget) jumper.movement().target())
                             .body()
-                            .position(new org.joml.Vector3d())
+                            .position(new Vector3d())
                             .y;
                     jumped[0] = true;
                     helper.assertTrue(jumper.movement().jump(), "it can jump");
@@ -540,24 +548,20 @@ public final class PhysicsModesGameTest {
                 }
             }
         }
-        var physics = com.lowdragmc.minebox3d.mc.LevelPhysics.of(helper.getLevel());
+        var physics = LevelPhysics.of(helper.getLevel());
         Vec3 crateAt = helper.absoluteVec(new Vec3(2.5, 2.5, 2.5));
-        var crate = physics.createBody(new com.lowdragmc.minebox3d.physics.BodyDef()
-                .type(com.lowdragmc.minebox3d.physics.BodyType.DYNAMIC)
-                .position(crateAt.x, crateAt.y, crateAt.z));
-        crate.createShape(
-                new com.lowdragmc.minebox3d.physics.ShapeDef().density(20f),
-                com.lowdragmc.minebox3d.physics.Geometry.Box.of(0.5f, 0.5f, 0.5f));
+        var crate = physics.createBody(new BodyDef().type(BodyType.DYNAMIC).position(crateAt.x, crateAt.y, crateAt.z));
+        crate.createShape(new ShapeDef().density(20f), Geometry.Box.of(0.5f, 0.5f, 0.5f));
         StudioEntity walker = body(helper, 2.5, 3.05, 2.5, true, null);
         Vec3 ledge = helper.absoluteVec(new Vec3(6.5, 5.0, 2.5));
-        org.joml.Vector3d before = new org.joml.Vector3d();
+        Vector3d before = new Vector3d();
         double[] crateMoved = new double[1];
         double[] lowest = {Double.POSITIVE_INFINITY};
         boolean[] put = new boolean[1];
         helper.onEachTick(() -> {
             if (put[0]) {
-                crateMoved[0] = Math.max(
-                        crateMoved[0], crate.position(new org.joml.Vector3d()).distance(before));
+                crateMoved[0] =
+                        Math.max(crateMoved[0], crate.position(new Vector3d()).distance(before));
                 lowest[0] = Math.min(lowest[0], walker.getY());
             }
         });
@@ -570,10 +574,7 @@ public final class PhysicsModesGameTest {
                     crate.position(before);
                     put[0] = true;
                     helper.assertTrue(
-                            walker.movement()
-                                    .queueInstantEffect(
-                                            com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect.to(
-                                                    ledge.x, ledge.y, ledge.z)),
+                            walker.movement().queueInstantEffect(TeleportEffect.to(ledge.x, ledge.y, ledge.z)),
                             "put on the ledge");
                 })
                 .thenExecuteAfter(15, () -> {
@@ -621,10 +622,7 @@ public final class PhysicsModesGameTest {
 
     private static CharacterMovementComponent mover(boolean physics) {
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.setRigidBodies(
-                physics
-                        ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
-                        : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS);
+        mover.setRigidBodies(physics ? RigidBodyInteraction.PHYSICS : RigidBodyInteraction.WALLS);
         return mover;
     }
 

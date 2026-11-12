@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import java.util.Arrays;
@@ -363,8 +365,7 @@ public final class NavPathfinder {
         return slot == UNKNOWN_SLOT ? null : sectionOf[slot];
     };
     /** The link step each node reached across a link came by. */
-    private final it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap viaLink =
-            new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap();
+    private final Int2IntOpenHashMap viaLink = new Int2IntOpenHashMap();
 
     public NavPathfinder() {
         slots.defaultReturnValue(NONE);
@@ -2174,7 +2175,7 @@ public final class NavPathfinder {
             return custom.isLinkPathfindingAllowed(querier);
         } catch (RuntimeException | LinkageError failure) {
             // one add-on's mistake keeps its link out of the way, not the search from answering
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+            WarnOnce.warn(
                     "nav-link-allowed-" + custom.getClass().getName(),
                     "[es] navigation link {} could not say whether it may be planned across; taken as not: {}",
                     custom,

@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.client.render;
 
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.SkinPalettePool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
+import com.lowdragmc.entitystudio.gui.editor.physics.BodyLines;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 /**
@@ -51,8 +53,8 @@ public final class ESRenderCaches {
         MeshDrawCall.releaseAll();
         SkinPalettePool.clear();
         ESTextureCache.clear();
-        com.lowdragmc.entitystudio.client.prefab.RenderBounds.clear();
-        com.lowdragmc.entitystudio.gui.editor.physics.BodyLines.releaseAll();
+        RenderBounds.clear();
+        BodyLines.releaseAll();
         ColliderOutlines.releaseAll();
         NavDebugRenderer.releaseAll();
     }

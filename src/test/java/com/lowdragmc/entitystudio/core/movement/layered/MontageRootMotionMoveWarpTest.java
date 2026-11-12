@@ -24,11 +24,7 @@ import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.turn.LeashedTurnGenerator;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import com.lowdragmc.entitystudio.core.warp.RootMotionModifier;
-import com.lowdragmc.entitystudio.core.warp.SkewWarpModifier;
-import com.lowdragmc.entitystudio.core.warp.WarpFixtures;
-import com.lowdragmc.entitystudio.core.warp.WarpRotationType;
-import com.lowdragmc.entitystudio.core.warp.WarpTarget;
+import com.lowdragmc.entitystudio.core.warp.*;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -260,11 +256,7 @@ class MontageRootMotionMoveWarpTest {
         for (int i = 0; i < 20; i++) {
             tick(group, 0.05f);
         }
-        assertEquals(
-                0f,
-                Math.abs(com.lowdragmc.entitystudio.core.warp.WarpMath.wrapDeg(state.yaw)),
-                0.05f,
-                "facing +z is yaw 0; it was 180");
+        assertEquals(0f, Math.abs(WarpMath.wrapDeg(state.yaw)), 0.05f, "facing +z is yaw 0; it was 180");
     }
 
     /**

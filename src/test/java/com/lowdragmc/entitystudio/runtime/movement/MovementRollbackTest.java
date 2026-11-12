@@ -2,16 +2,11 @@ package com.lowdragmc.entitystudio.runtime.movement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.lowdragmc.entitystudio.core.movement.ModeTable;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MovementMode;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -30,7 +25,7 @@ import org.junit.jupiter.api.Test;
 class MovementRollbackTest {
 
     /** Two modes that write down being entered and left. */
-    private record Noting(String id, java.util.List<String> heard) implements MovementMode {
+    private record Noting(String id, List<String> heard) implements MovementMode {
         @Override
         public void onEnter(MoveState state, String from, MoveEnv env) {
             heard.add("enter " + id + " from " + from);
@@ -57,7 +52,7 @@ class MovementRollbackTest {
     }
 
     private static final class TwoModeMover extends MovementComponent {
-        final java.util.List<String> heard = new java.util.ArrayList<>();
+        final List<String> heard = new ArrayList<>();
 
         @Override
         public String type() {
@@ -90,14 +85,14 @@ class MovementRollbackTest {
     @Test
     void theFirstTickEntersTheStartingMode() {
         TwoModeMover mover = new TwoModeMover();
-        java.util.List<String> told = new java.util.ArrayList<>();
+        List<String> told = new ArrayList<>();
         mover.addMovementModeChangedListener((m, previous, next) -> told.add(previous + " -> " + next));
 
         tick(mover, 1);
         tick(mover, 2);
 
-        assertEquals(java.util.List.of("enter test:a from "), mover.heard, "entered once");
-        assertEquals(java.util.List.of(" -> test:a"), told, "and announced");
+        assertEquals(List.of("enter test:a from "), mover.heard, "entered once");
+        assertEquals(List.of(" -> test:a"), told, "and announced");
     }
 
     /**
@@ -115,20 +110,18 @@ class MovementRollbackTest {
         mover.state().modeId = "test:b"; // what a restore does
         mover.notifySimulationRollback(7);
 
-        assertEquals(java.util.List.of("exit test:a to test:b", "enter test:b from test:a"), mover.heard);
+        assertEquals(List.of("exit test:a to test:b", "enter test:b from test:a"), mover.heard);
         mover.heard.clear();
         tick(mover, 7); // the frame run again, which is when the world reads what it wrote
-        var record = mover.rollbackBlackboard()
-                .tryGet(
-                        com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_MODE_CHANGE_RECORD,
-                        com.lowdragmc.entitystudio.core.movement.ModeChangeRecord.class);
+        var record =
+                mover.rollbackBlackboard().tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
         assertEquals("test:b", record.mode());
         assertEquals("test:a", record.previousMode());
         assertEquals(7, record.tick(), "on the frame run again");
-        assertEquals(java.util.List.of(), mover.heard, "entered once, not again on the frame");
+        assertEquals(List.of(), mover.heard, "entered once, not again on the frame");
 
         mover.notifySimulationRollback(8);
-        assertEquals(java.util.List.of(), mover.heard, "and a rollback that restores the same mode enters nothing");
+        assertEquals(List.of(), mover.heard, "and a rollback that restores the same mode enters nothing");
     }
 
     /** A mover whose table is one mode that does nothing — enough to be a mover. */

@@ -15,8 +15,11 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.minebox3d.mc.sync.SyncedBodies;
 import com.lowdragmc.minebox3d.physics.Body;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * <b>The physics example's barrel, in the world</b> (doc 56 §21.7): spawned three blocks ahead it falls onto the ground,
@@ -57,8 +60,7 @@ public class RigidCrateScenario implements UIScenario {
                     double x = player.getX() + 220, z = player.getZ() + 180;
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level()
-                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     sc.put(GROUND, (double) y);
                     player.connection.teleport(x, y, z, 0f, 20f);
                     player.setDeltaMovement(0, 0, 0);
@@ -91,7 +93,7 @@ public class RigidCrateScenario implements UIScenario {
             Body copy = body(ctx).currentBody();
             double ground = ctx.<Double>get(GROUND);
             return Math.abs(crate.getY() - ground) < 0.1
-                    && copy.linearVelocity(new org.joml.Vector3f()).length() < 0.05;
+                    && copy.linearVelocity(new Vector3f()).length() < 0.05;
         });
         s.check("its root object is where its entity is: drawn where the body is", ctx -> {
             StudioEntity crate = EsUiTest.nearestStudioEntity(ctx);
@@ -119,7 +121,7 @@ public class RigidCrateScenario implements UIScenario {
             // came
             // up to the barrel
             g.timeoutMs(15_000).waitUntil("the barrel pushed half a block on ahead of the player", ctx -> {
-                net.minecraft.world.phys.Vec3 before = ctx.get(BEFORE);
+                Vec3 before = ctx.get(BEFORE);
                 double moved = EsUiTest.nearestStudioEntity(ctx)
                         .position()
                         .subtract(before)

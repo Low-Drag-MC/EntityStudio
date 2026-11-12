@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.ik;
 
+import java.util.Arrays;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -46,9 +47,9 @@ public final class CcdIk {
         public void add(Trs componentSpace, Trs localSpace) {
             if (count == transform.length) {
                 int size = Math.max(4, count * 2);
-                transform = java.util.Arrays.copyOf(transform, size);
-                local = java.util.Arrays.copyOf(local, size);
-                angleDelta = java.util.Arrays.copyOf(angleDelta, size);
+                transform = Arrays.copyOf(transform, size);
+                local = Arrays.copyOf(local, size);
+                angleDelta = Arrays.copyOf(angleDelta, size);
                 for (int i = count; i < size; i++) {
                     transform[i] = new Trs();
                     local[i] = new Trs();

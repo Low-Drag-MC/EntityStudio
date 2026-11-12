@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
@@ -12,22 +13,18 @@ import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
+import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.statetree.StateTree;
 import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
-import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
-import com.lowdragmc.entitystudio.runtime.asset.AbilitySetCodec;
-import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
-import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
-import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
-import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
-import com.lowdragmc.entitystudio.runtime.asset.MontageCodec;
-import com.lowdragmc.entitystudio.runtime.asset.MoveGraphAssetCompiler;
-import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
+import com.lowdragmc.entitystudio.runtime.asset.*;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyCodec;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.script.ScriptFile;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeAssetCompiler;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPresetCodec;
 import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
@@ -190,7 +187,7 @@ public final class ESAssetKinds {
      * level makes one of it the first time a listener's config names it.
      */
     public static final ESAssetKind<CompoundTag> SENSE = register(ESAssetKind.builder(SENSE_ID, CompoundTag.class)
-            .file(com.lowdragmc.entitystudio.runtime.asset.SenseCodec.TYPE, data -> data)
+            .file(SenseCodec.TYPE, data -> data)
             .build());
     /**
      * A state tree as edited (doc 52) — Unreal's {@code UStateTree}'s editor data. The server's, as Unreal's component runs
@@ -198,7 +195,7 @@ public final class ESAssetKinds {
      */
     public static final ESAssetKind<CompoundTag> STATE_TREE =
             register(ESAssetKind.builder(STATE_TREE_ID, CompoundTag.class)
-                    .file(com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec.TYPE, data -> data)
+                    .file(StateTreeCodec.TYPE, data -> data)
                     .build());
     /**
      * A state tree task, condition, evaluator or consideration written as a graph (doc 52 §4.1) — Unreal's Blueprint
@@ -206,7 +203,7 @@ public final class ESAssetKinds {
      */
     public static final ESAssetKind<CompoundTag> STATE_TREE_NODE =
             register(ESAssetKind.builder(STATE_TREE_NODE_ID, CompoundTag.class)
-                    .file(com.lowdragmc.entitystudio.runtime.asset.StateTreeNodeGraphCodec.TYPE, data -> data)
+                    .file(StateTreeNodeGraphCodec.TYPE, data -> data)
                     .build());
     /**
      * A targeting preset — Unreal's {@code UTargetingPreset}. ⚠️ One object is shared by every search
@@ -229,26 +226,19 @@ public final class ESAssetKinds {
      * A combo graph (doc 57 §11) — a character's moves and the ways from one to the next, run by the ability that names it.
      * Wherever its ability runs, so on both sides: a player's client predicts the next move, the server decides it.
      */
-    public static final ESAssetKind<com.lowdragmc.entitystudio.core.combo.ComboGraph> COMBO_GRAPH =
-            register(ESAssetKind.builder(COMBO_GRAPH_ID, com.lowdragmc.entitystudio.core.combo.ComboGraph.class)
-                    .file(
-                            com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec.TYPE,
-                            com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec::read)
+    public static final ESAssetKind<ComboGraph> COMBO_GRAPH =
+            register(ESAssetKind.builder(COMBO_GRAPH_ID, ComboGraph.class)
+                    .file(ComboGraphCodec.TYPE, ComboGraphCodec::read)
                     .build());
     /** Rigid bodies and constraints on a skeleton's bones (doc 56 §17.2) — both sides: a server may simulate a knockdown. */
-    public static final ESAssetKind<com.lowdragmc.entitystudio.core.physics.PhysicsAsset> PHYSICS_ASSET =
-            register(ESAssetKind.builder(PHYSICS_ASSET_ID, com.lowdragmc.entitystudio.core.physics.PhysicsAsset.class)
-                    .file(
-                            com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec.TYPE,
-                            com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec::read)
+    public static final ESAssetKind<PhysicsAsset> PHYSICS_ASSET =
+            register(ESAssetKind.builder(PHYSICS_ASSET_ID, PhysicsAsset.class)
+                    .file(PhysicsAssetCodec.TYPE, PhysicsAssetCodec::read)
                     .build());
     /** A body's surface and density — wherever its physics asset is. */
-    public static final ESAssetKind<com.lowdragmc.entitystudio.core.physics.PhysicalMaterial> PHYSICAL_MATERIAL =
-            register(ESAssetKind.builder(
-                            PHYSICAL_MATERIAL_ID, com.lowdragmc.entitystudio.core.physics.PhysicalMaterial.class)
-                    .file(
-                            com.lowdragmc.entitystudio.runtime.asset.PhysicalMaterialCodec.TYPE,
-                            com.lowdragmc.entitystudio.runtime.asset.PhysicalMaterialCodec::read)
+    public static final ESAssetKind<PhysicalMaterial> PHYSICAL_MATERIAL =
+            register(ESAssetKind.builder(PHYSICAL_MATERIAL_ID, PhysicalMaterial.class)
+                    .file(PhysicalMaterialCodec.TYPE, PhysicalMaterialCodec::read)
                     .build());
 
     // ---- loadable, but named by nothing an author picks ----
@@ -297,12 +287,11 @@ public final class ESAssetKinds {
      * body running it ({@code StateTreeAssetCompiler}). It keeps the node graphs it was compiled with until
      * {@code /es reload} ({@link ESAssets#reloadGeneration}); a save of the tree itself still compiles it again at once.
      */
-    public static final ESAssetKind<com.lowdragmc.entitystudio.core.statetree.StateTree> COMPILED_STATE_TREE =
-            ESAssetKind.builder("compiled_state_tree", com.lowdragmc.entitystudio.core.statetree.StateTree.class)
-                    .derivedFrom(
-                            STATE_TREE, com.lowdragmc.entitystudio.runtime.statetree.StateTreeAssetCompiler::compile)
-                    .invalidatedBy(ESAssets::reloadGeneration)
-                    .build();
+    public static final ESAssetKind<StateTree> COMPILED_STATE_TREE = ESAssetKind.builder(
+                    "compiled_state_tree", StateTree.class)
+            .derivedFrom(STATE_TREE, StateTreeAssetCompiler::compile)
+            .invalidatedBy(ESAssets::reloadGeneration)
+            .build();
 
     private ESAssetKinds() {}
 

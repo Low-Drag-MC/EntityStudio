@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The type of a blueprint variable or an expression wire.
@@ -83,7 +84,7 @@ public final class VarType {
     private final float[] defaults;
     private final int color;
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private final Class<?> valueClass;
 
     /**
@@ -109,7 +110,7 @@ public final class VarType {
             String[] componentNames,
             float[] defaults,
             int color,
-            @org.jetbrains.annotations.Nullable Class<?> valueClass) {
+            @Nullable Class<?> valueClass) {
         if (componentNames.length != defaults.length) {
             throw new IllegalArgumentException(
                     id + ": " + componentNames.length + " component(s) but " + defaults.length + " default(s)");
@@ -147,7 +148,7 @@ public final class VarType {
                 new String[0],
                 new float[0],
                 color,
-                java.util.Objects.requireNonNull(valueClass, "valueClass"));
+                Objects.requireNonNull(valueClass, "valueClass"));
     }
 
     /** What gets serialised. Never derive this from a display name or an ordinal. */
@@ -198,7 +199,7 @@ public final class VarType {
      * minting an editor pin and casting a resolved value, and both want the class. {@code core} may
      * not name what the class is (design doc 01 §3) — it only holds it.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public Class<?> valueClass() {
         return valueClass;
     }

@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImporter;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -628,7 +629,7 @@ public class SourceModelResource extends Resource<SourceModel> {
     private void showImportDialog(ResourceProviderContainer<SourceModel> container) {
         Dialog.showFileDialog(
                         "entitystudio.import_gltf",
-                        com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                        LDLib2.getAssetsDir(),
                         true,
                         Dialog.suffixFilter(ModelImporter.extensions()),
                         file -> {

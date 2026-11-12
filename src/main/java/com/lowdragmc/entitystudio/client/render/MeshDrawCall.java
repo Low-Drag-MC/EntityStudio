@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.render;
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
+import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
@@ -16,6 +17,8 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL43;
 import org.lwjgl.system.MemoryUtil;
 
 /**
@@ -167,10 +170,7 @@ public final class MeshDrawCall {
         if (fromPool) {
             // the pool is bound as a storage buffer for the draw, the same buffer the compute pass
             // wrote through — a buffer object is untyped, so no copy happens anywhere
-            org.lwjgl.opengl.GL30.glBindBufferBase(
-                    org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER,
-                    POOL_BINDING,
-                    com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.poolBufferId());
+            GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, DeformScheduler.poolBufferId());
         }
         mesh.draw(section, binding, 1, sortedIndices);
         shader.clear();

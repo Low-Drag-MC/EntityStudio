@@ -4,14 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.notify.NotifyContext;
-import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.NotifyFire;
-import com.lowdragmc.entitystudio.core.notify.NotifyKind;
-import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
-import com.lowdragmc.entitystudio.core.notify.NotifyRef;
-import com.lowdragmc.entitystudio.core.notify.NotifySource;
+import com.lowdragmc.entitystudio.core.notify.*;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -74,9 +67,7 @@ class ClientNotifySideTest {
         assertEquals(NotifyKind.INSTANT, PlaySoundNotify.TYPE.kind());
         assertEquals(NotifyKind.INSTANT, PlayPhotonFxNotify.TYPE.kind());
         assertEquals(NotifyKind.STATE, TimedPhotonFxNotify.TYPE.kind());
-        for (var type : new com.lowdragmc.entitystudio.core.notify.NotifyType<?>[] {
-            PlaySoundNotify.TYPE, PlayPhotonFxNotify.TYPE, TimedPhotonFxNotify.TYPE
-        }) {
+        for (var type : new NotifyType<?>[] {PlaySoundNotify.TYPE, PlayPhotonFxNotify.TYPE, TimedPhotonFxNotify.TYPE}) {
             assertTrue(type.canBePlaced(NotifySource.CLIP), type + " on a clip");
             assertTrue(type.canBePlaced(NotifySource.MONTAGE), type + " on a montage");
         }

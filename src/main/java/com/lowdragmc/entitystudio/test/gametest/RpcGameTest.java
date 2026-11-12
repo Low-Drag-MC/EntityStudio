@@ -48,15 +48,19 @@ import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -536,12 +540,8 @@ public final class RpcGameTest {
     private static CompoundTag rpcScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        var localVar = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                model.createVariable(
-                        "local",
-                        Boolean.class,
-                        false,
-                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var localVar =
+                (VariableDeclarationModelBase) model.createVariable("local", Boolean.class, false, VariableKind.LOCAL);
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel call = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(300, 0));
         GraphAuthoring.setOption(call, "name", "hello");
@@ -672,8 +672,7 @@ public final class RpcGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         GraphAuthoring.addNode(graph.graphModel, EsScriptNodes.CallServerRpc.class, new Vector2f());
         CompoundTag saved = graph.graphModel.serializeNBT(Platform.getFrozenRegistry());
-        net.minecraft.nbt.ListTag nodes =
-                saved.getCompound("_additional").getList("nodes", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        ListTag nodes = saved.getCompound("_additional").getList("nodes", Tag.TAG_COMPOUND);
         assertEq(helper, "the saved graph's one node", 1, nodes.size());
         CompoundTag node = nodes.getCompound(0).getCompound("_additional");
         CompoundTag constants = node.getCompound("inputConstants");

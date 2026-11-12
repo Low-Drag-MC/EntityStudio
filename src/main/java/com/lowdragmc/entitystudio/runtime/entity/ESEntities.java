@@ -5,6 +5,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -50,7 +51,7 @@ public final class ESEntities {
         modEventBus.addListener(ESEntities::createAttributes);
     }
 
-    private static void createAttributes(net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent event) {
+    private static void createAttributes(EntityAttributeCreationEvent event) {
         event.put(STUDIO_LIVING.get(), StudioLivingEntity.createAttributes().build());
     }
 }

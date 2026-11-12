@@ -7,13 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MoveTransition;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
@@ -327,7 +321,7 @@ class MovementComponentNbtTest {
     private static String modeAfterATick(CharacterMovementComponent mover, MoveEnv env) {
         MoveState state = mover.state();
         state.modeId = MovementModes.WALKING;
-        com.lowdragmc.entitystudio.core.movement.MoveSolver.step(
+        MoveSolver.step(
                 state,
                 new MoveInput(),
                 env,
@@ -339,7 +333,7 @@ class MovementComponentNbtTest {
                     out.reset();
                     out.onGround = true;
                 },
-                new com.lowdragmc.entitystudio.core.movement.MoveSolver.Scratch());
+                new MoveSolver.Scratch());
         return state.modeId;
     }
 }

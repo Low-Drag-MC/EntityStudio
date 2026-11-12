@@ -23,6 +23,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -119,7 +120,7 @@ public final class AnimVariableNodesGameTest {
     public static void aScriptWritesTheBlueprintsVariablesAndReadsThemBack(GameTestHelper helper) {
         CompoundTag script = script();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = giveBlueprint(
                 pig,
                 blueprint(),
@@ -184,7 +185,7 @@ public final class AnimVariableNodesGameTest {
     public static void aCopyWithNoGraphStillKeepsWhatTheScriptWrote(GameTestHelper helper) {
         CompoundTag script = script();
         buildFloor(helper);
-        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var pig = pig(helper, new BlockPos(1, 2, 1));
         var component = ESGameTestHelpers.giveBlueprintUnresolved(
                 pig,
                 blueprint(),

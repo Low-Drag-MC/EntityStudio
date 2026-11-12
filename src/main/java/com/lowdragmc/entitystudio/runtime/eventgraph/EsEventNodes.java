@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.eventgraph;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -18,7 +20,11 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import java.util.Map;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /**
  * The nodes an Event Graph needs that a general-purpose blueprint library has no reason to have.
@@ -49,13 +55,13 @@ public final class EsEventNodes {
     /** Class-load trigger; the registry scan finds the nested classes by annotation. */
     public static void init() {}
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private static AnimGraphInstance instanceOf(EvalContext ctx) {
         EsEvalEnvironment env = EsEvalEnvironment.of(ctx.getExecutor());
         return env == null ? null : env.instance();
     }
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private static AnimGraphInstance instanceOf(ExecContext ctx) {
         EsEvalEnvironment env = EsEvalEnvironment.of(ctx.getExecutor());
         return env == null ? null : env.instance();
@@ -144,19 +150,17 @@ public final class EsEventNodes {
         /** Which notify name this reacts to; empty matches all of them. */
         String notifyFilter();
 
-        com.lowdragmc.entitystudio.core.notify.NotifyPhase phase();
+        NotifyPhase phase();
     }
 
-    @org.jetbrains.annotations.Nullable
-    private static com.lowdragmc.entitystudio.core.notify.NotifyFire fireOf(ExecContext ctx) {
+    @Nullable
+    private static NotifyFire fireOf(ExecContext ctx) {
         EsEvalEnvironment env = EsEvalEnvironment.of(ctx.getExecutor());
         return env == null ? null : env.currentFire();
     }
 
     /** The pin every notify entry publishes. Null is normal — see {@link OnAnimNotify}. */
-    private static void publishNotify(
-            ExecContext ctx,
-            @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+    private static void publishNotify(ExecContext ctx, @Nullable NotifyFire fire) {
         ctx.setOutput("name", fire == null ? "" : fire.name());
     }
 
@@ -204,8 +208,8 @@ public final class EsEventNodes {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.core.notify.NotifyPhase phase() {
-            return com.lowdragmc.entitystudio.core.notify.NotifyPhase.POINT;
+        public NotifyPhase phase() {
+            return NotifyPhase.POINT;
         }
 
         @Override
@@ -246,8 +250,8 @@ public final class EsEventNodes {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.core.notify.NotifyPhase phase() {
-            return com.lowdragmc.entitystudio.core.notify.NotifyPhase.BEGIN;
+        public NotifyPhase phase() {
+            return NotifyPhase.BEGIN;
         }
 
         @Override
@@ -284,8 +288,8 @@ public final class EsEventNodes {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.core.notify.NotifyPhase phase() {
-            return com.lowdragmc.entitystudio.core.notify.NotifyPhase.TICK;
+        public NotifyPhase phase() {
+            return NotifyPhase.TICK;
         }
 
         @Override
@@ -322,8 +326,8 @@ public final class EsEventNodes {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.core.notify.NotifyPhase phase() {
-            return com.lowdragmc.entitystudio.core.notify.NotifyPhase.END;
+        public NotifyPhase phase() {
+            return NotifyPhase.END;
         }
 
         @Override
@@ -359,7 +363,7 @@ public final class EsEventNodes {
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             ctx.addOutputPort("out", pinTypeFor(this, optionValue("var", String.class, "")))
-                    .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin.out"));
+                    .withDisplayName(Component.translatable("kg.pin.out"));
         }
 
         @Override
@@ -397,13 +401,12 @@ public final class EsEventNodes {
             int width = params.widthOf(name);
             switch (width) {
                 case 2 ->
-                    ctx.setOutput("out", (Object)
-                            new org.joml.Vector2f(instance.getParam(slot), instance.getParam(slot + 1)));
+                    ctx.setOutput("out", (Object) new Vector2f(instance.getParam(slot), instance.getParam(slot + 1)));
                 case 3 ->
                     ctx.setOutput("out", (Object) new Vector3f(
                             instance.getParam(slot), instance.getParam(slot + 1), instance.getParam(slot + 2)));
                 case 4 ->
-                    ctx.setOutput("out", (Object) new org.joml.Vector4f(
+                    ctx.setOutput("out", (Object) new Vector4f(
                             instance.getParam(slot), instance.getParam(slot + 1),
                             instance.getParam(slot + 2), instance.getParam(slot + 3)));
                 default -> ctx.setOutput("out", instance.getParam(slot));
@@ -439,7 +442,7 @@ public final class EsEventNodes {
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             ctx.addInputPort("value", pinTypeFor(this, optionValue("var", String.class, "")))
-                    .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin.value"));
+                    .withDisplayName(Component.translatable("kg.pin.value"));
         }
 
         @Override
@@ -515,7 +518,7 @@ public final class EsEventNodes {
         }
 
         /** Whether this is the run's first read, the one that steps; outside a run every read is. */
-        boolean firstReadOf(@org.jetbrains.annotations.Nullable EsEvalEnvironment env) {
+        boolean firstReadOf(@Nullable EsEvalEnvironment env) {
             if (env == null) {
                 return true;
             }
@@ -633,9 +636,9 @@ public final class EsEventNodes {
      */
     private static float componentOf(Object raw, int c) {
         return switch (raw) {
-            case org.joml.Vector4f v -> c < 4 ? v.get(c) : 0f;
+            case Vector4f v -> c < 4 ? v.get(c) : 0f;
             case Vector3f v -> c < 3 ? v.get(c) : 0f;
-            case org.joml.Vector2f v -> c < 2 ? v.get(c) : 0f;
+            case Vector2f v -> c < 2 ? v.get(c) : 0f;
             case Number n -> c == 0 ? n.floatValue() : 0f;
             case null, default -> 0f;
         };

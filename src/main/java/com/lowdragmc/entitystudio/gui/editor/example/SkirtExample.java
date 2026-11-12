@@ -20,12 +20,14 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
@@ -436,7 +438,7 @@ public final class SkirtExample {
         // chain is a graph node at all: "go rigid while this is happening" is something the graph
         // knows. It is also the switch to look at this demo with — put it to 0 in the blueprint's
         // variable table and the skirt is welded to the legs, which is the honest before-and-after.
-        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.set(blueprint.addVariable(VarType.FLOAT), 1f);
+        EsVariableDefaults.set(blueprint.addVariable(VarType.FLOAT), 1f);
         blueprint.renameVariable(blueprint.variables().getLast(), ALPHA);
         blueprint.refreshVariableTypedNodes();
 
@@ -461,7 +463,7 @@ public final class SkirtExample {
                     "bodies",
                     rows(chain).stream()
                             .map(AnimPhysBodyDefinition::write)
-                            .collect(java.util.stream.Collectors.joining(AnimDynamicsEditorNode.ROW_SEPARATOR)));
+                            .collect(Collectors.joining(AnimDynamicsEditorNode.ROW_SEPARATOR)));
             setOption(panel, "sphericalLimits", limits);
 
             // ⚠️ One getter per node rather than one fanned out to twelve. An alpha pin that never

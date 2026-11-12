@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfig;
@@ -861,8 +862,8 @@ public final class PerceptionGameTest {
     private static final class Perceiver {
 
         /** Test team {@code n}: {@code team.test.<n>} — teams are tags, and these tests only tell them apart. */
-        static com.lowdragmc.entitystudio.core.tags.GameplayTag team(int n) {
-            return com.lowdragmc.entitystudio.core.tags.GameplayTag.of("team.test." + n);
+        static GameplayTag team(int n) {
+            return GameplayTag.of("team.test." + n);
         }
 
         final StudioLivingEntity body;
@@ -885,12 +886,7 @@ public final class PerceptionGameTest {
         }
 
         static Perceiver at(
-                GameTestHelper helper,
-                double x,
-                double z,
-                float yaw,
-                com.lowdragmc.entitystudio.core.tags.GameplayTag team,
-                AISenseConfig... senses) {
+                GameTestHelper helper, double x, double z, float yaw, GameplayTag team, AISenseConfig... senses) {
             StudioLivingEntity body = helper.spawn(
                     ESEntities.STUDIO_LIVING.get(), new BlockPos((int) Math.floor(x), DECK + 1, (int) Math.floor(z)));
             Vec3 at = helper.absoluteVec(new Vec3(x + 0.5, DECK + 1, z + 0.5));

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import java.util.Locale;
+
 /**
  * <b>How a tree, a state or a task is doing</b> — Unreal's {@code EStateTreeRunStatus}
  * ({@code StateTreeExecutionTypes.h:53-69}). The order is Unreal's: a task status is the first four, stored in two bits
@@ -46,6 +48,6 @@ public enum StateTreeRunStatus {
 
     /** Unreal's display name — Running, Stopped, Succeeded, Failed, Unset. */
     public String displayName() {
-        return name().charAt(0) + name().substring(1).toLowerCase(java.util.Locale.ROOT);
+        return name().charAt(0) + name().substring(1).toLowerCase(Locale.ROOT);
     }
 }

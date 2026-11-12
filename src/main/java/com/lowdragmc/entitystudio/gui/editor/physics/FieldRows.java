@@ -8,6 +8,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -62,7 +63,7 @@ final class FieldRows {
                 field,
                 now.isEmpty() ? null : now.getLast());
         row.setTips(configurable.tips());
-        row.setId("es_physics_" + type.getSimpleName().toLowerCase(java.util.Locale.ROOT) + "_" + fieldName
+        row.setId("es_physics_" + type.getSimpleName().toLowerCase(Locale.ROOT) + "_" + fieldName
                 + (idSuffix.isEmpty() ? "" : "_" + idSuffix));
         return ConfiguratorLayouts.shrinkLabel(row);
     }

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.physics.ChainPresets;
 import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
 import com.lowdragmc.entitystudio.gui.editor.physics.ChainPreset;
 import com.lowdragmc.entitystudio.gui.editor.resource.ChainPresetResource;
@@ -11,6 +12,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -84,7 +86,7 @@ public class ChainPresetEditorScenario implements UIScenario {
                 .step("count the physics worlds held", ctx -> ctx.put(WORLDS, RigidBodySimulation.liveWorlds()))
                 .step("its tab closed: nothing in it was changed", ctx -> {
                     var element = ctx.el("#es_chain_preset_preview").element();
-                    while (element != null && !(element instanceof com.lowdragmc.lowdraglib2.editor.ui.View)) {
+                    while (element != null && !(element instanceof View)) {
                         element = element.getParent();
                     }
                     if (element != null) {
@@ -428,9 +430,7 @@ public class ChainPresetEditorScenario implements UIScenario {
     private static void openBuiltin(TestContext ctx) {
         for (var entry : ChainPresetResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
             if (entry.path() instanceof BuiltinPath
-                    && com.lowdragmc.entitystudio.core.physics.ChainPresets.byId("long_hair")
-                            .name()
-                            .equals(entry.getResourceName())) {
+                    && ChainPresets.byId("long_hair").name().equals(entry.getResourceName())) {
                 var container = ChainPresetResource.INSTANCE.createResourceProviderContainer(entry.provider());
                 container.setEditor(EsUiTest.editor(ctx));
                 container.editResource(entry.path());

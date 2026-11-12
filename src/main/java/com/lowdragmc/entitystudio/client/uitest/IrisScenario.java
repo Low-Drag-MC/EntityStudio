@@ -7,6 +7,10 @@ import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshCache;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshData;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -14,6 +18,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.world.level.GameType;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Our meshes, drawn by the shader pack's own entity program.</b>
@@ -228,8 +233,7 @@ public class IrisScenario implements UIScenario {
                 })
                 .waitUntil("its tree is up", ctx -> propRenderer(ctx) != null)
                 .step("give its renderer the enchantment glint as an overlay", ctx -> propRenderer(ctx)
-                        .setOverlayMaterial(
-                                com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials.ENCHANT_GLINT, false, 0))
+                        .setOverlayMaterial(RuntimeMaterials.ENCHANT_GLINT, false, 0))
                 .settleMs(900);
         s.group("the glint goes through the pack's glint program", g -> g.check(
                                 "the pack has one", ctx -> IrisCompat.glintShader() != null)
@@ -283,9 +287,7 @@ public class IrisScenario implements UIScenario {
                                 })
                         .check(
                                 "its vertices came from the deformation pool",
-                                ctx -> com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.pool()
-                                                .slotCount()
-                                        > 0)
+                                ctx -> DeformScheduler.pool().slotCount() > 0)
                         .check(
                                 "nothing skinned in the vertex shader — the pack's program cannot",
                                 ctx -> RenderPaths.total(RenderPath.VERTEX_SKINNED) == 0)
@@ -438,16 +440,11 @@ public class IrisScenario implements UIScenario {
     }
 
     /** The spawned prop's renderer on this client, or null while its tree has not arrived. */
-    @org.jetbrains.annotations.Nullable
-    private static com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase propRenderer(TestContext ctx) {
+    @Nullable
+    private static MeshRendererBase propRenderer(TestContext ctx) {
         var entity = EsUiTest.studioEntity(ctx);
-        var tree = entity == null
-                ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
-                        entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
-        return tree == null
-                ? null
-                : tree.root().getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
+        var tree = entity == null ? null : ESEntityRuntime.instance(entity, ESMount.BODY);
+        return tree == null ? null : tree.root().getComponentInChildren(MeshRendererBase.class);
     }
 
     /**

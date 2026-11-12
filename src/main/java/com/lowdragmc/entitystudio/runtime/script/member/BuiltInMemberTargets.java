@@ -8,35 +8,28 @@ import com.lowdragmc.entitystudio.core.movement.MovementSettingsTypes;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ai.perception.ScriptSense;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun;
+import com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintTargets;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
-import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
-import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsCalculationGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsCalculationNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsFunctionGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
-import com.lowdragmc.entitystudio.runtime.script.LatentHost;
-import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
-import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import com.lowdragmc.entitystudio.runtime.warp.WarpEvents;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import java.util.function.Function;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 
@@ -64,13 +57,12 @@ public final class BuiltInMemberTargets {
                         false));
         // a sense written as a graph is its graph's run — Unreal's self in a Blueprint sense — and nowhere else
         MemberTargets.register(
-                com.lowdragmc.entitystudio.runtime.ai.perception.ScriptSense.class,
+                ScriptSense.class,
                 MemberTargets.onlyIn(
-                        com.lowdragmc.entitystudio.runtime.script.EsSenseGraph.class,
+                        EsSenseGraph.class,
                         MemberTargets.fromRun(
                                 context -> {
-                                    com.lowdragmc.entitystudio.runtime.script.EsSenseNodes.Run run = context.extra(
-                                            com.lowdragmc.entitystudio.runtime.script.EsSenseNodes.Run.class);
+                                    EsSenseNodes.Run run = context.extra(EsSenseNodes.Run.class);
                                     return run == null ? null : run.sense();
                                 },
                                 true)));
@@ -110,8 +102,7 @@ public final class BuiltInMemberTargets {
         MemberTargets.register(FxPlayer.class, MemberTargets.components(true));
         MemberTargets.register(FxHandle.class, MemberTargets.plain(true));
         // a renderer's bounds and culling, the FX player's among them — which is the same no-op on a server
-        MemberTargets.register(
-                com.lowdragmc.entitystudio.runtime.prefab.BoundedRenderer.class, MemberTargets.components(true));
+        MemberTargets.register(BoundedRenderer.class, MemberTargets.components(true));
         // returning a lease that is not there is harmless by the lease's own contract
         MemberTargets.register(CollisionLease.class, MemberTargets.plain(true));
         // a body's motion warping is its own, wherever on it the script is: a weapon's warps its wearer, as the
@@ -137,7 +128,7 @@ public final class BuiltInMemberTargets {
         // an ability task waits in is the run's own, with no pin, in an ability's graph alone — quiet with no
         // activation
         // behind the run (the editor drawing pins)
-        java.util.function.Function<com.lowdragmc.entitystudio.runtime.script.ScriptContext, Object> running =
+        Function<ScriptContext, Object> running =
                 context -> context.latent() instanceof AbilityActivation run ? run : null;
         MemberTargets.register(
                 AbilityActivation.class,
@@ -217,17 +208,15 @@ public final class BuiltInMemberTargets {
         MemberTargets.register(
                 MovementComponent.class,
                 MemberTargets.perGraph(
-                        com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph.class,
-                        com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintTargets.mover(),
+                        EsEventGraph.class,
+                        AnimationBlueprintTargets.mover(),
                         MemberTargets.drivingBody(
                                 (body, owner) -> DrivenEntities.drivingMover(body),
                                 "add a movement component to the prefab (a body riding something is moved by what it rides, "
                                         + "not its own)")));
         // what an Animation Blueprint asks about itself is its run's, in its own graph alone — Unreal's AnimInstance
         // self, no pin
-        MemberTargets.register(
-                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class,
-                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintTargets.blueprint());
+        MemberTargets.register(AnimationBlueprintRun.class, AnimationBlueprintTargets.blueprint());
         // a mover's settings bundle of the member's own class — Unreal's FindSharedSettings_Mutable, and then its
         // BlueprintReadWrite fields — found through the mover driving the body
         MemberTargets.register(

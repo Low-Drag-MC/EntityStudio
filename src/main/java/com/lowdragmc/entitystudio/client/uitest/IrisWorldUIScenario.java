@@ -6,6 +6,7 @@ import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 
 /**
@@ -102,7 +103,7 @@ public class IrisWorldUIScenario implements UIScenario {
                 .step("switch it back on", ctx -> component(ctx).setEnabled(true));
     }
 
-    private static WorldUIComponent component(com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {
+    private static WorldUIComponent component(TestContext ctx) {
         WorldUIComponent ui = WorldUIFixture.component(ctx);
         ctx.require("the client's copy of the component was found", ui != null);
         return ui;

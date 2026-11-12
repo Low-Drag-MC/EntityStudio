@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
+import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -9,6 +11,7 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import net.minecraft.server.level.ServerPlayer;
+import org.joml.Vector3f;
 
 /**
  * <b>A shove that crosses a real connection.</b>
@@ -215,10 +218,8 @@ public class MpKnockbackScenario implements MPScenario {
         // could look at it — which reads exactly like "the client never got it".
         s.server("push the driver for five seconds, server side only", sc -> {
             MovementComponent mover = EsMpStage.driverMover(sc);
-            mover.queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
-                    new org.joml.Vector3f(0f, 0f, -3f),
-                    5f,
-                    com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY));
+            mover.queueLayeredMove(
+                    LinearVelocityMove.push(new Vector3f(0f, 0f, -3f), 5f, MoveMixMode.OVERRIDE_VELOCITY));
             sc.check("the push is running on the server", mover.state().layered.size() == 1);
         });
         // sampled while it is still going, so what the client is compared against is a body being
@@ -266,8 +267,7 @@ public class MpKnockbackScenario implements MPScenario {
         // And then position, which is only comparable once nothing is moving. Cancelling on the
         // server rather than waiting out the five seconds: what is being checked is that the two
         // ends agree, not how long a push lasts.
-        s.server("stop the push", sc -> EsMpStage.driverMover(sc)
-                .cancelLayeredMoves(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.TYPE));
+        s.server("stop the push", sc -> EsMpStage.driverMover(sc).cancelLayeredMoves(LinearVelocityMove.TYPE));
         s.serverWaitUntil("and the server's copy comes to rest", sc -> {
             MovementComponent mover = EsMpStage.driverMover(sc);
             return mover != null && mover.horizontalSpeed() < 0.5f;

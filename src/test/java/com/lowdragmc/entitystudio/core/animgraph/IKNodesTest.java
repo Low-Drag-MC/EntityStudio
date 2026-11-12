@@ -7,23 +7,28 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.control.AngularRangeLimit;
+import com.lowdragmc.entitystudio.core.animgraph.control.BoneAxis;
 import com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition;
 import com.lowdragmc.entitystudio.core.animgraph.control.SplineControlPoint;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyLimitsNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.LegIKNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.TwoBoneIKNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.ik.IkMath;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.joml.Quaternionf;
@@ -270,7 +275,7 @@ class IKNodesTest {
                 .normalize();
         Quaternionf swing = new Quaternionf();
         Quaternionf twist = new Quaternionf();
-        com.lowdragmc.entitystudio.core.ik.IkMath.toSwingTwist(thigh, new Vector3f(0f, 1f, 0f), swing, twist);
+        IkMath.toSwingTwist(thigh, new Vector3f(0f, 1f, 0f), swing, twist);
         assertEquals(45f, Math.toDegrees(twist.angle()), 0.5f, "the animation's twist about the bone survives");
     }
 
@@ -408,7 +413,7 @@ class IKNodesTest {
                 .normalize();
         Quaternionf swing = new Quaternionf();
         Quaternionf twist = new Quaternionf();
-        com.lowdragmc.entitystudio.core.ik.IkMath.toSwingTwist(bone, axis, swing, twist);
+        IkMath.toSwingTwist(bone, axis, swing, twist);
         return (float) Math.toDegrees(twist.angle());
     }
 
@@ -1106,7 +1111,7 @@ class IKNodesTest {
         leg.ikFootBone = BoneName.of("ik");
         leg.fkFootBone = BoneName.of("ik");
         leg.lowerBone = BoneName.of("shin");
-        leg.footBoneForwardAxis = com.lowdragmc.entitystudio.core.animgraph.control.BoneAxis.X;
+        leg.footBoneForwardAxis = BoneAxis.X;
         assertTrue(leg.enableKneeTwistCorrection, "the definition asks for the correction");
         Graph g = new Graph(rig, turned);
         g.legIK(Map.of(), leg);
@@ -1149,7 +1154,7 @@ class IKNodesTest {
         LegIKDefinition corrected = new LegIKDefinition();
         corrected.ikFootBone = BoneName.of("ik_foot");
         corrected.fkFootBone = BoneName.of("foot");
-        corrected.footBoneForwardAxis = com.lowdragmc.entitystudio.core.animgraph.control.BoneAxis.X;
+        corrected.footBoneForwardAxis = BoneAxis.X;
         Graph with = new Graph(rig, turned);
         with.legIK(Map.of(), corrected);
         Vector3f kneeWith = rig.position(with.pose(), "shin");
@@ -1174,7 +1179,7 @@ class IKNodesTest {
     /** ⭐⭐ A frame with all three controls allocates nothing, measured against the same graph without them. */
     @Test
     void aFrameOfTheThreeControlsAllocatesNothing() {
-        com.sun.management.ThreadMXBean threads = threadBean();
+        ThreadMXBean threads = threadBean();
         Assumptions.assumeTrue(
                 threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
@@ -1209,7 +1214,7 @@ class IKNodesTest {
         assertTrue(extra < 8_000, "a thousand frames allocated " + extra + " bytes over the baseline");
     }
 
-    private static long measure(com.sun.management.ThreadMXBean threads, long thread, Graph g) {
+    private static long measure(ThreadMXBean threads, long thread, Graph g) {
         for (int i = 0; i < 500; i++) {
             g.frame();
         }
@@ -1220,9 +1225,9 @@ class IKNodesTest {
         return threads.getThreadAllocatedBytes(thread) - before;
     }
 
-    private static com.sun.management.ThreadMXBean threadBean() {
+    private static ThreadMXBean threadBean() {
         java.lang.management.ThreadMXBean bean = ManagementFactory.getThreadMXBean();
-        return bean instanceof com.sun.management.ThreadMXBean sun ? sun : null;
+        return bean instanceof ThreadMXBean sun ? sun : null;
     }
 
     // ------------------------------------------------------------------ fixtures
@@ -1420,9 +1425,9 @@ class IKNodesTest {
         }
 
         /** The live state of an Apply Limits node this graph built — for reading what it did. */
-        com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyLimitsNode.Bound applyLimitsBound(IRNode node) {
+        ApplyLimitsNode.Bound applyLimitsBound(IRNode node) {
             frame();
-            var nodes = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyLimitsNode.class);
+            var nodes = instance.nodesOf(ApplyLimitsNode.class);
             return nodes.getFirst().bound(instance);
         }
 
@@ -1434,7 +1439,7 @@ class IKNodesTest {
         }
 
         private static Map<String, Object> with(Map<String, Object> options, String key, Object value) {
-            Map<String, Object> copy = new java.util.LinkedHashMap<>(options);
+            Map<String, Object> copy = new LinkedHashMap<>(options);
             copy.put(key, value);
             return copy;
         }

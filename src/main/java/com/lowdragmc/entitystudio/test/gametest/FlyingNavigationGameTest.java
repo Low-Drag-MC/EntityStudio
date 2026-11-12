@@ -33,6 +33,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -43,6 +44,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>Bodies that fly, finding their way through the air</b> (doc 59 V1, §9.4): a {@code studio_living} whose mover
@@ -106,7 +108,7 @@ public final class FlyingNavigationGameTest {
         Vec3[] from = new Vec3[1];
         helper.onEachTick(() -> {
             if (from[0] != null) {
-                mover.setVelocityInput(new org.joml.Vector3f(40f, 8f, 0f));
+                mover.setVelocityInput(new Vector3f(40f, 8f, 0f));
             }
         });
         helper.startSequence()
@@ -714,8 +716,7 @@ public final class FlyingNavigationGameTest {
         for (int i = 0; i < path.size(); i++) {
             s.append(i == 0 ? "" : " → ")
                     .append(NavPath.kindName(path.kind(i)))
-                    .append(String.format(
-                            java.util.Locale.ROOT, " (%.1f, %.1f, %.1f)", path.x(i), path.y(i), path.z(i)));
+                    .append(String.format(Locale.ROOT, " (%.1f, %.1f, %.1f)", path.x(i), path.y(i), path.z(i)));
         }
         return s.toString();
     }

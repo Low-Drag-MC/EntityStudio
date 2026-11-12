@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client;
 
 import static com.lowdragmc.lowdraglib2.client.ClientCommands.createLiteral;
 
+import com.lowdragmc.entitystudio.client.debug.DebuggerWindow;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
@@ -24,7 +25,10 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -79,7 +83,7 @@ public class ClientCommands {
      */
     private static LiteralArgumentBuilder<CommandSourceStack> debuggerCommand() {
         return createLiteral("entitystudio_debugger").executes(context -> {
-            if (com.lowdragmc.entitystudio.client.debug.DebuggerWindow.open()) {
+            if (DebuggerWindow.open()) {
                 return 1;
             }
             context.getSource()
@@ -90,18 +94,16 @@ public class ClientCommands {
     }
 
     /** {@code /entitystudio_feetlog [seconds]} — see {@link FeetLog}. */
-    private static LiteralArgumentBuilder<net.minecraft.commands.CommandSourceStack> feetLogCommand() {
+    private static LiteralArgumentBuilder<CommandSourceStack> feetLogCommand() {
         return createLiteral("entitystudio_feetlog")
                 .executes(context -> {
                     FeetLog.armFor(10);
                     return 1;
                 })
-                .then(com.mojang.brigadier.builder.RequiredArgumentBuilder
-                        .<net.minecraft.commands.CommandSourceStack, Integer>argument(
-                                "seconds", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 120))
+                .then(RequiredArgumentBuilder.<CommandSourceStack, Integer>argument(
+                                "seconds", IntegerArgumentType.integer(1, 120))
                         .executes(context -> {
-                            FeetLog.armFor(
-                                    com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "seconds"));
+                            FeetLog.armFor(IntegerArgumentType.getInteger(context, "seconds"));
                             return 1;
                         }));
     }
@@ -127,16 +129,15 @@ public class ClientCommands {
     private static LiteralArgumentBuilder<CommandSourceStack> spikesCommand() {
         return ((LiteralArgumentBuilder<CommandSourceStack>) createLiteral("entitystudio_spikes"))
                 .executes(context -> report(context.getSource()))
-                .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.<CommandSourceStack>literal("off")
+                .then(LiteralArgumentBuilder.<CommandSourceStack>literal("off").executes(context -> {
+                    StudioProfiler.watchSpikes(0);
+                    context.getSource().sendSystemMessage(Component.literal("[es] frame spikes: off"));
+                    return 1;
+                }))
+                .then(RequiredArgumentBuilder.<CommandSourceStack, Double>argument(
+                                "ms", DoubleArgumentType.doubleArg(1))
                         .executes(context -> {
-                            StudioProfiler.watchSpikes(0);
-                            context.getSource().sendSystemMessage(Component.literal("[es] frame spikes: off"));
-                            return 1;
-                        }))
-                .then(com.mojang.brigadier.builder.RequiredArgumentBuilder.<CommandSourceStack, Double>argument(
-                                "ms", com.mojang.brigadier.arguments.DoubleArgumentType.doubleArg(1))
-                        .executes(context -> {
-                            double ms = com.mojang.brigadier.arguments.DoubleArgumentType.getDouble(context, "ms");
+                            double ms = DoubleArgumentType.getDouble(context, "ms");
                             StudioProfiler.watchSpikes(ms);
                             context.getSource()
                                     .sendSystemMessage(

@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -84,7 +85,7 @@ public final class PreviewOptionsMenu {
             return;
         }
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        List<String> rowKeys = new java.util.ArrayList<>();
+        List<String> rowKeys = new ArrayList<>();
         for (Group group : groups) {
             if (flat) {
                 for (Option option : group.options()) {

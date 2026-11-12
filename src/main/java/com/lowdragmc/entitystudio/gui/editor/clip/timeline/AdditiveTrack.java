@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -71,7 +72,7 @@ public final class AdditiveTrack {
         @Override
         public Component displayName() {
             return Component.translatable(
-                    "es.clip.additive." + channel.path().name().toLowerCase(java.util.Locale.ROOT));
+                    "es.clip.additive." + channel.path().name().toLowerCase(Locale.ROOT));
         }
 
         @Override

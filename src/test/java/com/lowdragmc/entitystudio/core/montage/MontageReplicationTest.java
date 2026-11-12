@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -204,7 +205,7 @@ class MontageReplicationTest {
                 clip,
                 List.of(new MontageSection("A", 0f), new MontageSection("B", 0.5f)),
                 TestNotifies.point(0.3f, "Hit"));
-        java.util.function.Function<String, Montage> resolve = ref -> REF.equals(ref) ? unlinked : null;
+        Function<String, Montage> resolve = ref -> REF.equals(ref) ? unlinked : null;
         int key = MontagePlayer.nextPredictionKey();
         int predicted = copy.play(unlinked, REF, 1f, 0f, true, key);
         authority.play(unlinked, REF, 1f, 0f, true, key);
@@ -548,7 +549,7 @@ class MontageReplicationTest {
                 clip,
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.4f), new MontageSection("C", 0.7f)),
                 TestNotifies.point(0.3f, "Hit"));
-        java.util.function.Function<String, Montage> resolve = ref -> REF.equals(ref) ? three : null;
+        Function<String, Montage> resolve = ref -> REF.equals(ref) ? three : null;
         int key = MontagePlayer.nextPredictionKey();
         int predicted = copy.play(three, REF, 1f, 0f, true, key);
         authority.play(three, REF, 1f, 0f, true, key);
@@ -596,7 +597,7 @@ class MontageReplicationTest {
                 clip,
                 List.of(new MontageSection("A", 0f), new MontageSection("B", 0.4f), new MontageSection("C", 0.7f)),
                 TestNotifies.point(0.3f, "Hit"));
-        java.util.function.Function<String, Montage> resolve = ref -> REF.equals(ref) ? three : null;
+        Function<String, Montage> resolve = ref -> REF.equals(ref) ? three : null;
         int key = MontagePlayer.nextPredictionKey();
         int predicted = copy.play(three, REF, 1f, 0f, true, key);
         authority.play(three, REF, 1f, 0f, true, key);
@@ -636,7 +637,7 @@ class MontageReplicationTest {
                 clip,
                 List.of(new MontageSection("A", 0f), new MontageSection("B", 0.4f), new MontageSection("C", 0.7f)),
                 TestNotifies.point(0.3f, "Hit"));
-        java.util.function.Function<String, Montage> resolve = ref -> REF.equals(ref) ? three : null;
+        Function<String, Montage> resolve = ref -> REF.equals(ref) ? three : null;
         int key = MontagePlayer.nextPredictionKey();
         int predicted = copy.play(three, REF, 1f, 0f, true, key);
         authority.play(three, REF, 1f, 0f, true, key);
@@ -665,7 +666,7 @@ class MontageReplicationTest {
                 clip,
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.4f), new MontageSection("C", 0.9f)),
                 TestNotifies.point(0.3f, "Hit"));
-        java.util.function.Function<String, Montage> resolve = ref -> REF.equals(ref) ? linked : null;
+        Function<String, Montage> resolve = ref -> REF.equals(ref) ? linked : null;
         int key = MontagePlayer.nextPredictionKey();
         int predicted = copy.play(linked, REF, 1f, 0f, true, key);
         authority.play(linked, REF, 1f, 0f, true, key);

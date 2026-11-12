@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
@@ -48,8 +49,8 @@ class MontageBoneBlendTest {
     }
 
     /** Linear keys from 0 to 1, at 0.8 halfway. */
-    private static com.lowdragmc.entitystudio.core.curve.RichCurve drawn() {
-        var curve = new com.lowdragmc.entitystudio.core.curve.RichCurve();
+    private static RichCurve drawn() {
+        var curve = new RichCurve();
         curve.addKey(0f, 0f);
         curve.addKey(0.5f, 0.8f);
         curve.addKey(1f, 1f);

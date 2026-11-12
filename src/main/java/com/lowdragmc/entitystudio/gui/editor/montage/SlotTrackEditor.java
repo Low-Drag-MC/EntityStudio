@@ -20,6 +20,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
@@ -30,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -215,7 +217,7 @@ public class SlotTrackEditor extends ClipTrackEditor {
         if (hit == null) {
             return;
         }
-        event.hoverTooltips = new com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips(
+        event.hoverTooltips = new HoverTooltips(
                 List.of(
                         Component.literal(AssetLookup.displayName(hit.clipRef())),
                         Component.translatable(
@@ -572,10 +574,7 @@ public class SlotTrackEditor extends ClipTrackEditor {
      * "0.3" is being typed — rebuilding then took the caret away after the first character.
      */
     private void segmentEdit(
-            ClipTimelineContext ctx,
-            ClipTrack track,
-            MontageDocument.Segment segment,
-            java.util.function.BooleanSupplier mutation) {
+            ClipTimelineContext ctx, ClipTrack track, MontageDocument.Segment segment, BooleanSupplier mutation) {
         if (!ctx.writable()) {
             return;
         }

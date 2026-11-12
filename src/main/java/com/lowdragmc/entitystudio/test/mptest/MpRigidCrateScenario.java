@@ -14,6 +14,7 @@ import com.lowdragmc.minebox3d.mc.sync.SyncedBodies;
 import com.lowdragmc.minebox3d.physics.Body;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
@@ -148,7 +149,7 @@ public class MpRigidCrateScenario implements MPScenario {
                     }
                     String[] parts = ctx.<String>get(AT + "." + when).split(",");
                     double off = entity.position()
-                            .distanceTo(new net.minecraft.world.phys.Vec3(
+                            .distanceTo(new Vec3(
                                     Double.parseDouble(parts[0]),
                                     Double.parseDouble(parts[1]),
                                     Double.parseDouble(parts[2])));

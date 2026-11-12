@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBone
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -52,7 +53,7 @@ public class LayerListConfigurator extends ArrayConfiguratorGroup<Layer> {
     public void screenTick() {
         if (node.usesBlendMasks() != builtForMasks) {
             builtForMasks = node.usesBlendMasks();
-            for (var configurator : new java.util.ArrayList<>(getConfigurators())) {
+            for (var configurator : new ArrayList<>(getConfigurators())) {
                 if (configurator instanceof ArrayConfiguratorGroup.ItemConfigurator) {
                     removeConfigurator(configurator);
                 }

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -73,10 +74,10 @@ class ColliderShapeAndRuleTest {
      */
     @Test
     void aScalePerAxisStretchesABoxAndKeepsASphereAndACapsuleRound() {
-        org.joml.Vector3f scale = new org.joml.Vector3f(1f, 3f, 2f);
+        Vector3f scale = new Vector3f(1f, 3f, 2f);
 
         EsShape box = EsShape.box(0.25f, 0.25f, 0.5f).scaled(scale, new EsShape());
-        assertEquals(new org.joml.Vector3f(0.25f, 0.75f, 1f), box.halfExtents, "each axis by its own scale");
+        assertEquals(new Vector3f(0.25f, 0.75f, 1f), box.halfExtents, "each axis by its own scale");
 
         assertEquals(
                 0.25f,
@@ -89,7 +90,7 @@ class ColliderShapeAndRuleTest {
         assertEquals(
                 1.5f * 3f, capsule.halfHeight + capsule.radius, 1.0E-5, "along: the whole length, cap included, by Y");
 
-        EsShape thin = EsShape.capsule(0.5f, 0f).scaled(new org.joml.Vector3f(4f, 0.5f, 4f), new EsShape());
+        EsShape thin = EsShape.capsule(0.5f, 0f).scaled(new Vector3f(4f, 0.5f, 4f), new EsShape());
         assertEquals(2f, thin.radius, 1.0E-6);
         assertEquals(
                 0f, thin.halfHeight, 1.0E-6, "a radius past the length leaves no straight part, never a negative one");
@@ -98,7 +99,7 @@ class ColliderShapeAndRuleTest {
     /** A uniform scale is exactly the one-number version, for every kind. */
     @Test
     void aUniformScalePerAxisIsTheUniformScale() {
-        org.joml.Vector3f twice = new org.joml.Vector3f(2f, 2f, 2f);
+        Vector3f twice = new Vector3f(2f, 2f, 2f);
         for (EsShape shape :
                 new EsShape[] {EsShape.box(0.1f, 0.2f, 0.3f), EsShape.sphere(0.4f), EsShape.capsule(0.3f, 0.7f)}) {
             EsShape one = shape.scaled(2f, new EsShape());

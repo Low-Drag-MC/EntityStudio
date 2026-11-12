@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.fx;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.List;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -54,7 +55,7 @@ public interface FxPlayback {
     FxHandle spawnAtLocation(
             PrefabInstance tree,
             String fx,
-            net.minecraft.world.phys.Vec3 position,
+            Vec3 position,
             Vector3f normal,
             Vector3f offset,
             Vector3f rotationDegrees,

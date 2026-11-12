@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -18,6 +19,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
+import java.util.function.UnaryOperator;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -48,7 +51,7 @@ class GltfImporterTest {
     }
 
     /** The same file after {@code edit} has rewritten its JSON — for a variant of the scene. */
-    private Path writeTestGltf(java.util.function.UnaryOperator<String> edit) throws IOException {
+    private Path writeTestGltf(UnaryOperator<String> edit) throws IOException {
         ByteBuffer buffer = ByteBuffer.allocate(272).order(ByteOrder.LITTLE_ENDIAN);
         // positions @0: (0,0,0) (1,0,0) (0,1,0)
         buffer.putFloat(0).putFloat(0).putFloat(0);
@@ -353,10 +356,9 @@ class GltfImporterTest {
         assertEquals(1f, first.y, EPS);
         LocalPose bind = new LocalPose(result.skeleton().jointCount());
         result.skeleton().copyBindPoseTo(bind);
-        var model = new com.lowdragmc.entitystudio.core.skeleton.ModelPose(
-                result.skeleton().jointCount());
+        var model = new ModelPose(result.skeleton().jointCount());
         model.computeFrom(result.skeleton(), bind);
-        Vector3f atRest = new org.joml.Matrix4f(model.matrix(result.skeleton().indexOf("Child")))
+        Vector3f atRest = new Matrix4f(model.matrix(result.skeleton().indexOf("Child")))
                 .mul(part.inverseBind(0))
                 .transformPosition(new Vector3f(first));
         assertEquals(first.x, atRest.x, EPS);

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.NotifyEntry;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberGraphModel;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.PinTypes;
@@ -25,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -121,8 +123,7 @@ public class EsScriptGraph extends BlueprintGraph {
      * tree reference. An Animation Blueprint's Event Graph has one too, with its own variable table
      * ({@code EsEventGraphModel}).
      */
-    public static class ScriptGraphModel extends KGGraphModel
-            implements com.lowdragmc.entitystudio.runtime.script.member.MemberGraphModel {
+    public static class ScriptGraphModel extends KGGraphModel implements MemberGraphModel {
 
         private final EsScriptGraph graph;
 
@@ -371,7 +372,7 @@ public class EsScriptGraph extends BlueprintGraph {
         if (!body.contains("nodes")) {
             return;
         }
-        var nodes = body.getList("nodes", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        var nodes = body.getList("nodes", Tag.TAG_COMPOUND);
         for (int i = 0; i < nodes.size(); i++) {
             CompoundTag node = nodes.getCompound(i);
             String nodeClass = node.getString("nodeClass");
@@ -395,6 +396,6 @@ public class EsScriptGraph extends BlueprintGraph {
     }
 
     private static CompoundTag additional(CompoundTag tag) {
-        return tag.contains("_additional", net.minecraft.nbt.Tag.TAG_COMPOUND) ? tag.getCompound("_additional") : tag;
+        return tag.contains("_additional", Tag.TAG_COMPOUND) ? tag.getCompound("_additional") : tag;
     }
 }

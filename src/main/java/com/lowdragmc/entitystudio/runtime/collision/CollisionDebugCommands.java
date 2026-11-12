@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
+import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.commands.CommandSourceStack;
@@ -48,16 +49,15 @@ public final class CollisionDebugCommands {
                 }))
                 // Unreal's ts.debug.PrintTargetingDebugToLog: every finished search, task by task, in the log
                 .then(Commands.literal("targetinglog").executes(context -> {
-                    boolean on = !com.lowdragmc.entitystudio.runtime.targeting.Targeting.logResults;
-                    com.lowdragmc.entitystudio.runtime.targeting.Targeting.logResults = on;
+                    boolean on = !Targeting.logResults;
+                    Targeting.logResults = on;
                     context.getSource()
                             .sendSuccess(
                                     () -> Component.literal(
                                             on
                                                     ? "every targeting search is written to the log — draw its queries with "
                                                             + "tracetag "
-                                                            + com.lowdragmc.entitystudio.runtime.targeting.Targeting
-                                                                    .TRACE_TAG
+                                                            + Targeting.TRACE_TAG
                                                     : "targeting searches are no longer logged"),
                                     false);
                     return 1;

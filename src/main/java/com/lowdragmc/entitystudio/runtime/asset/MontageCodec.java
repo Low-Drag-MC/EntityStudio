@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
@@ -10,6 +11,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifySource;
 import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
@@ -37,7 +39,7 @@ public final class MontageCodec {
         }
         if (!montage.tags().isEmpty()) {
             ListTag tags = new ListTag();
-            for (com.lowdragmc.entitystudio.core.tags.GameplayTag each : montage.tags()) {
+            for (GameplayTag each : montage.tags()) {
                 tags.add(StringTag.valueOf(each.name()));
             }
             tag.put("tags", tags);
@@ -216,7 +218,7 @@ public final class MontageCodec {
         }
         // whatever the option: a curve drawn and then set aside for another shape is still the author's
         if (blend.customCurve().hasAnyData()) {
-            tag.put("curve", com.lowdragmc.entitystudio.core.curve.RichCurveCodec.writeCurve(blend.customCurve()));
+            tag.put("curve", RichCurveCodec.writeCurve(blend.customCurve()));
         }
         if (blend.hasBlendProfile()) {
             tag.putString("profile", blend.blendProfile());
@@ -228,7 +230,7 @@ public final class MontageCodec {
         return new MontageBlend(
                 tag.contains("time", Tag.TAG_FLOAT) ? tag.getFloat("time") : MontageBlend.DEFAULT_TIME,
                 AlphaBlendOption.parse(tag.getString("option"), AlphaBlendOption.DEFAULT),
-                com.lowdragmc.entitystudio.core.curve.RichCurveCodec.readCurve(tag.getCompound("curve")),
+                RichCurveCodec.readCurve(tag.getCompound("curve")),
                 tag.getString("profile"));
     }
 }

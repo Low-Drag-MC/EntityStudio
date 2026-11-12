@@ -3,12 +3,10 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +29,7 @@ class LayeredMoveHooksTest {
     private void generate(LayeredMoveGroup group) {
         input.dt = 0.05f;
         out.reset();
-        group.generate(state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out);
+        group.generate(state, input, env, settings, new MovementMixer(), out);
     }
 
     // ---- the hooks themselves ----
@@ -231,12 +229,12 @@ class LayeredMoveHooksTest {
         }
 
         @Override
-        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {
+        public void write(ESStateOut out) {
             writeBase(out);
         }
 
         @Override
-        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {
+        public void read(ESStateIn in) {
             readBase(in);
         }
 

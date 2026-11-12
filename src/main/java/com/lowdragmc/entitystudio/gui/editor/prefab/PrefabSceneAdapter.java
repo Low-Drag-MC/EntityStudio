@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewStats;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -15,6 +16,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -100,9 +103,9 @@ public class PrefabSceneAdapter {
      * editor's panel — an object from a tree that editor does not own.
      */
     @Nullable
-    private java.util.function.Consumer<ESObject> onSelect;
+    private Consumer<ESObject> onSelect;
 
-    public void setOnSelect(@Nullable java.util.function.Consumer<ESObject> onSelect) {
+    public void setOnSelect(@Nullable Consumer<ESObject> onSelect) {
         this.onSelect = onSelect;
     }
 
@@ -162,12 +165,12 @@ public class PrefabSceneAdapter {
     private Supplier<String> chainFocus;
 
     /** See {@link GizmoContext#focusOf}; only the prefab editor's viewport has one. */
-    public void setInspectorFocus(@Nullable java.util.function.Function<ESComponent, String> focus) {
+    public void setInspectorFocus(@Nullable Function<ESComponent, String> focus) {
         this.inspectorFocus = focus;
     }
 
     @Nullable
-    private java.util.function.Function<ESComponent, String> inspectorFocus;
+    private Function<ESComponent, String> inspectorFocus;
 
     /** Whether this proxy is the one that draws the whole tree — see {@link ESObjectProxy#draw}. */
     boolean isRoot(ESObjectProxy proxy) {
@@ -276,8 +279,7 @@ public class PrefabSceneAdapter {
         }
     }
 
-    private final com.lowdragmc.entitystudio.gui.editor.view.PreviewStats.Smoothed animationTime =
-            new com.lowdragmc.entitystudio.gui.editor.view.PreviewStats.Smoothed();
+    private final PreviewStats.Smoothed animationTime = new PreviewStats.Smoothed();
 
     /** Milliseconds the last frames' pose evaluation took, smoothed; negative before the first one. */
     public float animationMillis() {

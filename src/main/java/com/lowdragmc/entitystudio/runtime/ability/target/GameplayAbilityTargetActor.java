@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.ability.target;
 
 import com.lowdragmc.entitystudio.core.util.Thrown;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
@@ -294,7 +295,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
         Level level = level();
         boolean server = ability != null ? ability.system().isAuthority() : level == null || !level.isClientSide();
         String named = ability == null ? "?" : ability.spec().def().id();
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+        WarnOnce.warn(
                 "target-actor-threw-" + (server ? "server" : "client") + "-" + named + "-" + what + "#"
                         + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString()),
                 e,
@@ -458,7 +459,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
                 boolean server =
                         ability != null ? ability.system().isAuthority() : level == null || !level.isClientSide();
                 String named = ability == null ? "?" : ability.spec().def().id();
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                WarnOnce.warn(
                         "target-actor-listener-threw-" + (server ? "server" : "client")
                                 + "-" + named + "-" + what + "#" + e.getClass().getName() + "@"
                                 + (at.length == 0 ? "?" : at[0].toString()),

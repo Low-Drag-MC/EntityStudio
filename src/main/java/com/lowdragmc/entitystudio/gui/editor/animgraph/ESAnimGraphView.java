@@ -1,7 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.script.MemberLibrary;
 import com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
+import com.lowdragmc.lowdraglib2.editor.ui.Editor;
+import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
@@ -12,9 +18,13 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.ModelElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.Model;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
+import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
@@ -54,7 +64,7 @@ public class ESAnimGraphView extends GraphView {
         // canvas behind. That is how dragging a blend profile onto a transition's picker came to
         // drop it on the graph and do nothing at all, with nothing anywhere looking wrong.
         // Default origin, so a panel the user has resized keeps their size.
-        com.lowdragmc.lowdraglib2.gui.ui.Style.defaultPipeline(inspectorPanel.getLayout(), l -> l.height(240));
+        Style.defaultPipeline(inspectorPanel.getLayout(), l -> l.height(240));
         var previewPanel = new GraphPanel(this, preview);
         // ⚠️ Taller and wider than the framework's 150×150. This panel is where EVERY node's
         // properties are edited, and our richest node — Anim Dynamics — has eight categories in it;
@@ -66,8 +76,7 @@ public class ESAnimGraphView extends GraphView {
         // panel much past this reaches under the minimap's title bar — where the bottom of the list
         // is still drawn but every click on it goes to the minimap instead. At 340 the scenario's
         // press of the limit list's + button silently did nothing.
-        com.lowdragmc.lowdraglib2.gui.ui.Style.defaultPipeline(
-                inspectorPanel.getLayout(), l -> l.width(200).height(260));
+        Style.defaultPipeline(inspectorPanel.getLayout(), l -> l.width(200).height(260));
         getPanelLayer().addChildren(inspectorPanel, previewPanel);
         dockManager.register(inspectorPanel, DockSlot.TOP_RIGHT);
         dockManager.register(previewPanel, DockSlot.BOTTOM_RIGHT);
@@ -79,8 +88,8 @@ public class ESAnimGraphView extends GraphView {
         // an Event Graph calls script members — a mover's numbers, the maths — listed one by one, as a script's menu
         // lists them. All of them, as Unreal's Event Graph offers every function: one that may not leave the game
         // thread keeps the graph off the workers (EsEventGraph.unsafeNodeName), and the log says which
-        if (graph instanceof com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph) {
-            com.lowdragmc.entitystudio.gui.editor.script.MemberLibrary.addTo(itemLibrary, graph.getClass());
+        if (graph instanceof EsEventGraph) {
+            MemberLibrary.addTo(itemLibrary, graph.getClass());
         }
         boolean stateMachine = graph instanceof AnimStateMachineGraph;
         if (stateMachine) {
@@ -129,10 +138,8 @@ public class ESAnimGraphView extends GraphView {
         }
         ModelElement element = super.createAndAddModelElement(model);
         // a player node shows where its playhead is while it is being debugged (see PlayheadTexture)
-        if (element != null
-                && model instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel node
-                && isPlayer(node)) {
-            java.util.UUID uid = node.getUid();
+        if (element != null && model instanceof AbstractNodeModel node && isPlayer(node)) {
+            UUID uid = node.getUid();
             element.style(style -> style.overlayTexture(
                     new PlayheadTexture(() -> AnimGraphDebug.playheadOf(AnimGraphDebug.instanceOf(element), uid))));
         }
@@ -140,14 +147,10 @@ public class ESAnimGraphView extends GraphView {
     }
 
     /** Whether a node plays an animation over time — a Sequence Player or a Blend Space Player. */
-    private static boolean isPlayer(com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel node) {
-        return node instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel custom
-                && (custom.getNode()
-                                instanceof
-                                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode
-                        || custom.getNode()
-                                instanceof
-                                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode);
+    private static boolean isPlayer(AbstractNodeModel node) {
+        return node instanceof ICustomNodeModel custom
+                && (custom.getNode() instanceof SequencePlayerEditorNode
+                        || custom.getNode() instanceof BlendSpacePlayerEditorNode);
     }
 
     /** The bespoke state machine canvas, when this level is one — used by the autotest harness. */
@@ -216,7 +219,7 @@ public class ESAnimGraphView extends GraphView {
         if (payload instanceof AbpVariableNodes.DraggingAbpVariable dragged) {
             // In an Event Graph a variable can be read OR written, so the drop asks which — the
             // same choice Unreal offers. Everywhere else there is only one sensible answer.
-            if (graph instanceof com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph) {
+            if (graph instanceof EsEventGraph) {
                 Vector2f at = dropPosition(event);
                 var menu = TreeBuilder.Menu.start()
                         .leaf(
@@ -227,7 +230,7 @@ public class ESAnimGraphView extends GraphView {
                                 Component.translatable(
                                         "es.abp.drop_set", dragged.variable().getName()),
                                 () -> AbpVariableNodes.createSetter(graph.graphModel, dragged.variable(), at));
-                var editor = getFirstAncestorOfType(com.lowdragmc.lowdraglib2.editor.ui.Editor.class);
+                var editor = getFirstAncestorOfType(Editor.class);
                 if (editor != null) {
                     editor.openMenu(event.x, event.y, menu);
                 }
@@ -259,8 +262,7 @@ public class ESAnimGraphView extends GraphView {
     }
 
     /** The double-click fallback for the same operation: spawn the getter mid-canvas. */
-    public void createGetterAtCenter(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase variable) {
+    public void createGetterAtCenter(VariableDeclarationModelBase variable) {
         Graph graph = getGraph();
         if (isReadOnly() || !(graph instanceof AnimGraph || graph instanceof TransitionRuleGraph)) {
             return;

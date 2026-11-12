@@ -30,7 +30,9 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import java.io.File;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -548,7 +550,7 @@ public class StateTreeComponentScenario implements UIScenario {
         s.teardown("delete the prefab and the tree this wrote", ctx -> {
             ResourceLocation prefab = ctx.get(PREFAB);
             if (prefab != null) {
-                java.io.File file = PrefabLoader.fileFor(prefab);
+                File file = PrefabLoader.fileFor(prefab);
                 if (file.isFile() && !file.delete()) {
                     ctx.log("could not delete " + file);
                 }
@@ -594,7 +596,7 @@ public class StateTreeComponentScenario implements UIScenario {
     }
 
     /** The tree changed and saved over, as the State Tree editor's Save does. */
-    private static void saveTree(TestContext ctx, java.util.function.Consumer<StateTreeEditorData> change) {
+    private static void saveTree(TestContext ctx, Consumer<StateTreeEditorData> change) {
         var provider = EsUiTest.fileProvider(StateTreeResource.INSTANCE);
         IResourcePath path = ctx.get(TREE_PATH);
         ctx.require("the tree there", provider != null && path != null && provider.getResource(path) != null);
@@ -648,7 +650,7 @@ public class StateTreeComponentScenario implements UIScenario {
         return (NumberConfigurator) ctx.el("#es_st_override_Speed").element();
     }
 
-    private static float[] center(com.lowdragmc.lowdraglib2.gui.ui.UIElement element) {
+    private static float[] center(UIElement element) {
         return new float[] {
             element.getPositionX() + element.getSizeWidth() / 2f, element.getPositionY() + element.getSizeHeight() / 2f
         };

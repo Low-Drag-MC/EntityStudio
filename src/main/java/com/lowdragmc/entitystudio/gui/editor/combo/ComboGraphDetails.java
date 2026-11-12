@@ -27,6 +27,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -182,8 +183,7 @@ final class ComboGraphDetails {
         String name = move.cancelPointName();
         if (windows != null && windows.marksCancelPoint(name)) {
             return Component.translatable(
-                    "es.combo.move.cancel_at.at",
-                    String.format(java.util.Locale.ROOT, "%.2f", windows.cancelPoint(name)));
+                    "es.combo.move.cancel_at.at", String.format(Locale.ROOT, "%.2f", windows.cancelPoint(name)));
         }
         return name.isEmpty()
                 ? Component.translatable("es.combo.move.cancel_at.none")
@@ -221,11 +221,8 @@ final class ComboGraphDetails {
         ComboGraph graph = host.graph();
         ComboMove from = graph.move(link.from());
         ComboMove to = graph.move(link.to());
-        String title = (from == null
-                        ? net.minecraft.network.chat.Component.translatable("es.node.entry")
-                                .getString()
-                        : from.name())
-                + " → " + (to == null ? "?" : to.name());
+        String title = (from == null ? Component.translatable("es.node.entry").getString() : from.name()) + " → "
+                + (to == null ? "?" : to.name());
         return IConfigurable.create(father -> {
             ConfiguratorGroup group = new ConfiguratorGroup(title, false);
             group.setId("es_combo_link_details");

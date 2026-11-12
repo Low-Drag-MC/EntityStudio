@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.clip;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -141,7 +142,7 @@ public final class BlendSpaceTriangulation {
      * (length = sample count). Always sums to 1 when there is at least one sample.
      */
     public void solve(float x, float y, float[] out) {
-        java.util.Arrays.fill(out, 0f);
+        Arrays.fill(out, 0f);
         if (sampleCount == 0) {
             return;
         }
@@ -231,7 +232,7 @@ public final class BlendSpaceTriangulation {
         float px = ax + dx * t, py = ay + dy * t;
         float distance = (nx - px) * (nx - px) + (ny - py) * (ny - py);
         if (distance < bestDistance) {
-            java.util.Arrays.fill(out, 0f);
+            Arrays.fill(out, 0f);
             out[a] = 1f - t;
             out[b] = t;
             return distance;
@@ -309,7 +310,7 @@ public final class BlendSpaceTriangulation {
         for (int i = 0; i < boxed.length; i++) {
             boxed[i] = i;
         }
-        java.util.Arrays.sort(boxed, (a, b) -> Float.compare(position[a], position[b]));
+        Arrays.sort(boxed, (a, b) -> Float.compare(position[a], position[b]));
         int[] order = new int[boxed.length];
         for (int i = 0; i < order.length; i++) {
             order[i] = boxed[i];

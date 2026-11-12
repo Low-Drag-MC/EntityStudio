@@ -55,9 +55,11 @@ import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -662,8 +664,8 @@ public final class AbilityWaitTasksGameTest {
         assertEq(
                 helper,
                 "⭐ the other body's attribute, ratio, tag count and tags",
-                java.util.Set.of("threshold true", "count 1", "query", "ratio true"),
-                java.util.Set.copyOf(heard));
+                Set.of("threshold true", "count 1", "query", "ratio true"),
+                Set.copyOf(heard));
         assertEq(helper, "each once", 4, heard.size());
         mine.discard();
         theirs.discard();
@@ -1046,8 +1048,7 @@ public final class AbilityWaitTasksGameTest {
             assertTrue(
                     helper,
                     shape.factory() + " is a task node",
-                    ((com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel) node).getNode()
-                            instanceof MemberNodes.CallTask);
+                    ((ICustomNodeModel) node).getNode() instanceof MemberNodes.CallTask);
             List<String> outputs = new ArrayList<>(shape.outputs());
             outputs.add("next");
             outputs.add(MemberNodes.RESULT);

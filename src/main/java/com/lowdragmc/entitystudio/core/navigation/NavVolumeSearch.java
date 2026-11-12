@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2LongLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.Arrays;
 import java.util.random.RandomGenerator;
 import org.jetbrains.annotations.Nullable;
@@ -358,8 +360,7 @@ public final class NavVolumeSearch {
     }
 
     /** Steps between pieces the body was found not to fit through, this search. */
-    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet avoided =
-            new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+    private final LongOpenHashSet avoided = new LongOpenHashSet();
 
     /**
      * Of the sections nobody built beside section {@code key}, the one nearest {@code goal} made the path's first
@@ -534,7 +535,7 @@ public final class NavVolumeSearch {
      */
     private boolean shutIn(int from, int other) {
         IntArrayList queue = new IntArrayList();
-        it.unimi.dsi.fastutil.ints.IntOpenHashSet seen = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
+        IntOpenHashSet seen = new IntOpenHashSet();
         queue.add(from);
         seen.add(from);
         for (int head = 0; head < queue.size(); head++) {

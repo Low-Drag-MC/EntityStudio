@@ -4,20 +4,12 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
-import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabInstanceRecord;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import java.io.File;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -242,7 +234,7 @@ public final class PrefabNestingGameTest {
         ResourceLocation cleared = id("variables_cleared");
         try {
             ESObject swordRoot = new ESObject("sword");
-            swordRoot.addComponent(new com.lowdragmc.entitystudio.runtime.script.ScriptComponent());
+            swordRoot.addComponent(new ScriptComponent());
             write(sword, swordRoot);
             PrefabLoader.Cache library = new PrefabLoader.Cache();
 
@@ -263,12 +255,12 @@ public final class PrefabNestingGameTest {
             assertEq(
                     helper,
                     "the knight keeps its variable and gains the sword's",
-                    java.util.Set.of("damage", "critChance", "range", "speed"),
+                    Set.of("damage", "critChance", "range", "speed"),
                     variablesOf(library.template(knight)));
             assertEq(
                     helper,
                     "the knight that cleared the sword's values still gains a new one",
-                    java.util.Set.of("speed"),
+                    Set.of("speed"),
                     variablesOf(library.template(cleared)));
         } finally {
             delete(sword, knight, cleared);
@@ -278,7 +270,7 @@ public final class PrefabNestingGameTest {
 
     /** Sets exactly these variable values on the object's script, as the Inspector's rows store them. */
     private static void setVariables(ESObject object, String... names) {
-        var script = object.getComponent(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+        var script = object.getComponent(ScriptComponent.class);
         CompoundTag data = script.serialize();
         CompoundTag values = new CompoundTag();
         for (String name : names) {
@@ -290,10 +282,8 @@ public final class PrefabNestingGameTest {
         script.deserialize(data);
     }
 
-    private static java.util.Set<String> variablesOf(ESObject root) {
-        return root.findByName("sword")
-                .getComponent(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class)
-                .overriddenVariables();
+    private static Set<String> variablesOf(ESObject root) {
+        return root.findByName("sword").getComponent(ScriptComponent.class).overriddenVariables();
     }
 
     /**
@@ -313,7 +303,7 @@ public final class PrefabNestingGameTest {
             swordRoot.addChild(grip);
             SkinnedMeshRendererComponent renderer = swordRoot.addComponent(new SkinnedMeshRendererComponent());
             renderer.setBones(new ESObject[] {grip});
-            renderer.setRootBoneRef(new com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef(grip));
+            renderer.setRootBoneRef(new ESObjectRef(grip));
             write(sword, swordRoot);
 
             PrefabLoader.Cache library = new PrefabLoader.Cache();

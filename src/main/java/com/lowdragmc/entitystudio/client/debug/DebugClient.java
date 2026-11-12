@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentCommand;
 import com.lowdragmc.entitystudio.runtime.debug.DebugPayloads;
 import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
+import com.lowdragmc.entitystudio.runtime.navigation.NavDebugView;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -149,6 +150,6 @@ public final class DebugClient {
         DebuggerWindow.closeAll();
         // the editor's, which outlive the world
         DebugPanels.closeEveryTab();
-        com.lowdragmc.entitystudio.runtime.navigation.NavDebugView.reset();
+        NavDebugView.reset();
     }
 }

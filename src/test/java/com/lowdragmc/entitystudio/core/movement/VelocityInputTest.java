@@ -3,8 +3,10 @@ package com.lowdragmc.entitystudio.core.movement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -134,8 +136,7 @@ class VelocityInputTest {
         input.set(MoveFlags.SNEAK, true);
         SharedSettings settings = accelerating(false);
         run(state, input, new MoveEnv(), settings, Worlds.FLOOR, 2);
-        float crouched = settings.characterMovement().maxSpeed
-                * settings.get(com.lowdragmc.entitystudio.core.movement.settings.StanceSettings.TYPE).crouchMultiplier;
+        float crouched = settings.characterMovement().maxSpeed * settings.get(StanceSettings.TYPE).crouchMultiplier;
         assertEquals(crouched, state.velocity.x, 1e-4f);
     }
 
@@ -149,8 +150,7 @@ class VelocityInputTest {
         SharedSettings settings = accelerating(false);
         float walk = settings.characterMovement().maxSpeed;
         ProposedMove out = new ProposedMove();
-        new com.lowdragmc.entitystudio.core.movement.modes.WalkingMode()
-                .generateMove(walking(), velocity(walk / 2f, 0f, 0f), new MoveEnv(), settings, out);
+        new WalkingMode().generateMove(walking(), velocity(walk / 2f, 0f, 0f), new MoveEnv(), settings, out);
         assertTrue(out.hasDirectionIntent);
         assertEquals(0.5f, out.directionIntent.x, 1e-5f);
     }

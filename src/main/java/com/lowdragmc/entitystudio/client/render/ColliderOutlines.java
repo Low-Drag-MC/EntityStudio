@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.render;
 
+import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.collision.ShapeOutline;
@@ -128,7 +129,7 @@ public final class ColliderOutlines {
         // bone-mounted collider's world position, and every body of a physics chain. A half-written pose
         // is the mild case; {@code AnimDynamicsChain.build} publishes its new bodyCount before the array
         // that goes with it, so a chain that grows while this is on can hand out an index past the end.
-        com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.await();
+        ESAnimParallel.await();
         bufferSource.endBatch(RenderType.lines());
         drawOutlines(poseStack, bufferSource, camera, minecraft);
         bufferSource.endBatch(ESRenderTypes.xrayLines());

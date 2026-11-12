@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitNetSyncTask;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
@@ -177,8 +178,7 @@ public class AbilityInputGameTest {
         helper.succeed();
     }
 
-    private static void adopt(
-            com.lowdragmc.entitystudio.runtime.prefab.ESAssets library, AbilitySystemComponent system) {
+    private static void adopt(ESAssets library, AbilitySystemComponent system) {
         ESObject root = new ESObject();
         root.addComponent(system);
         PrefabInstance.in(library).editor(true).adopt(root);

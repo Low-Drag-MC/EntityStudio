@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 
@@ -100,7 +101,7 @@ public final class IrisCompat {
     }
 
     /** See {@link IrisBridge#itemId}; 0 for null. */
-    public static int itemId(@Nullable net.minecraft.resources.ResourceLocation item) {
+    public static int itemId(@Nullable ResourceLocation item) {
         return item == null ? 0 : BRIDGE.itemId(item);
     }
 

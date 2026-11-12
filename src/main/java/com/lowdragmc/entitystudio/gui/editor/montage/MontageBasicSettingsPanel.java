@@ -3,9 +3,11 @@ package com.lowdragmc.entitystudio.gui.editor.montage;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageBoneBlend;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BlendOptionSelector;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.curve.HeldCurve;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
@@ -24,6 +26,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -112,7 +116,7 @@ public class MontageBasicSettingsPanel extends UIElement {
 
             // rows of tag pickers, not a text box: the vocabulary is the registry's, and a picker is
             // how an author finds out what is in it
-            var tagsRow = new com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator(
+            var tagsRow = new GameplayTagContainerConfigurator(
                     "es.montage.tags",
                     document::tagsText,
                     value -> {
@@ -190,7 +194,7 @@ public class MontageBasicSettingsPanel extends UIElement {
                         view.editRow("es.montage.edit.preview", () -> state.setPreviewSkeletonRef(ref));
                     },
                     SkeletonResource.INSTANCE,
-                    com.lowdragmc.entitystudio.core.skeleton.Skeleton.class,
+                    Skeleton.class,
                     ref -> SkeletonResource.INSTANCE.getIcon()));
             List<String> slotNames = new ArrayList<>();
             for (MontageDocument.Slot slot : document.slots()) {
@@ -233,10 +237,7 @@ public class MontageBasicSettingsPanel extends UIElement {
      * {@code Custom} shape follows.
      */
     private ConfiguratorGroup blendRows(
-            String nameKey,
-            java.util.function.Supplier<MontageBlend> getter,
-            java.util.function.Consumer<MontageBlend> setter,
-            boolean readOnly) {
+            String nameKey, Supplier<MontageBlend> getter, Consumer<MontageBlend> setter, boolean readOnly) {
         ConfiguratorGroup rows = new ConfiguratorGroup(nameKey, false);
         NumberConfigurator time = new NumberConfigurator(
                 "es.montage.blend.time",
@@ -328,7 +329,7 @@ public class MontageBasicSettingsPanel extends UIElement {
     private List<String> blendProfileNames(String current) {
         List<String> names = new ArrayList<>();
         names.add("");
-        com.lowdragmc.entitystudio.core.skeleton.Skeleton rig = previewRig();
+        Skeleton rig = previewRig();
         if (rig != null) {
             for (var entry : rig.profiles().entrySet()) {
                 if (!entry.getValue().mode().isMask()) {
@@ -344,7 +345,7 @@ public class MontageBasicSettingsPanel extends UIElement {
 
     /** The skeleton the montage previews on: its own Preview Skeleton, else its subject's. */
     @Nullable
-    private com.lowdragmc.entitystudio.core.skeleton.Skeleton previewRig() {
+    private Skeleton previewRig() {
         String ref = state.previewSkeletonRef();
         if (ref.isEmpty()) {
             ref = PreviewRig.skeletonRefOf(state.previewSubject());

@@ -7,10 +7,13 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import java.util.function.Predicate;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityEvent;
@@ -149,8 +152,8 @@ public final class BodyShapes {
     // ---- the step height, through the attribute vanilla's collision reads ----
 
     /** Our modifier on {@code STEP_HEIGHT}; one per entity, replaced in place when the shape changes. */
-    private static final net.minecraft.resources.ResourceLocation STEP_MODIFIER =
-            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "body_shape_step");
+    private static final ResourceLocation STEP_MODIFIER =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "body_shape_step");
 
     /**
      * Makes the shape's step height the one the body actually steps with, or takes ours back off.
@@ -169,7 +172,7 @@ public final class BodyShapes {
         if (!(entity instanceof LivingEntity living)) {
             return; // a plain Entity has no attributes and no step to speak of
         }
-        var step = living.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT);
+        var step = living.getAttribute(Attributes.STEP_HEIGHT);
         if (step == null) {
             return;
         }
@@ -184,8 +187,8 @@ public final class BodyShapes {
         if (current != null && current.amount() == amount) {
             return;
         }
-        step.addOrUpdateTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
-                STEP_MODIFIER, amount, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+        step.addOrUpdateTransientModifier(
+                new AttributeModifier(STEP_MODIFIER, amount, AttributeModifier.Operation.ADD_VALUE));
     }
 
     // ---- growing needs room ----

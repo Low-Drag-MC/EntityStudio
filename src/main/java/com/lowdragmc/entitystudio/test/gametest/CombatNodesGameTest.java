@@ -13,14 +13,18 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.CollisionEnabled;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.runtime.collision.Body;
-import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
-import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.core.util.Subscription;
+import com.lowdragmc.entitystudio.runtime.collision.*;
+import com.lowdragmc.entitystudio.runtime.combat.AttackHitEvent;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
+import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
+import com.lowdragmc.entitystudio.runtime.combat.EsDamageSource;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -31,19 +35,29 @@ import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.list.ListSizeNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.level.ClipContext;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * <b>A hit answered by a graph</b> — design doc 32 §3.4 end to end, headless: the window finds a
@@ -103,7 +117,7 @@ public final class CombatNodesGameTest {
      * row with {@code Get Hit Set By Caller Magnitude}, which is the arrangement the sword example ships for its
      * launch height and the one that would break silently if the row did not survive the window.
      */
-    private static CompoundTag script(org.joml.Vector3f lungeFrom, org.joml.Vector3f lungeTo) {
+    private static CompoundTag script(Vector3f lungeFrom, Vector3f lungeTo) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -122,8 +136,7 @@ public final class CombatNodesGameTest {
         // entity ({@code LivingEntity.hurt}), so "it moved" says nothing about our pin. Only a
         // magnitude vanilla's own could not produce does.
         GraphAuthoring.setInputConstant(damage, "knockback", 2f);
-        NodeModel through = GraphAuthoring.addNode(
-                model, com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class, new Vector2f(450, 200));
+        NodeModel through = GraphAuthoring.addNode(model, GreaterThanNode.class, new Vector2f(450, 200));
         GraphAuthoring.wire(model, damage, MemberNodes.RESULT, through, "a");
         GraphAuthoring.setInputConstant(through, "b", 0f);
         NodeModel damaged = set(model, "damaged", through, "out", 600, 0);
@@ -154,8 +167,7 @@ public final class CombatNodesGameTest {
         GraphAuthoring.wire(model, borrow, "next", lit, "trigger");
         NodeModel disarm = GraphAuthoring.addFunction(
                 model, ColliderComponent.class, "setCollisionEnabled", new Vector2f(600, 1300));
-        GraphAuthoring.setInputConstant(
-                disarm, "enabled", com.lowdragmc.entitystudio.core.collision.CollisionEnabled.NO_COLLISION);
+        GraphAuthoring.setInputConstant(disarm, "enabled", CollisionEnabled.NO_COLLISION);
         GraphAuthoring.wire(model, lit, "next", disarm, "trigger");
         NodeModel disarmed = set(model, "disarmOn", isOn, MemberNodes.RESULT, 900, 1300);
         GraphAuthoring.wire(model, disarm, "next", disarmed, "trigger");
@@ -165,11 +177,8 @@ public final class CombatNodesGameTest {
         GraphAuthoring.wire(model, disarmed, "next", blunt, "trigger");
         NodeModel bluntHits = set(model, "disarmedHits", count(model, blunt, 1350, 1500), "size", 1500, 1300);
         GraphAuthoring.wire(model, blunt, "next", bluntHits, "trigger");
-        NodeModel giveBack = GraphAuthoring.addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.collision.CollisionLease.class,
-                "returnCollision",
-                new Vector2f(1800, 1300));
+        NodeModel giveBack =
+                GraphAuthoring.addFunction(model, CollisionLease.class, "returnCollision", new Vector2f(1800, 1300));
         GraphAuthoring.wire(model, bluntHits, "next", giveBack, "trigger");
         GraphAuthoring.wire(model, borrow, MemberNodes.RESULT, giveBack, ScriptTargets.PORT);
 
@@ -193,8 +202,8 @@ public final class CombatNodesGameTest {
         GraphAuthoring.setOption(lungeEvent, "name", "lunge");
         NodeModel lunge =
                 GraphAuthoring.addFunction(model, CombatLibrary.class, "attackSweep", new Vector2f(300, 1000));
-        GraphAuthoring.setInputConstant(lunge, "from", new org.joml.Vector3f(lungeFrom));
-        GraphAuthoring.setInputConstant(lunge, "to", new org.joml.Vector3f(lungeTo));
+        GraphAuthoring.setInputConstant(lunge, "from", new Vector3f(lungeFrom));
+        GraphAuthoring.setInputConstant(lunge, "to", new Vector3f(lungeTo));
         GraphAuthoring.setInputConstant(lunge, "window", LUNGE);
         GraphAuthoring.wire(model, lungeEvent, "next", lunge, "trigger");
         NodeModel lungeHits = set(model, "lungeHits", count(model, lunge, 450, 1150), "size", 600, 1000);
@@ -206,19 +215,14 @@ public final class CombatNodesGameTest {
 
     /** How many hits an attack call answered — its list's size, as an author counts them. */
     private static NodeModel count(CustomGraphModelImpl model, NodeModel attack, float x, float y) {
-        NodeModel size = GraphAuthoring.addNode(
-                model, com.lowdragmc.kilagraph.blueprint.nodes.list.ListSizeNode.class, new Vector2f(x, y));
+        NodeModel size = GraphAuthoring.addNode(model, ListSizeNode.class, new Vector2f(x, y));
         GraphAuthoring.wire(model, attack, MemberNodes.RESULT, size, "list");
         return size;
     }
 
     /** Who an attack call hit — Get Actors From Hits on its hits. */
     private static NodeModel who(CustomGraphModelImpl model, NodeModel attack, float x, float y) {
-        NodeModel actors = GraphAuthoring.addFunction(
-                model,
-                com.lowdragmc.entitystudio.runtime.collision.HitResult.class,
-                "getActorsFromHits",
-                new Vector2f(x, y));
+        NodeModel actors = GraphAuthoring.addFunction(model, HitResult.class, "getActorsFromHits", new Vector2f(x, y));
         GraphAuthoring.wire(model, attack, MemberNodes.RESULT, actors, "hits");
         return actors;
     }
@@ -232,7 +236,7 @@ public final class CombatNodesGameTest {
     }
 
     /** A montage a second long carrying one Attack Window over its middle, worth {@link #DAMAGE}. */
-    private static Montage slash(java.util.function.Consumer<AttackNotify> configure) {
+    private static Montage slash(Consumer<AttackNotify> configure) {
         AttackNotify attack = new AttackNotify(WINDOW);
         attack.actions().setByCaller(DAMAGE_TAG, DAMAGE);
         configure.accept(attack);
@@ -240,7 +244,7 @@ public final class CombatNodesGameTest {
                 "slash",
                 "idle",
                 1f,
-                java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSection("A", 0f)),
+                List.of(new MontageSection("A", 0f)),
                 ESGameTestHelpers.noBlend(),
                 false,
                 NotifyEvent.state(1, 0.2f, 0.4f, 0, attack));
@@ -275,7 +279,7 @@ public final class CombatNodesGameTest {
         return fight(helper, notify -> {}, null);
     }
 
-    private static Fight fight(GameTestHelper helper, java.util.function.Consumer<AttackNotify> configure) {
+    private static Fight fight(GameTestHelper helper, Consumer<AttackNotify> configure) {
         return fight(helper, configure, null);
     }
 
@@ -285,9 +289,7 @@ public final class CombatNodesGameTest {
      *                     different case from a plain one
      */
     private static Fight fight(
-            GameTestHelper helper,
-            java.util.function.Consumer<AttackNotify> configure,
-            java.util.function.Consumer<ColliderComponent> victimVolume) {
+            GameTestHelper helper, Consumer<AttackNotify> configure, Consumer<ColliderComponent> victimVolume) {
         CollisionChannels.bootstrap();
         buildFloor(helper);
         Pig victim = pig(helper, new BlockPos(4, 2, 4));
@@ -301,10 +303,9 @@ public final class CombatNodesGameTest {
         Pig attacker = pig(helper, new BlockPos(2, 2, 4));
         Montage montage = slash(configure);
         // the lunge's ends: from over the attacker to over the far pig, in absolute coordinates
-        org.joml.Vector3f lungeFrom =
-                new org.joml.Vector3f((float) attacker.getX(), (float) attacker.getY() + 1f, (float) attacker.getZ());
-        org.joml.Vector3f lungeTo =
-                new org.joml.Vector3f((float) far.getX(), (float) far.getY() + 1f, (float) far.getZ());
+        Vector3f lungeFrom =
+                new Vector3f((float) attacker.getX(), (float) attacker.getY() + 1f, (float) attacker.getZ());
+        Vector3f lungeTo = new Vector3f((float) far.getX(), (float) far.getY() + 1f, (float) far.getZ());
         CompoundTag script = script(lungeFrom, lungeTo);
         var blueprint = giveBlueprint(
                 attacker,
@@ -332,8 +333,7 @@ public final class CombatNodesGameTest {
                 helper,
                 "the near pig is met by its volumes, not its box, exactly when it wears a live one",
                 dressed != null && dressed.isInWorld(),
-                com.lowdragmc.entitystudio.runtime.collision.Body.answersByVolumes(
-                        victim, CollisionChannels.ATTACK_ID, ~0L));
+                Body.answersByVolumes(victim, CollisionChannels.ATTACK_ID, ~0L));
         return new Fight(attacker, victim, far, blueprint, scripted, montage, victim.getHealth(), far.getHealth());
     }
 
@@ -435,34 +435,32 @@ public final class CombatNodesGameTest {
         // ⚠️ A spy on the global hit stream, so the weaker reading below can tell "the guard heard
         // nothing" apart from "the sweep never met the shield" — those are different bugs with the
         // same symptom, and this test spent a long afternoon on the second one.
-        java.util.List<String> seen = new java.util.ArrayList<>();
+        List<String> seen = new ArrayList<>();
         // ⚠️ On the bus and on the defending body both: an addon that could see every hit and not
         // which were blocked — while a script on the defending body could — would be exactly the
         // one-way street this layer exists to remove. The bus listener is filtered to this fight,
         // because the tests of a batch share one level.
-        var blockedOnTheBody = new java.util.ArrayList<String>();
-        java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.combat.AttackHitEvent> spy = event -> {
+        var blockedOnTheBody = new ArrayList<String>();
+        Consumer<AttackHitEvent> spy = event -> {
             var h = event.hit();
             if (h.attacker() == fight.attacker()) {
                 seen.add(h.targetPartName() + (h.blocked() ? ":blocked" : ":open"));
             }
         };
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(spy);
-        var onBody = com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.victim())
-                .onTakeHit(h -> {
-                    if (h.blocked()) {
-                        blockedOnTheBody.add(h.targetPartName());
-                    }
-                });
+        NeoForge.EVENT_BUS.addListener(spy);
+        var onBody = Body.of(fight.victim()).onTakeHit(h -> {
+            if (h.blocked()) {
+                blockedOnTheBody.add(h.targetPartName());
+            }
+        });
         // and at the volume itself: the shield is told it was struck, by name — not the blade that swung
-        ColliderComponent shield =
-                com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.victim()).volumes().stream()
-                        .filter(volume -> volume.owner() != null
-                                && GUARD_VOLUME.equals(volume.owner().name()))
-                        .findFirst()
-                        .orElse(null);
+        ColliderComponent shield = Body.of(fight.victim()).volumes().stream()
+                .filter(volume -> volume.owner() != null
+                        && GUARD_VOLUME.equals(volume.owner().name()))
+                .findFirst()
+                .orElse(null);
         assertTrue(helper, "the guard wears its shield", shield != null);
-        var struckVolume = new java.util.ArrayList<String>();
+        var struckVolume = new ArrayList<String>();
         var onShield =
                 shield.onTakeHit(h -> struckVolume.add(h.targetPartName() + (h.blocked() ? ":blocked" : ":open")));
         try {
@@ -472,14 +470,14 @@ public final class CombatNodesGameTest {
                 frameThenTick(fight.victim());
             }
         } finally {
-            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(spy);
+            NeoForge.EVENT_BUS.unregister(spy);
             onBody.close();
             onShield.close();
         }
         assertEq(
                 helper,
                 "the shield itself heard it was struck, and that it stopped it",
-                java.util.List.of(GUARD_VOLUME + ":blocked"),
+                List.of(GUARD_VOLUME + ":blocked"),
                 struckVolume);
 
         // ⚠️ The weaker reading first: "the guard heard nothing" is also what a sweep that never
@@ -491,7 +489,7 @@ public final class CombatNodesGameTest {
         assertEq(
                 helper,
                 "a Java listener on the defending body heard it too, saw " + blockedOnTheBody,
-                java.util.List.of(GUARD_VOLUME),
+                List.of(GUARD_VOLUME),
                 blockedOnTheBody);
         assertEq(
                 helper,
@@ -536,42 +534,38 @@ public final class CombatNodesGameTest {
         }
         Fight fight = fight(helper);
         guarded(helper, fight.victim());
-        ColliderComponent blade =
-                com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.attacker()).volumes().stream()
-                        .filter(volume -> CollisionChannels.ATTACK_ID.equals(volume.objectType()))
-                        .findFirst()
-                        .orElse(null);
-        ColliderComponent shield =
-                com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.victim()).volumes().stream()
-                        .filter(volume -> volume.owner() != null
-                                && GUARD_VOLUME.equals(volume.owner().name()))
-                        .findFirst()
-                        .orElse(null);
+        ColliderComponent blade = Body.of(fight.attacker()).volumes().stream()
+                .filter(volume -> CollisionChannels.ATTACK_ID.equals(volume.objectType()))
+                .findFirst()
+                .orElse(null);
+        ColliderComponent shield = Body.of(fight.victim()).volumes().stream()
+                .filter(volume -> volume.owner() != null
+                        && GUARD_VOLUME.equals(volume.owner().name()))
+                .findFirst()
+                .orElse(null);
         assertTrue(helper, "the attacker has its blade and the guard its shield", blade != null && shield != null);
-        java.util.List<String> order = new java.util.ArrayList<>();
-        java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.combat.AttackHitEvent> bus = event -> {
+        List<String> order = new ArrayList<>();
+        Consumer<AttackHitEvent> bus = event -> {
             if (event.hit().attacker() == fight.attacker()) {
                 order.add("bus");
             }
         };
-        var subscriptions = java.util.List.of(
-                com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.attacker())
-                        .onHit(h -> order.add("attacker body")),
+        var subscriptions = List.of(
+                Body.of(fight.attacker()).onHit(h -> order.add("attacker body")),
                 blade.onHit(h -> order.add("attacker volume")),
-                com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.victim())
-                        .onTakeHit(h -> order.add("defender body")),
+                Body.of(fight.victim()).onTakeHit(h -> order.add("defender body")),
                 shield.onTakeHit(h -> order.add("defender volume")));
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(bus);
+        NeoForge.EVENT_BUS.addListener(bus);
         try {
             assertTrue(helper, "the sweep runs", fight.script().callCustomScriptEvent("lunge"));
         } finally {
-            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(bus);
-            subscriptions.forEach(com.lowdragmc.entitystudio.core.util.Subscription::close);
+            NeoForge.EVENT_BUS.unregister(bus);
+            subscriptions.forEach(Subscription::close);
         }
         assertEq(
                 helper,
                 "actor before component on each side, the attacker's side first, then the bus",
-                java.util.List.of("attacker body", "attacker volume", "defender body", "defender volume", "bus"),
+                List.of("attacker body", "attacker volume", "defender body", "defender volume", "bus"),
                 order);
         helper.succeed();
     }
@@ -608,9 +602,8 @@ public final class CombatNodesGameTest {
         CompoundTag thorns = thornsScript();
         guarded(helper, fight.victim(), thorns);
         float attackerBefore = fight.attacker().getHealth();
-        java.util.List<com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Info> taken = new java.util.ArrayList<>();
-        var told = com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.attacker())
-                .onAnyDamage(taken::add);
+        List<DamageEvents.Info> taken = new ArrayList<>();
+        var told = Body.of(fight.attacker()).onAnyDamage(taken::add);
         try {
             assertTrue(helper, "the sweep runs", fight.script().callCustomScriptEvent("lunge"));
         } finally {
@@ -638,7 +631,7 @@ public final class CombatNodesGameTest {
         assertEq(
                 helper,
                 "and from a script",
-                com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.Origin.SCRIPT,
+                EsDamageSource.Origin.SCRIPT,
                 taken.get(0).origin());
         helper.succeed();
     }
@@ -788,10 +781,9 @@ public final class CombatNodesGameTest {
         // ⚠️ What each stage saw, read at once, while the blade is where the attack asked it: this missed now and then
         // far
         // from spawn (see BLADE_REACH), and a next failure should say which stage dropped the pig
-        String stages =
-                runner.variable("smashEntities") instanceof java.util.List<?> found && found.contains(fight.victim())
-                        ? ""
-                        : stages(fight);
+        String stages = runner.variable("smashEntities") instanceof List<?> found && found.contains(fight.victim())
+                ? ""
+                : stages(fight);
         for (int i = 0; i < 2; i++) {
             frameThenTick(fight.attacker());
         }
@@ -804,7 +796,7 @@ public final class CombatNodesGameTest {
         assertTrue(
                 helper,
                 "and reaches the near pig, not the far one or itself: " + runner.variable("smashEntities") + where,
-                runner.variable("smashEntities") instanceof java.util.List<?> met
+                runner.variable("smashEntities") instanceof List<?> met
                         && met.contains(fight.victim())
                         && !met.contains(fight.far())
                         && !met.contains(fight.attacker()));
@@ -828,7 +820,7 @@ public final class CombatNodesGameTest {
         assertTrue(
                 helper,
                 "the sweep crossed the whole segment and met both: " + runner.variable("lungeEntities"),
-                runner.variable("lungeEntities") instanceof java.util.List<?> met
+                runner.variable("lungeEntities") instanceof List<?> met
                         && met.contains(fight.victim())
                         && met.contains(fight.far()));
         assertEq(
@@ -861,44 +853,29 @@ public final class CombatNodesGameTest {
         }
         var level = fight.attacker().level();
         var at = blade.worldPositionAbsolute();
-        var bare = com.lowdragmc.entitystudio.runtime.collision.OverlapResult.entities(
-                com.lowdragmc.entitystudio.runtime.collision.Collision.overlap(
-                                level,
-                                EsShape.sphere(BLADE_REACH),
-                                com.lowdragmc.entitystudio.runtime.collision.Collision.NO_TURN,
-                                at)
-                        .byChannel(CollisionChannels.ATTACK_ID)
-                        .world(false)
-                        .multi());
+        var bare = OverlapResult.entities(Collision.overlap(level, EsShape.sphere(BLADE_REACH), Collision.NO_TURN, at)
+                .byChannel(CollisionChannels.ATTACK_ID)
+                .world(false)
+                .multi());
         var eyes = fight.attacker().getEyePosition();
-        var wall = level.clip(new net.minecraft.world.level.ClipContext(
+        var wall = level.clip(new ClipContext(
                 eyes,
                 fight.victim().getBoundingBox().getCenter(),
-                net.minecraft.world.level.ClipContext.Block.COLLIDER,
-                net.minecraft.world.level.ClipContext.Fluid.NONE,
+                ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE,
                 fight.attacker()));
         // and the near pig's own side of the body scan: is it in the scan, what does it answer as, is it in reach
         Pig pig = fight.victim();
-        var bounds = com.lowdragmc.entitystudio.runtime.collision.Narrowphase.bounds(
-                EsShape.sphere(BLADE_REACH), at.x, at.y, at.z);
+        var bounds = Narrowphase.bounds(EsShape.sphere(BLADE_REACH), at.x, at.y, at.z);
         var profile = Body.profileOf(pig);
         return "; blade at " + at + ", in the world " + blade.isInWorld() + ", on " + blade.isCollisionEnabled()
                 + ", tree at " + fight.blueprint().owner().tree().levelOrigin(1f) + "; a bare sphere there finds "
                 + bare + "; eyes to the pig: " + wall.getType() + " at " + wall.getLocation()
                 + "; the pig: box " + pig.getBoundingBox() + ", scanned "
-                + level.getEntities(
-                                (net.minecraft.world.entity.Entity) null,
-                                bounds,
-                                net.minecraft.world.entity.Entity::isAlive)
-                        .contains(pig)
+                + level.getEntities((Entity) null, bounds, Entity::isAlive).contains(pig)
                 + ", in reach "
-                + com.lowdragmc.entitystudio.runtime.collision.Narrowphase.overlaps(
-                        EsShape.sphere(BLADE_REACH),
-                        com.lowdragmc.entitystudio.runtime.collision.Collision.NO_TURN,
-                        at.x,
-                        at.y,
-                        at.z,
-                        pig.getBoundingBox())
+                + Narrowphase.overlaps(
+                        EsShape.sphere(BLADE_REACH), Collision.NO_TURN, at.x, at.y, at.z, pig.getBoundingBox())
                 + ", body on " + Body.enabled(pig) + ", profile " + profile.id() + " as " + profile.objectType()
                 + " on " + profile.enabled() + " answering attack "
                 + profile.responses().get(CollisionChannels.ATTACK_ID)
@@ -908,9 +885,9 @@ public final class CombatNodesGameTest {
                 // the world — a neighbouring scene's blast or clean-up — or alive in a chunk the level does not count?
                 + "; alive " + pig.isAlive() + " (health " + pig.getHealth() + ", removed " + pig.getRemovalReason()
                 + "), counted by the level "
-                + (((net.minecraft.server.level.ServerLevel) level).getEntity(pig.getUUID()) == pig)
+                + (((ServerLevel) level).getEntity(pig.getUUID()) == pig)
                 + ", its chunk entity-ticking "
-                + ((net.minecraft.server.level.ServerLevel) level).isPositionEntityTicking(pig.blockPosition());
+                + ((ServerLevel) level).isPositionEntityTicking(pig.blockPosition());
     }
 
     /**

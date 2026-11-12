@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.clip;
 
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import java.util.Arrays;
 
 /**
  * Per-track sampling state owned by the caller (one instance per playing clip instance).
@@ -30,8 +31,8 @@ public final class SampleCursors {
 
     /** Invalidates all cursors (e.g. after a scrub/seek far away). Sampling still works without this. */
     public void reset() {
-        java.util.Arrays.fill(cursor, -1);
-        java.util.Arrays.fill(curveCursor, -1);
+        Arrays.fill(cursor, -1);
+        Arrays.fill(curveCursor, -1);
         if (baseCursors != null) {
             baseCursors.reset();
         }

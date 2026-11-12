@@ -6,16 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.ModeTable;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSolver;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -101,7 +92,7 @@ class MultiJumpMoveTest {
     @Test
     void aForgottenFloorIsTheLegsToAnswerFor() {
         standing();
-        env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.MoverBlackboard.InvalidationReason.ROLLBACK);
+        env.blackboard.invalidate(MoverBlackboard.InvalidationReason.ROLLBACK);
         state.layered.add(MultiJumpMove.of(2, 8.4f));
 
         tick(true);

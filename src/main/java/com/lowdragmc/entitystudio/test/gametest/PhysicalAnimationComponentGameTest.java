@@ -4,10 +4,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.*;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -27,7 +24,7 @@ public final class PhysicalAnimationComponentGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void itPullsThePoseSourceDraggedInElseTheNearest(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
+        ESCommonComponents.register();
         ESObject root = new ESObject("Root");
         AnimationComponent body = root.addComponent(new AnimationComponent());
         ESObject cape = new ESObject("Cape");

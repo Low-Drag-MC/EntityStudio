@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.TeamSettingsResource;
 import com.lowdragmc.entitystudio.gui.editor.team.TeamSettingsDocument;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAttitude;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamSettings;
+import com.lowdragmc.entitystudio.runtime.ai.perception.TeamSettingsTables;
 import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -117,7 +118,7 @@ public class TeamSettingsEditorScenario implements UIScenario {
             if (tables != null) {
                 tables.removeResource(ctx.get(TABLE_PATH));
             }
-            com.lowdragmc.entitystudio.runtime.ai.perception.TeamSettingsTables.reload();
+            TeamSettingsTables.reload();
         });
     }
 

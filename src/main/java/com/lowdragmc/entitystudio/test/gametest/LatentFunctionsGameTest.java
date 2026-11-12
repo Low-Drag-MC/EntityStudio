@@ -20,11 +20,14 @@ import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.entitystudio.test.gametest.ScriptMembersGameTest.Fixture;
 import com.lowdragmc.entitystudio.test.gametest.ScriptMembersGameTest.Run;
 import com.lowdragmc.entitystudio.test.gametest.ScriptMembersGameTest.Signal;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode;
+import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -186,10 +189,10 @@ public final class LatentFunctionsGameTest {
             GraphAuthoring.wire(chain.model, wait, MemberNodes.COMPLETED, bump, MemberNodes.TRIGGER);
         }));
         Fixture own = run.own();
-        run.script().callCustomScriptEvent("poke", (java.util.Map<String, Object>) null);
+        run.script().callCustomScriptEvent("poke", (Map<String, Object>) null);
         frameThenTick(run.body());
         frameThenTick(run.body());
-        run.script().callCustomScriptEvent("poke", (java.util.Map<String, Object>) null);
+        run.script().callCustomScriptEvent("poke", (Map<String, Object>) null);
         for (int i = 0; i < 3; i++) {
             frameThenTick(run.body());
         }
@@ -236,20 +239,17 @@ public final class LatentFunctionsGameTest {
     @PrefixGameTestTemplate(false)
     public static void aWaitFinishedInsideARunComesBackOnce(GameTestHelper helper) {
         Run run = ScriptMembersGameTest.run(helper, ScriptMembersGameTest.onEvent("twice", chain -> {
-            NodeModel both = GraphAuthoring.addNode(
-                    chain.model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode.class, chain.next());
+            NodeModel both = GraphAuthoring.addNode(chain.model, SequenceNode.class, chain.next());
             GraphAuthoring.wire(chain.model, chain.last, "next", both, "in");
             NodeModel wait = GraphAuthoring.addFunction(chain.model, Fixture.class, "waitForNothing", chain.next());
-            GraphAuthoring.wire(
-                    chain.model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(1), wait, MemberNodes.TRIGGER);
-            GraphAuthoring.wire(
-                    chain.model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(2), wait, MemberNodes.TRIGGER);
+            GraphAuthoring.wire(chain.model, both, PortIds.out(1), wait, MemberNodes.TRIGGER);
+            GraphAuthoring.wire(chain.model, both, PortIds.out(2), wait, MemberNodes.TRIGGER);
             NodeModel bump = GraphAuthoring.addFunction(chain.model, Fixture.class, "bump", chain.next());
             GraphAuthoring.wire(chain.model, wait, MemberNodes.COMPLETED, bump, MemberNodes.TRIGGER);
         }));
-        run.script().callCustomScriptEvent("twice", (java.util.Map<String, Object>) null);
+        run.script().callCustomScriptEvent("twice", (Map<String, Object>) null);
         assertEq(helper, "reached twice, finished at once, it went on once", 1, run.own().calls);
-        run.script().callCustomScriptEvent("twice", (java.util.Map<String, Object>) null);
+        run.script().callCustomScriptEvent("twice", (Map<String, Object>) null);
         assertEq(
                 helper,
                 "and once more for the next run: the finished wait was let go when it went on",

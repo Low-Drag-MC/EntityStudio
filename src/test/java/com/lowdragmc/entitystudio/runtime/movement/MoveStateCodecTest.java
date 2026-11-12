@@ -3,18 +3,8 @@ package com.lowdragmc.entitystudio.runtime.movement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.ModeTable;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
-import com.lowdragmc.entitystudio.core.movement.MoveStateBlocks;
-import com.lowdragmc.entitystudio.core.movement.MovementMode;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.*;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -235,14 +225,10 @@ class MoveStateCodecTest {
      * A block whose class is loaded on demand — the shape of a third party's, and the reason the
      * registry has a generation at all.
      */
-    static final class LateBlock implements com.lowdragmc.entitystudio.core.movement.MoveStateBlock {
+    static final class LateBlock implements MoveStateBlock {
 
         static final ESStateSchema<LateBlock> SCHEMA = ESStateSchema.<LateBlock>builder()
-                .bool(
-                        "charged",
-                        com.lowdragmc.entitystudio.core.state.ESStateField.NET,
-                        b -> b.charged,
-                        (b, v) -> b.charged = v)
+                .bool("charged", ESStateField.NET, b -> b.charged, (b, v) -> b.charged = v)
                 .build();
 
         static final MoveStateBlockType<LateBlock> TYPE =
@@ -254,12 +240,12 @@ class MoveStateCodecTest {
         boolean charged;
 
         @Override
-        public void copyFrom(com.lowdragmc.entitystudio.core.movement.MoveStateBlock other) {
+        public void copyFrom(MoveStateBlock other) {
             charged = ((LateBlock) other).charged;
         }
 
         @Override
-        public boolean matches(com.lowdragmc.entitystudio.core.movement.MoveStateBlock other) {
+        public boolean matches(MoveStateBlock other) {
             return charged == ((LateBlock) other).charged;
         }
 
@@ -416,7 +402,7 @@ class MoveStateCodecTest {
     @Test
     void blocksAreFoldedInByIdOrderNotRegistrationOrder() {
         var sorted = MoveStateBlocks.sorted();
-        var expected = new java.util.ArrayList<>(sorted);
+        var expected = new ArrayList<>(sorted);
         expected.sort(Comparator.comparing(MoveStateBlockType::id));
         assertEquals(expected, sorted);
 

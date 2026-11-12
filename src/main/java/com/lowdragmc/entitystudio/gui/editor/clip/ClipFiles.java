@@ -2,7 +2,9 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
@@ -11,6 +13,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import java.io.File;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -55,7 +58,7 @@ public final class ClipFiles {
     /** The library's own folder — by name, see {@code ResourceFolders}. */
     @Nullable
     private static IResourceProvider<Clip> writableProvider() {
-        return com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders.library(ClipResource.INSTANCE);
+        return ResourceFolders.library(ClipResource.INSTANCE);
     }
 
     /**
@@ -70,7 +73,7 @@ public final class ClipFiles {
      * is rebuilt by nobody, and this used to refuse it for its name.
      */
     public static boolean isInsideCache(@Nullable File file) {
-        return isInside(file, com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.cacheRoot());
+        return isInside(file, SourceCache.cacheRoot());
     }
 
     /** Whether {@code file} is {@code root} or anywhere under it — path arithmetic, no disk. */
@@ -112,7 +115,7 @@ public final class ClipFiles {
         }
         try {
             CompoundTag nbt = NbtIo.read(file.toPath());
-            if (nbt == null || !nbt.contains("data", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            if (nbt == null || !nbt.contains("data", Tag.TAG_COMPOUND)) {
                 return null;
             }
             return ClipDocument.fromFileTag(nbt.getCompound("data"));

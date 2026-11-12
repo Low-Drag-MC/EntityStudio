@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
@@ -302,18 +303,18 @@ public final class ESLevelRuntime {
     // ---- the bodies standing on a base ----
 
     @Nullable
-    private com.lowdragmc.entitystudio.runtime.movement.BasedRiders riders;
+    private BasedRiders riders;
 
     /** This level's riders, made on first use — see {@code BasedRiders}. */
-    public com.lowdragmc.entitystudio.runtime.movement.BasedRiders riders() {
+    public BasedRiders riders() {
         if (riders == null) {
-            riders = new com.lowdragmc.entitystudio.runtime.movement.BasedRiders();
+            riders = new BasedRiders();
         }
         return riders;
     }
 
     @Nullable
-    public com.lowdragmc.entitystudio.runtime.movement.BasedRiders ridersOrNull() {
+    public BasedRiders ridersOrNull() {
         return riders;
     }
 
