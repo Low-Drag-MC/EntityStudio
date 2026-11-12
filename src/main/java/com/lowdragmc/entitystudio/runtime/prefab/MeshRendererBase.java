@@ -833,7 +833,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         // the mesh row comes from @Configurable. This call is why: the base class never made it,
         // so every annotated field on this hierarchy went unrendered.
         super.buildConfigurator(father);
-        resolve();   // size the materials array to the current mesh's slots
+        // sizes the materials array to the current mesh's slots: a write, done where the component lives
+        father.write(this::resolve);
         for (int slot = 0; slot < materials.length; slot++) {
             int s = slot;
             father.addConfigurators(InspectorFields.assetRef("Material " + s,

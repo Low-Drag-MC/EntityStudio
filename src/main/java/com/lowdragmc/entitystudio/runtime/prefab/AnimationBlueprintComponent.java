@@ -1097,6 +1097,29 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return saved == null ? null : ScriptVariableKinds.unwrap(saved, exposedVariable(name));
     }
 
+    /** A row's read: {@link #variableOverride} without looking the blueprint up again, which may be off this side's thread. */
+    @Nullable
+    private Object shownOverride(String name) {
+        CompoundTag saved = variableOverrides.get(name);
+        if (saved == null) {
+            return null;
+        }
+        VariableDeclarationModelBase declaration = null;
+        for (VariableDeclarationModelBase exposed : exposedAsRead()) {
+            if (exposed.getName().equals(name)) {
+                declaration = exposed;
+                break;
+            }
+        }
+        return ScriptVariableKinds.unwrap(saved, declaration);
+    }
+
+    /** What {@link #exposedVariables} last found, without looking again. */
+    private List<VariableDeclarationModelBase> exposedAsRead() {
+        List<VariableDeclarationModelBase> cache = exposedCache;
+        return cache == null ? List.of() : cache;
+    }
+
     /** The names this instance has values of its own for. */
     public java.util.Set<String> overriddenVariables() {
         return java.util.Collections.unmodifiableSet(variableOverrides.keySet());
@@ -2980,8 +3003,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             // ⚠️⚠️ Asks for the projection rather than waiting to be told about it. The component's
             // own tick re-reads it in a running world, but a component sitting in the prefab editor
             // is not ticking anything — so a listener that only watched the version watched a number
-            // that never moved. It is the call that re-reads, and it is throttled inside.
-            exposedVariables();
+            // that never moved. It is the call that re-reads, and it is throttled inside. ⚠️ Not for
+            // one living elsewhere (the server's, in a simulation): its own tick keeps it, and the
+            // re-read would change it from this thread.
+            if (!father.writesElsewhere()) {
+                exposedVariables();
+            }
             if (shown[0] == exposedVersion) {
                 return;
             }
@@ -3007,11 +3034,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /** @return whether any variable produced a row — a type with no editor produces none. */
     private boolean fillOverrideRows(ConfiguratorGroup group) {
         boolean any = false;
-        for (VariableDeclarationModelBase declaration : exposedVariables()) {
+        for (VariableDeclarationModelBase declaration : exposedAsRead()) {
             String name = declaration.getName();
             ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
             var row = ScriptVariableKinds.row(kind, name,
-                    () -> variableOverride(name),
+                    () -> shownOverride(name),
                     value -> setVariable(name, value),
                     () -> owner == null ? null : owner.root(),
                     ScriptVariableKinds.declaredDefault(declaration),

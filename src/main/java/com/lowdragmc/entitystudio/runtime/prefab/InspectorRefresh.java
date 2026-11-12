@@ -67,9 +67,34 @@ public final class InspectorRefresh {
     }
 
     public static void request() {
-        if (handler != null && Thread.currentThread() == handlerThread && LOADING.get()[0] == 0) {
+        if (LOADING.get()[0] != 0) {
+            return;
+        }
+        boolean[] collected = COLLECTED.get();
+        if (collected != null) {
+            collected[0] = true;
+        } else if (handler != null && Thread.currentThread() == handlerThread) {
             handler.run();
         }
+    }
+
+    /** A {@link #collecting} scope open on this thread; null with none. */
+    private static final ThreadLocal<boolean[]> COLLECTED = new ThreadLocal<>();
+
+    /**
+     * Runs an edit made from the editor on another thread — the server's, for its own objects — and says whether it asked
+     * for a refresh, for the editor to ask again on its own thread: requested from there, it would be dropped.
+     */
+    public static boolean collecting(Runnable edit) {
+        boolean[] outer = COLLECTED.get();
+        boolean[] collected = {false};
+        COLLECTED.set(collected);
+        try {
+            edit.run();
+        } finally {
+            COLLECTED.set(outer);
+        }
+        return collected[0];
     }
 
     /**

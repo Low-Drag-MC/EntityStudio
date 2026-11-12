@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.client.simulation;
 
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.GizmoView;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.math.ITransform;
@@ -11,7 +13,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -23,15 +24,45 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
- * The Game view's transform gizmo (doc 63 §11.16): the Scene's {@link TransformGizmo}, seen through the game's camera, on
- * the body selected in the Runtime pane — Unreal's widget in its ejected viewport. A body has only a position and a
- * facing: no scale, and a rotation only turns it about up.
+ * The Game view's transform gizmo (doc 63 §11.16, §11.19): the Scene's {@link TransformGizmo} seen through the game's
+ * camera, its tool and its space the Scene's own, on what the Inspector shows — Unreal's widget in its ejected viewport.
+ * A body only moves, turns about up and tips about its own right: it has a position, a yaw and a pitch, and the server
+ * places it. An object is moved, turned and scaled as the Scene does its own, on the side the Inspector shows.
  */
 public final class GameGizmo {
 
-    public record Change(int entityId, Vec3 position, float yaw) {
+    /** Where a body is to go: the server's to make. */
+    public record Move(int entityId, Vec3 position, float yaw, float pitch) {
+    }
+
+    /** Everything the gizmo reads of an object, read together where the object lives. */
+    public record Placement(Matrix4f treeToLevel, Vector3f position, Quaternionf rotation, Vector3f localPosition,
+                            Quaternionf localRotation, Vector3f localScale) {
+    }
+
+    /** Where an object is read and written: this client's here and now, the server's on its thread. */
+    public interface Side {
+
+        Side HERE = new Side() {
+            @Override
+            public Placement read(Supplier<Placement> measure) {
+                return measure.get();
+            }
+
+            @Override
+            public void write(Runnable write) {
+                write.run();
+            }
+        };
+
+        /** @return null when it could not be read */
+        @Nullable
+        Placement read(Supplier<Placement> measure);
+
+        void write(Runnable write);
     }
 
     /**
@@ -42,93 +73,133 @@ public final class GameGizmo {
 
     private final TransformGizmo gizmo = new TransformGizmo();
     private final Camera camera = new Camera();
-    /** ⚠️ A new one for each body: the gizmo ends a drag only when handed a different transform. */
+    /** ⚠️ A new one for each thing: the gizmo ends a drag only when handed a different transform. */
     @Nullable
-    private Body body;
+    private ITransform target;
     /** Not yet sent to the server, by body: kept past the release. */
-    private final Map<Integer, Change> unsent = new LinkedHashMap<>();
+    private final Map<Integer, Move> unsent = new LinkedHashMap<>();
 
     public GameGizmo() {
         gizmo.setView(camera);
-        gizmo.setMode(TransformGizmo.Mode.TRANSLATE);
-        gizmo.setSpace(TransformGizmo.Space.GLOBAL);
     }
 
-    public TransformGizmo.Mode mode() {
-        return gizmo.getMode();
-    }
-
-    /** @return false for {@code SCALE}: bodies are not scaled */
-    public boolean setMode(TransformGizmo.Mode mode) {
-        if (mode == TransformGizmo.Mode.SCALE) {
-            return false;
+    /** On a body; null for nothing. */
+    public void aim(@Nullable Entity body) {
+        if (body == null ? target != null : !(target instanceof Body on && on.entity == body)) {
+            retarget(body == null ? null : new Body(body));
         }
-        gizmo.setMode(mode);
-        return true;
     }
 
-    public TransformGizmo.Space space() {
-        return gizmo.getSpace();
+    /** On an object of the side given. */
+    public void aim(ESObject object, Side side) {
+        if (!(target instanceof Piece on && on.object == object && on.side == side)) {
+            Piece piece = new Piece(object, side);
+            retarget(piece.refresh() ? piece : null);
+        }
     }
 
-    public void toggleSpace() {
-        gizmo.setSpace(gizmo.getSpace() == TransformGizmo.Space.LOCAL ? TransformGizmo.Space.GLOBAL
-                : TransformGizmo.Space.LOCAL);
+    private void retarget(@Nullable ITransform next) {
+        target = next;
+        gizmo.setTargetTransform(next);
+        gizmo.setHandleFilter(next instanceof Body ? this::bodyOffers : handle -> true);
+    }
+
+    /** No scale and no roll: about up, and about its own right, alone. */
+    private boolean bodyOffers(TransformGizmo.Handle handle) {
+        return switch (gizmo.getMode()) {
+            case TRANSLATE -> true;
+            case ROTATE -> handle == TransformGizmo.Handle.AXIS_X || handle == TransformGizmo.Handle.AXIS_Y;
+            default -> false;
+        };
+    }
+
+    public boolean hasTarget() {
+        return target != null;
+    }
+
+    public boolean onBody() {
+        return target instanceof Body;
     }
 
     public boolean isDragging() {
         return gizmo.getDragHandle() != null;
     }
 
-    /** Once a frame, with the selected body and the pointer as {@code u, v} of the picture. */
-    public void frame(@Nullable Entity on, double u, double v, float partialTicks) {
-        if (on != (body == null ? null : body.entity)) {
-            body = on == null ? null : new Body(on);
-            gizmo.setTargetTransform(body);
+    /** Where the drag has got to, for beside the pointer; null between drags. */
+    @Nullable
+    public String readout() {
+        return gizmo.getReadoutText();
+    }
+
+    /** What an object's handles are drawn from, read again: once a frame, before {@link #frame}. */
+    public void refresh() {
+        if (target instanceof Piece piece && !piece.refresh()) {
+            retarget(null);
         }
+    }
+
+    /**
+     * With {@code tools} for the tool and the space — the Scene's gizmo — and the pointer as {@code u, v} of the picture.
+     * ⚠️ A body's rings in its own space whatever {@code tools} say: about the world's east, its right ring is no pitch.
+     */
+    public void frame(TransformGizmo tools, double u, double v, float partialTicks) {
+        gizmo.setMode(tools.getMode());
+        gizmo.setSpace(target instanceof Body && tools.getMode() == TransformGizmo.Mode.ROTATE
+                ? TransformGizmo.Space.LOCAL : tools.getSpace());
         camera.u = u;
         camera.v = v;
         gizmo.updateFrame(partialTicks);
-        if (body != null && !isDragging()) {
+        if (target instanceof Body body && !isDragging()) {
             body.letGo();
         }
     }
 
     /** @return whether a handle was pressed, its drag begun */
     public boolean press(double u, double v) {
-        if (body == null) {
+        if (target == null) {
             return false;
         }
         camera.u = u;
         camera.v = v;
-        body.grab();
+        if (target instanceof Body body) {
+            body.grab();
+        } else if (target instanceof Piece piece) {
+            piece.grab();
+        }
         if (camera.mouseRay().map(gizmo::onMouseClick).orElse(false)) {
             return true;
         }
-        body.letGo();
+        if (target instanceof Body body) {
+            body.letGo();
+        }
         return false;
     }
 
     public void release() {
         gizmo.onMouseRelease(null);
-        if (body != null) {
+        if (target instanceof Body body) {
             body.letGo();
         }
     }
 
-    public List<Change> takeChanges() {
+    /** The drag undone, as the Scene's right button does: what it moved put back where it was grabbed. */
+    public void cancel() {
+        gizmo.cancelDrag();
+        release();
+    }
+
+    public List<Move> takeMoves() {
         if (unsent.isEmpty()) {
             return List.of();
         }
-        List<Change> changes = List.copyOf(unsent.values());
+        List<Move> moves = List.copyOf(unsent.values());
         unsent.clear();
-        return changes;
+        return moves;
     }
 
-    /** Lets go of the body and whatever was not sent: the world it is in is going. */
+    /** Lets go of what it is on and whatever was not sent: the world it is in is going. */
     public void forget() {
-        body = null;
-        gizmo.setTargetTransform(null);
+        retarget(null);
         unsent.clear();
     }
 
@@ -138,7 +209,7 @@ public final class GameGizmo {
      * render types do not turn off.
      */
     public void draw(Matrix4f cameraTurn, Vec3 cameraAt, MultiBufferSource.BufferSource buffers, float partialTicks) {
-        if (body == null || gizmo.getMode() == TransformGizmo.Mode.NONE) {
+        if (!gizmo.isActive()) {
             return;
         }
         Matrix4fStack modelView = RenderSystem.getModelViewStack();
@@ -158,62 +229,55 @@ public final class GameGizmo {
         }
     }
 
-    /** Picture {@code u, v} of the point {@code along} the arrow on {@code axis}; null with no body or off screen. */
+    /** Picture {@code u, v} of the point {@code along} the arrow on {@code axis}; null with nothing or off screen. */
     @Nullable
     public double[] arrowForTests(int axis, double along) {
         float out = (float) (TransformGizmo.AXIS_LENGTH * along);
         return pointForTests(axis == 0 ? out : 0, axis == 1 ? out : 0, axis == 2 ? out : 0);
     }
 
-    /** Picture {@code u, v} of a point in the gizmo's own units; null with no body or off screen. */
+    /** Picture {@code u, v} of a point in the gizmo's own units, along its axes; null with nothing or off screen. */
     @Nullable
     public double[] pointForTests(float x, float y, float z) {
-        if (body == null) {
+        if (target == null) {
             return null;
         }
         Vector3f point = new Vector3f(x, y, z);
-        if (gizmo.getSpace() == TransformGizmo.Space.LOCAL) {
-            body.rotation().transform(point);
+        if (gizmo.getMode() == TransformGizmo.Mode.SCALE || gizmo.getSpace() == TransformGizmo.Space.LOCAL) {
+            target.rotation().transform(point);
         }
-        Vector3f at = body.position().add(point.mul(gizmo.getGizmoScale()));
+        Vector3f at = target.position().add(point.mul(gizmo.getGizmoScale()));
         return GameSelection.toPicture(new Vec3(at.x, at.y, at.z));
     }
 
-    /** Picture {@code u, v} of the ring about up at {@code degrees} from the world's east. */
+    /**
+     * Picture {@code u, v} of the ring about {@code axis} at {@code degrees} round it — from the next axis along, towards
+     * the one after (Y to Z about X, Z to X about Y); null with nothing or off screen.
+     */
     @Nullable
-    public double[] ringForTests(double degrees) {
-        if (body == null) {
-            return null;
-        }
+    public double[] ringForTests(int axis, double degrees) {
         double radians = Math.toRadians(degrees);
-        double radius = TransformGizmo.RING_RADIUS * gizmo.getGizmoScale();
-        Vector3f at = body.position();
-        return GameSelection.toPicture(new Vec3(at.x + Math.cos(radians) * radius, at.y,
-                at.z + Math.sin(radians) * radius));
-    }
-
-    /** As {@code Simulations.moveTo} does on the server: by the body's mover when one drives it. */
-    public static void place(Entity entity, Vec3 at, float yaw) {
-        MovementComponent mover = ESEntityRuntime.drivingMover(entity);
-        if (mover != null) {
-            mover.placeNow(at.x, at.y, at.z, yaw);
-            return;
-        }
-        entity.moveTo(at.x, at.y, at.z, yaw, entity.getXRot());
-        entity.setDeltaMovement(Vec3.ZERO);
-        if (entity instanceof LivingEntity living) {
-            living.setYBodyRot(yaw);
-            living.setYHeadRot(yaw);
-            living.yBodyRotO = yaw;
-            living.yHeadRotO = yaw;
-        }
+        float cos = (float) Math.cos(radians) * TransformGizmo.RING_RADIUS;
+        float sin = (float) Math.sin(radians) * TransformGizmo.RING_RADIUS;
+        return switch (axis) {
+            case 0 -> pointForTests(0, cos, sin);
+            case 1 -> pointForTests(sin, 0, cos);
+            default -> pointForTests(cos, sin, 0);
+        };
     }
 
     private static Vector3f floats(Vec3 at) {
         return new Vector3f((float) at.x, (float) at.y, (float) at.z);
     }
 
-    /** The body as a transform: its position and its yaw as a turn about up — while grabbed, where the drag has it. */
+    private static Quaternionf turnOf(Matrix4f matrix) {
+        return matrix.getUnnormalizedRotation(new Quaternionf()).normalize();
+    }
+
+    /**
+     * A body as a transform: its position, and its yaw as a turn about up — while grabbed, where the drag has it. Its
+     * pitch is not in the turn: the rings are drawn in it, and the one about up has to stay level.
+     */
     private final class Body implements ITransform {
 
         /**
@@ -228,8 +292,11 @@ public final class GameGizmo {
         private Vec3 grabbedAt;
         /** As the gizmo has it, in floats: what it measures the drag from. */
         private Vector3f grabbedAtAsGiven = new Vector3f();
+        private float grabbedYaw;
+        private float grabbedPitch;
         private Vec3 nowPos = Vec3.ZERO;
         private float nowYaw;
+        private float nowPitch;
 
         Body(Entity entity) {
             this.entity = entity;
@@ -238,8 +305,11 @@ public final class GameGizmo {
         void grab() {
             grabbedAt = entity.position();
             grabbedAtAsGiven = floats(grabbedAt);
+            grabbedYaw = Simulations.yawOf(entity);
+            grabbedPitch = Simulations.pitchOf(entity);
             nowPos = grabbedAt;
-            nowYaw = entity.getYRot();
+            nowYaw = grabbedYaw;
+            nowPitch = grabbedPitch;
         }
 
         void letGo() {
@@ -251,9 +321,9 @@ public final class GameGizmo {
          * server update pulled it back a tick and the drag pushed it on again — a flicker.
          */
         private void moved() {
-            unsent.put(entity.getId(), new Change(entity.getId(), nowPos, nowYaw));
+            unsent.put(entity.getId(), new Move(entity.getId(), nowPos, nowYaw, nowPitch));
             if (entity.level().tickRateManager().isEntityFrozen(entity)) {
-                place(entity, nowPos, nowYaw);
+                Simulations.moveTo(entity, nowPos, nowYaw, nowPitch);
             }
         }
 
@@ -264,7 +334,7 @@ public final class GameGizmo {
 
         @Override
         public Quaternionf rotation() {
-            return new Quaternionf().rotationY(-(grabbedAt != null ? nowYaw : entity.getYRot()) * Mth.DEG_TO_RAD);
+            return new Quaternionf().rotationY(-(grabbedAt != null ? nowYaw : Simulations.yawOf(entity)) * Mth.DEG_TO_RAD);
         }
 
         /** Applied as an offset from the grab in doubles, so axes the drag did not move stay exact. */
@@ -287,20 +357,31 @@ public final class GameGizmo {
         }
 
         /**
-         * Only the twist about up. ⚠️ Not read off where the front points: past a quarter turn about a level axis the
-         * front swings over and that yaw jumps by half a turn.
+         * The drag's turn since the grab, read off the ring it is on: about up a yaw, about its right a pitch. ⚠️ Not off
+         * where the front points: past a quarter turn about a level axis the front swings over and that yaw jumps by half
+         * a turn.
          */
         @Override
         public void rotation(Quaternionf rotation) {
-            if (grabbedAt == null || rotation.y * rotation.y + rotation.w * rotation.w < 1e-8f) {
+            TransformGizmo.Handle ring = gizmo.getDragHandle();
+            if (grabbedAt == null || !rotation.isFinite()) {
                 return;
             }
-            float yaw = Mth.wrapDegrees((float) Math.toDegrees(-2 * Math.atan2(rotation.y, rotation.w)));
-            if (Mth.degreesDifferenceAbs(yaw, nowYaw) < 1e-3f) {
-                return;
+            Quaternionf turn = new Quaternionf().rotationY(grabbedYaw * Mth.DEG_TO_RAD).mul(rotation);
+            if (ring == TransformGizmo.Handle.AXIS_Y) {
+                float yaw = Mth.wrapDegrees(grabbedYaw - (float) Math.toDegrees(2 * Math.atan2(turn.y, turn.w)));
+                if (Mth.degreesDifferenceAbs(yaw, nowYaw) >= 1e-3f) {
+                    nowYaw = yaw;
+                    moved();
+                }
+            } else if (ring == TransformGizmo.Handle.AXIS_X) {
+                float pitch = Mth.clamp(grabbedPitch + (float) Math.toDegrees(2 * Math.atan2(turn.x, turn.w)),
+                        -90f, 90f);
+                if (Math.abs(pitch - nowPitch) >= 1e-3f) {
+                    nowPitch = pitch;
+                    moved();
+                }
             }
-            nowYaw = yaw;
-            moved();
         }
 
         @Override
@@ -330,6 +411,135 @@ public final class GameGizmo {
 
         @Override
         public void localScale(Vector3f localScale) {
+        }
+    }
+
+    /**
+     * An object where the level has it: its place in its tree, carried by what the tree is on. Read once a frame where
+     * the object lives, and written there.
+     */
+    private static final class Piece implements ITransform {
+
+        private final ESObject object;
+        private final Side side;
+        @Nullable
+        private Placement placement;
+        /**
+         * What was last written, to the bit: a held drag hands the same value back every frame, and the object read back
+         * from it is a rounding off it — the server's would be gone to and waited on every frame for nothing.
+         */
+        @Nullable
+        private Vector3f wrotePosition;
+        @Nullable
+        private Quaternionf wroteRotation;
+        @Nullable
+        private Vector3f wroteScale;
+
+        Piece(ESObject object, Side side) {
+            this.object = object;
+            this.side = side;
+        }
+
+        /** @return whether it is known where it is: false before it was ever read */
+        boolean refresh() {
+            Placement read = side.read(this::measure);
+            if (read != null) {
+                placement = read;
+            }
+            return placement != null;
+        }
+
+        /** Null once it is out of its tree — a reload's old object, till the Inspector shows the new one. */
+        @Nullable
+        private Placement measure() {
+            PrefabInstance tree = object.tree();
+            if (tree == null) {
+                return null;
+            }
+            Matrix4f treeToLevel = tree.hostToWorld(new Matrix4f(), 1f);
+            ESTransform transform = object.transform();
+            return new Placement(treeToLevel, treeToLevel.transformPosition(transform.position()),
+                    turnOf(treeToLevel).mul(transform.rotation()), new Vector3f(transform.localPosition()),
+                    new Quaternionf(transform.localRotation()), new Vector3f(transform.localScale()));
+        }
+
+        private Placement at() {
+            assert placement != null;
+            return placement;
+        }
+
+        @Override
+        public Vector3f position() {
+            return new Vector3f(at().position());
+        }
+
+        @Override
+        public Quaternionf rotation() {
+            return new Quaternionf(at().rotation());
+        }
+
+        @Override
+        public Vector3f localPosition() {
+            return new Vector3f(at().localPosition());
+        }
+
+        @Override
+        public Quaternionf localRotation() {
+            return new Quaternionf(at().localRotation());
+        }
+
+        @Override
+        public Vector3f localScale() {
+            return new Vector3f(at().localScale());
+        }
+
+        @Override
+        public void position(Vector3f position) {
+            if (!position.isFinite() || position.equals(wrotePosition)) {
+                return;
+            }
+            wrotePosition = new Vector3f(position);
+            Vector3f inTree = new Matrix4f(at().treeToLevel()).invert().transformPosition(new Vector3f(position));
+            side.write(() -> object.transform().position(inTree));
+        }
+
+        @Override
+        public void rotation(Quaternionf rotation) {
+            if (!rotation.isFinite() || rotation.equals(wroteRotation)) {
+                return;
+            }
+            wroteRotation = new Quaternionf(rotation);
+            Quaternionf inTree = turnOf(at().treeToLevel()).conjugate().mul(rotation);
+            side.write(() -> object.transform().rotation(inTree));
+        }
+
+        @Override
+        public void localPosition(Vector3f position) {
+            Vector3f copy = new Vector3f(position);
+            side.write(() -> object.transform().localPosition(copy));
+        }
+
+        @Override
+        public void localRotation(Quaternionf rotation) {
+            Quaternionf copy = new Quaternionf(rotation);
+            side.write(() -> object.transform().localRotation(copy));
+        }
+
+        @Override
+        public void localScale(Vector3f scale) {
+            if (!scale.isFinite() || scale.equals(wroteScale)) {
+                return;
+            }
+            wroteScale = new Vector3f(scale);
+            Vector3f copy = new Vector3f(scale);
+            side.write(() -> object.transform().localScale(copy));
+        }
+
+        /** A new drag: what it writes is written, whatever the last one left. */
+        void grab() {
+            wrotePosition = null;
+            wroteRotation = null;
+            wroteScale = null;
         }
     }
 

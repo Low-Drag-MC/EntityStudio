@@ -29,6 +29,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -283,22 +284,43 @@ public final class Simulations {
     }
 
     /**
-     * A body put somewhere else by the editor's Game view (doc 63 §11.12): there, facing so, and still — by its mover
-     * when one drives it, whose own facing is what it faces. As vanilla's own teleports do, it takes no account of what
-     * it is put into.
+     * A body put somewhere else by the editor (doc 63 §11.12, §11.19): there, facing so, and still — by its mover when
+     * one drives it, whose own facing and pitch are what it faces. The pitch is where it looks, up or down. As vanilla's
+     * own teleports do, it takes no account of what it is put into.
      */
-    public static void moveTo(Entity entity, Vec3 at, float yaw) {
+    public static void moveTo(Entity entity, Vec3 at, float yaw, float pitch) {
+        float clamped = Mth.clamp(pitch, -90f, 90f);
         MovementComponent mover = ESEntityRuntime.drivingMover(entity);
         if (mover != null) {
-            mover.placeNow(at.x, at.y, at.z, yaw);
+            mover.placeNow(at.x, at.y, at.z, yaw, clamped);
+            entity.xRotO = entity.getXRot();
             return;
         }
-        entity.moveTo(at.x, at.y, at.z, yaw, entity.getXRot());
+        entity.moveTo(at.x, at.y, at.z, yaw, clamped);
+        // ⚠️ a client's copy may be easing towards where the server last said it was — every 60 ticks it says so again —
+        // and would ease back there: its target moved too. A server's own body drops the target on its next tick
+        entity.lerpTo(at.x, at.y, at.z, yaw, clamped, 1);
         entity.setDeltaMovement(Vec3.ZERO);
         if (entity instanceof LivingEntity living) {
             living.setYBodyRot(yaw);
             living.setYHeadRot(yaw);
         }
+    }
+
+    /**
+     * Which way {@link #moveTo} has the body facing: its mover's own facing when one drives it. ⚠️ Not the entity's yaw
+     * there — on a client that is the look the server sends, rounded to a 256th of a turn and only taken in on a tick, so
+     * a frozen proxy keeps the old one; and a controller's look is not where the body faces.
+     */
+    public static float yawOf(Entity entity) {
+        MovementComponent mover = ESEntityRuntime.drivingMover(entity);
+        return mover != null ? mover.state().yaw : entity.getYRot();
+    }
+
+    /** The pitch {@link #moveTo} has it at, read as {@link #yawOf} reads the facing. */
+    public static float pitchOf(Entity entity) {
+        MovementComponent mover = ESEntityRuntime.drivingMover(entity);
+        return mover != null ? mover.state().pitch : entity.getXRot();
     }
 
     private static Entity put(SandboxLevel sandbox, ResourceLocation prefab, boolean alive, Vec3 at, float facing) {

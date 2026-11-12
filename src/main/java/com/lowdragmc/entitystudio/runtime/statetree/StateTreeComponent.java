@@ -809,11 +809,13 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
         super.buildConfigurator(father);
         ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.component.parameters", false);
         group.setId("es_st_component_parameters");
-        StateTree[] shown = {resolveTree()};
-        parameterRows(group, shown[0]);
         ConfiguratorGroup linked = new ConfiguratorGroup("es.state_tree.component.linked_state_tree_overrides", false);
         linked.setId("es_st_component_linked_overrides");
         linked.setTips("es.state_tree.component.linked_state_tree_overrides.tips");
+        // ⚠️ in the Inspector before their rows: making them syncs the overrides, a write that goes where the component is
+        father.addConfigurators(group, linked);
+        StateTree[] shown = {resolveTree()};
+        parameterRows(group, shown[0]);
         linkedHeader(linked);
         List<Object> linkedShown = new ArrayList<>(linkedShape());
         linkedRows(linked);
@@ -831,7 +833,6 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
                 linkedRows(linked);
             }
         });
-        father.addConfigurators(group, linked);
     }
 
     /** The group's rows for {@code tree}'s parameters, the overrides synced to them first; no group without any. */
@@ -858,13 +859,15 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
      * adds a row, the empty button takes them all away — each a change the Inspector records.
      */
     private void linkedHeader(ConfiguratorGroup group) {
+        // ⚠️ written through the group: a running world's object may live on another thread (Configurator#write)
         Button add = smallButton("+", "es.state_tree.component.linked_override.add", () -> {
-            linkedStateTreeOverrides.add(new LinkedStateTreeOverride(GameplayTag.NONE, AssetRef.EMPTY));
+            group.write(() -> linkedStateTreeOverrides.add(new LinkedStateTreeOverride(GameplayTag.NONE,
+                    AssetRef.EMPTY)));
             group.notifyChanges();
         });
         add.setId("es_st_linked_override_add");
         Button empty = smallButton("✕", "es.state_tree.component.linked_override.empty", () -> {
-            linkedStateTreeOverrides.clear();
+            group.write(linkedStateTreeOverrides::clear);
             group.notifyChanges();
         });
         empty.setId("es_st_linked_override_empty");
@@ -884,6 +887,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
             LinkedStateTreeOverride item = linkedStateTreeOverrides.get(i);
             int index = i;
             ConfiguratorGroup row = new ConfiguratorGroup("", false);
+            // in the group first: its parameter rows sync the overrides, a write that goes where the component is
+            group.addConfigurators(row);
             // Unreal's element row is named by its tag (StateTreeReferenceOverridesDetails.cpp:55-59)
             row.setLabel(item.stateTag.isValid() ? Component.literal(item.stateTag.name())
                     : Component.translatable("es.state_tree.editor.target.none"));
@@ -911,19 +916,20 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
                 }
                 menu.crossLine();
                 menu.leaf(Component.translatable("es.state_tree.component.linked_override.insert"), () -> {
-                    linkedStateTreeOverrides.add(index, new LinkedStateTreeOverride(GameplayTag.NONE, AssetRef.EMPTY));
+                    group.write(() -> linkedStateTreeOverrides.add(index, new LinkedStateTreeOverride(
+                            GameplayTag.NONE, AssetRef.EMPTY)));
                     group.notifyChanges();
                 });
                 menu.leaf(Component.translatable("es.state_tree.component.linked_override.delete"), () -> {
-                    linkedStateTreeOverrides.remove(item);
+                    group.write(() -> linkedStateTreeOverrides.remove(item));
                     group.notifyChanges();
                 });
                 menu.leaf(Component.translatable("es.state_tree.component.linked_override.duplicate"), () -> {
-                    linkedStateTreeOverrides.add(linkedStateTreeOverrides.indexOf(item) + 1, item.copy());
+                    group.write(() -> linkedStateTreeOverrides.add(linkedStateTreeOverrides.indexOf(item) + 1,
+                            item.copy()));
                     group.notifyChanges();
                 });
             });
-            group.addConfigurators(row);
         }
     }
 

@@ -6,7 +6,10 @@ import com.lowdragmc.entitystudio.mixin.PersistentEntitySectionManagerAccessor;
 import com.lowdragmc.entitystudio.mixin.ServerLevelEntitiesAccessor;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
@@ -14,12 +17,9 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
-import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
-import com.lowdragmc.entitystudio.runtime.simulation.ServerCopies;
-import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationSnapshot;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
@@ -39,6 +39,7 @@ import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.ServerOpListEntry;
+import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -67,14 +68,12 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
 import net.neoforged.neoforge.network.registration.ChannelAttributes;
-import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -94,6 +93,7 @@ public final class SimulationGameTest {
     /** Sandboxes are the server's: kept apart from the other tests' mock players and levels. */
     private static final String BATCH = "es_simulation";
     private static final ResourceLocation EMPTY = ResourceLocation.fromNamespaceAndPath("estest", "sim_empty");
+    private static final ResourceLocation WALKER = ResourceLocation.fromNamespaceAndPath("estest", "sim_walker");
     /**
      * ⚠️ A sandbox closes once its chunk system is idle, and that work is on worker threads, by the clock — while a
      * GameTest server does not sleep between ticks.
@@ -234,6 +234,54 @@ public final class SimulationGameTest {
                 .thenSucceed();
     }
 
+    /**
+     * The Game view and the body's Inspector put a body somewhere (doc 63 §11.19): there, facing so and looking so —
+     * kept by a body its mover drives, whose own facing and pitch the mover writes back over it every tick. ⚠️ A mover
+     * that keeps its body upright (Should Remain Vertical, a character's default) turns any pitch back, as Unreal's does:
+     * this one lets it tip.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyPutSomewhereKeepsItsFacingAndPitch(GameTestHelper helper) {
+        register();
+        BuiltInPrefabs.register(WALKER, () -> {
+            ESObject root = new ESObject("Walker");
+            CharacterMovementComponent mover = new CharacterMovementComponent();
+            mover.settings().get(CharacterMovementSettings.TYPE).shouldRemainVertical = false;
+            root.addComponent(mover);
+            return root;
+        });
+        ServerPlayer player = player(helper);
+        SandboxLevel sandbox = Simulations.start(player, WALKER, SimulationMode.PLACE_LIVING, SimulationStage.FLAT);
+        Vec3[] to = new Vec3[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "a living body its mover drives",
+                        placed(sandbox, StudioLivingEntity.class).size() == 1
+                                && ESEntityRuntime.drivingMover(placed(sandbox, StudioLivingEntity.class).getFirst()) != null))
+                .thenExecute(() -> {
+                    Entity body = placed(sandbox, StudioLivingEntity.class).getFirst();
+                    to[0] = body.position().add(2, 0, 1);
+                    Simulations.moveTo(body, to[0], 90f, 30f);
+                })
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    try {
+                        Entity body = placed(sandbox, StudioLivingEntity.class).getFirst();
+                        assertTrue(helper, "where it was put", body.position().distanceTo(to[0]) < 1e-3);
+                        assertEq(helper, "facing so", 90f, Mth.wrapDegrees(body.getYRot()), 1e-3f);
+                        assertEq(helper, "looking down so", 30f, body.getXRot(), 1e-3f);
+                        assertEq(helper, "its mover too", 30f, ESEntityRuntime.drivingMover(body).state().pitch, 1e-3f);
+                        Simulations.moveTo(body, to[0], 90f, -120f);
+                        assertEq(helper, "no further up than straight up", -90f, body.getXRot(), 1e-3f);
+                        Simulations.stop(player);
+                    } finally {
+                        leave(helper, player);
+                    }
+                })
+                .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
+                .thenSucceed();
+    }
+
     /** What the editor asks for on every save during a simulation: {@code /es reload} for the sandbox. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -270,13 +318,6 @@ public final class SimulationGameTest {
                 .thenSucceed();
     }
 
-    private static SimulationPayloads.Edit hide(ObjectAddress address, ESObject root, int sequence) {
-        ESObject copy = ESObject.deserialize(ServerCopies.copyOf(root));
-        copy.setVisible(false);
-        return new SimulationPayloads.Edit(address, Optional.empty(), List.of(ServerCopies.VISIBLE),
-                copy.ownProperties(), sequence);
-    }
-
     /** ⚠️ Not {@code PlayerList.op}: on a GameTest server that gives level 0, and simulating takes 2. */
     private static void op(ServerPlayer player) {
         player.server.getPlayerList().getOps().add(new ServerOpListEntry(player.getGameProfile(), 2, false));
@@ -286,72 +327,24 @@ public final class SimulationGameTest {
         player.server.getPlayerList().getOps().remove(player.getGameProfile());
     }
 
-    @Nullable
-    private static ESObject propRoot(SandboxLevel sandbox) {
-        var props = placed(sandbox, StudioEntity.class);
-        var tree = props.isEmpty() ? null : props.getFirst().esInstance(ESMount.BODY);
-        return tree == null ? null : tree.root();
-    }
-
-    /** The server's copy: only for one who may simulate, in their own sandbox, and let go of once they are home. */
+    /** What the editor may change on the server is in one's own sandbox, and only for one who may simulate. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
-    public static void theServerCopyIsOnlyForOneWhoMaySimulateInTheirOwnSandbox(GameTestHelper helper) {
+    public static void ownSandboxIsOnlyForOneWhoMaySimulateInIt(GameTestHelper helper) {
         register();
         ServerPlayer player = player(helper);
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
-        helper.startSequence()
-                .thenWaitUntil(() -> assertTrue(helper, "the prop's tree is built", propRoot(sandbox) != null))
-                .thenExecute(() -> {
-                    try {
-                        ESObject root = propRoot(sandbox);
-                        ObjectAddress address = ObjectAddress.of(root);
-                        assertTrue(helper, "one who may not simulate is refused", !ServerCopies.watch(player, address)
-                                && !ServerCopies.edit(player, hide(address, root, 1)) && root.isVisible());
-                        op(player);
-                        assertTrue(helper, "an op in their own sandbox watches it", ServerCopies.watch(player, address)
-                                && address.equals(ServerCopies.watchedBy(player.getUUID())));
-                        assertTrue(helper, "and edits it", ServerCopies.edit(player, hide(address, root, 2))
-                                && !root.isVisible());
-                        Simulations.stop(player);
-                        assertTrue(helper, "home again, an edit is refused",
-                                !ServerCopies.edit(player, hide(address, root, 3)));
-                    } catch (RuntimeException e) {
-                        deop(player);
-                        leave(helper, player);
-                        throw e;
-                    }
-                })
-                .thenWaitUntil(() -> assertTrue(helper, "and let go of at the next send",
-                        ServerCopies.watchedBy(player.getUUID()) == null))
-                .thenExecute(() -> {
-                    deop(player);
-                    leave(helper, player);
-                })
-                .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
-                .thenSucceed();
-    }
-
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
-    @PrefixGameTestTemplate(false)
-    public static void loggingOutLetsGoOfTheServerCopy(GameTestHelper helper) {
-        register();
-        ServerPlayer player = player(helper);
-        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
-        helper.startSequence()
-                .thenWaitUntil(() -> assertTrue(helper, "the prop's tree is built", propRoot(sandbox) != null))
-                .thenExecute(() -> {
-                    op(player);
-                    try {
-                        assertTrue(helper, "watched", ServerCopies.watch(player, ObjectAddress.of(propRoot(sandbox))));
-                    } finally {
-                        leave(helper, player);
-                        deop(player);
-                    }
-                    assertTrue(helper, "let go of as they log out", ServerCopies.watchedBy(player.getUUID()) == null);
-                })
-                .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
-                .thenSucceed();
+        try {
+            assertTrue(helper, "one who may not simulate has none", Simulations.ownSandbox(player) == null);
+            op(player);
+            assertTrue(helper, "one who may has the one they stand in", Simulations.ownSandbox(player) == sandbox);
+            Simulations.stop(player);
+            assertTrue(helper, "and none once home", Simulations.ownSandbox(player) == null);
+        } finally {
+            deop(player);
+            leave(helper, player);
+        }
+        succeedWhenGone(helper, sandbox.dimension());
     }
 
     /** Played, the prefab is worn alone, in survival; what they wore before comes back after. */

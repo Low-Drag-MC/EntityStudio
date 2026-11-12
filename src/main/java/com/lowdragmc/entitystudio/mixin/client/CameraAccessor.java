@@ -21,4 +21,11 @@ public interface CameraAccessor {
 
     @Accessor("eyeHeightOld")
     float entitystudio$eyeHeightOld();
+
+    /** Written by a cut to something else to look through: eased, the view would slide to its eyes over a few ticks. */
+    @Accessor("eyeHeight")
+    void entitystudio$setEyeHeight(float eyeHeight);
+
+    @Accessor("eyeHeightOld")
+    void entitystudio$setEyeHeightOld(float eyeHeightOld);
 }

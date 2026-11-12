@@ -1,0 +1,270 @@
+package com.lowdragmc.entitystudio.client.simulation;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
+import com.lowdragmc.entitystudio.mixin.client.CameraAccessor;
+import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Marker;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.RenderHighlightEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.function.BooleanSupplier;
+
+/**
+ * Edit Mode's camera (doc 63 §11.19): off the player and flown as the Scene's is — Unreal's ejected viewport. A marker
+ * this client alone has, never in its level, looked through; the player stays where they are, drawn. Their hand, aim and
+ * crosshair are not drawn from it.
+ */
+@EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
+public final class FreeCamera {
+
+    /** Blocks a second; Shift goes five times as fast, as the Scene's does. */
+    private static final float DEFAULT_SPEED = 10;
+    private static final float MIN_SPEED = 1;
+    private static final float MAX_SPEED = 200;
+    private static final float FAST = 5;
+    /** A step of the wheel, as a factor. */
+    private static final float SPEED_STEP = 1.1f;
+    /** How far behind the eyes a first-person view starts, as vanilla's third person is. */
+    private static final double BACK_OFF = 4;
+    /** Short of a wall behind, so the first frame is not inside it. */
+    private static final double WALL_GAP = 0.2;
+    /** The Scene's: never straight up or down, where turning about up spins. */
+    private static final float MAX_PITCH = 89.5f;
+    /** A stalled frame is worth at most this much flight. */
+    private static final float MAX_STEP_SECONDS = 0.1f;
+
+    @Nullable
+    private static Marker eye;
+    @Nullable
+    private static BooleanSupplier wanted;
+    /** What was looked through before, and how: given back. */
+    @Nullable
+    private static Entity before;
+    @Nullable
+    private static CameraType beforeType;
+    /** Cut to, its eyes to be set once more at the camera's next setup. */
+    @Nullable
+    private static Entity settling;
+    private static Vec3 at = Vec3.ZERO;
+    private static float yaw;
+    private static float pitch;
+    private static float speed = DEFAULT_SPEED;
+    private static long flownAt;
+
+    private FreeCamera() {
+    }
+
+    public static boolean active() {
+        return eye != null;
+    }
+
+    public static float speed() {
+        return speed;
+    }
+
+    /** Where it is: for tests. */
+    public static Vec3 position() {
+        return at;
+    }
+
+    public static float yaw() {
+        return yaw;
+    }
+
+    public static float pitch() {
+        return pitch;
+    }
+
+    /**
+     * Off what the game looks through, where the camera is — a first person backed off behind the eyes — till {@code
+     * stillWanted} says otherwise. Once on, only who wants it changes.
+     */
+    public static void enter(BooleanSupplier stillWanted) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null || minecraft.player == null) {
+            return;
+        }
+        wanted = stillWanted;
+        if (eye != null) {
+            return;
+        }
+        Camera camera = minecraft.gameRenderer.getMainCamera();
+        before = minecraft.getCameraEntity();
+        beforeType = minecraft.options.getCameraType();
+        yaw = camera.getYRot();
+        pitch = Mth.clamp(camera.getXRot(), -MAX_PITCH, MAX_PITCH);
+        at = beforeType.isFirstPerson() ? backedOff(minecraft.level, camera.getPosition()) : camera.getPosition();
+        eye = new Marker(EntityType.MARKER, minecraft.level);
+        eye.moveTo(at.x, at.y, at.z, yaw, pitch);
+        minecraft.options.setCameraType(CameraType.FIRST_PERSON);
+        ESCameraDriver.viewThrough(eye);
+        eyesAt(eye);
+    }
+
+    /**
+     * ⚠️ A cut, not a glide: the camera eases the height it lifts what it looks through by towards that body's eyes, a
+     * tick at a time — from the player's to a marker's nothing the view would sink a block and a half, and back it would
+     * rise from the feet. ⚠️ Set again at the camera's next setup: till then it eases towards the one it last looked
+     * through, and a tick in between undid half of it.
+     */
+    private static void eyesAt(Entity looked) {
+        CameraAccessor camera = (CameraAccessor) Minecraft.getInstance().gameRenderer.getMainCamera();
+        camera.entitystudio$setEyeHeight(looked.getEyeHeight());
+        camera.entitystudio$setEyeHeightOld(looked.getEyeHeight());
+        settling = looked;
+    }
+
+    /** Back to what was looked through, as it was looked through; the player if that is gone. */
+    public static void exit() {
+        Marker was = eye;
+        if (was == null) {
+            return;
+        }
+        eye = null;
+        wanted = null;
+        Minecraft minecraft = Minecraft.getInstance();
+        // the game may have taken the camera itself: a respawn looks through the new player
+        if (minecraft.getCameraEntity() == was) {
+            ESCameraDriver.viewThrough(before != null && before.isAlive() && before.level() == minecraft.level
+                    ? before : null);
+        }
+        if (minecraft.getCameraEntity() != null) {
+            eyesAt(minecraft.getCameraEntity());
+        }
+        if (beforeType != null) {
+            minecraft.options.setCameraType(beforeType);
+        }
+        before = null;
+        beforeType = null;
+    }
+
+    /** By the pointer's move, a degree a pixel as the Scene turns. */
+    public static void turn(double dx, double dy) {
+        yaw = Mth.wrapDegrees(yaw + (float) dx);
+        pitch = Mth.clamp(pitch + (float) dy, -MAX_PITCH, MAX_PITCH);
+    }
+
+    /** The right button down: what the next {@link #fly} measures from. */
+    public static void startFlying() {
+        flownAt = 0;
+    }
+
+    /** Once a frame while the right button is held: the Scene's keys, along where it looks and the picture's up. */
+    public static void fly(boolean forward, boolean back, boolean left, boolean right, boolean up, boolean down,
+                           boolean fast) {
+        long now = System.nanoTime();
+        float seconds = flownAt == 0 ? 0 : Math.min((now - flownAt) / 1e9f, MAX_STEP_SECONDS);
+        flownAt = now;
+        Vec3 look = Vec3.directionFromRotation(pitch, yaw);
+        Vec3 side = look.cross(new Vec3(0, 1, 0)).normalize();
+        Vec3 lift = side.cross(look).normalize();
+        Vec3 move = Vec3.ZERO;
+        if (forward != back) {
+            move = move.add(forward ? look : look.reverse());
+        }
+        if (left != right) {
+            move = move.add(right ? side : side.reverse());
+        }
+        if (up != down) {
+            move = move.add(up ? lift : lift.reverse());
+        }
+        at = at.add(move.scale(speed * (fast ? FAST : 1) * seconds));
+    }
+
+    /** A step of the wheel while flying, faster or slower. */
+    public static void changeSpeed(double steps) {
+        if (steps != 0) {
+            speed = Mth.clamp(steps > 0 ? speed * SPEED_STEP : speed / SPEED_STEP, MIN_SPEED, MAX_SPEED);
+        }
+    }
+
+    private static Vec3 backedOff(Level level, Vec3 eyes) {
+        Vec3 look = Vec3.directionFromRotation(pitch, yaw);
+        Vec3 to = eyes.subtract(look.scale(BACK_OFF));
+        HitResult wall = level.clip(new ClipContext(eyes, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE,
+                CollisionContext.empty()));
+        return wall.getType() == HitResult.Type.MISS ? to : wall.getLocation().add(look.scale(WALL_GAP));
+    }
+
+    private static boolean lookingThrough() {
+        return eye != null && Minecraft.getInstance().getCameraEntity() == eye;
+    }
+
+    /** Put where it is for each frame, and turned: a marker's eyes are at its feet. */
+    @SubscribeEvent
+    public static void onComputeCameraAngles(ViewportEvent.ComputeCameraAngles event) {
+        Camera camera = event.getCamera();
+        if (camera != Minecraft.getInstance().gameRenderer.getMainCamera()) {
+            return;
+        }
+        if (settling != null) {
+            if (camera.getEntity() == settling) {
+                eyesAt(settling);
+            }
+            settling = null;
+        }
+        if (eye == null || camera.getEntity() != eye) {
+            return;
+        }
+        eye.setPos(at.x, at.y, at.z);
+        eye.xo = eye.getX();
+        eye.yo = eye.getY();
+        eye.zo = eye.getZ();
+        event.setYaw(yaw);
+        event.setPitch(pitch);
+        event.setRoll(0);
+    }
+
+    /**
+     * Given up when not wanted, or when the game has looked elsewhere or left the level it was made in. A simulation's end
+     * and a logout give it up first themselves ({@code ClientSimulation}), before putting the player's perspective back.
+     */
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Post event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (eye != null && (wanted == null || !wanted.getAsBoolean() || minecraft.level != eye.level()
+                || minecraft.getCameraEntity() != eye)) {
+            exit();
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRenderHand(RenderHandEvent event) {
+        if (lookingThrough()) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRenderHighlight(RenderHighlightEvent.Block event) {
+        if (lookingThrough()) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRenderGuiLayer(RenderGuiLayerEvent.Pre event) {
+        if (lookingThrough() && event.getName().equals(VanillaGuiLayers.CROSSHAIR)) {
+            event.setCanceled(true);
+        }
+    }
+}

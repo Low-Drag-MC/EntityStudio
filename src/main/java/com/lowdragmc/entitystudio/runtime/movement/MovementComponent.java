@@ -2381,9 +2381,10 @@ public abstract class MovementComponent extends ESComponent
      * simulation, as Unreal's editor moves an actor in a session it shows: there and facing so at once, and still.
      * What a {@link com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect} with a facing does on the tick it
      * runs, on this copy and without waiting for a tick — a frozen world has none — and exactly where it is told, as a
-     * gizmo is. A proxy told so shows it until the server's next frame says where the body is.
+     * gizmo is. A proxy told so shows it until the server's next frame says where the body is. The pitch is the state's
+     * as the facing is: a controller's look, where one is set, still has the last word.
      */
-    public void placeNow(double x, double y, double z, float yaw) {
+    public void placeNow(double x, double y, double z, float yaw, float pitch) {
         Entity entity = hostEntity();
         if (entity == null) {
             return;
@@ -2396,6 +2397,8 @@ public abstract class MovementComponent extends ESComponent
         // the state's facing, which the drawing reads and the next tick writes back over the body's
         state.yaw = yaw;
         renderYawO = yaw;
+        state.pitch = pitch;
+        renderPitchO = pitch;
         state.velocity.set(0f, 0f, 0f);
         // on nothing, as a teleport leaves it: what it stood on would carry it on the next tick
         env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_FLOOR_RESULT);

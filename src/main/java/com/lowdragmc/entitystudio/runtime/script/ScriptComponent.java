@@ -250,6 +250,14 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         return ScriptVariableKinds.unwrap(saved, active == null ? null : exposedVariable(active, name));
     }
 
+    /** A row's read: {@link #variableOverride} without resolving the runner again, which may be off this side's thread. */
+    @Nullable
+    private Object shownOverride(String name) {
+        CompoundTag saved = variableOverrides.get(name);
+        EsScriptRunner active = runner;
+        return saved == null ? null : ScriptVariableKinds.unwrap(saved, active == null ? null : exposedVariable(active, name));
+    }
+
     /** The names this instance has values of its own for. */
     public Set<String> overriddenVariables() {
         return Collections.unmodifiableSet(variableOverrides.keySet());
@@ -416,7 +424,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         super.buildConfigurator(father);
-        EsScriptRunner active = runner();
+        // ⚠️ resolving may retire the runner and build another: a write, done where the component lives
+        father.write(this::runner);
+        EsScriptRunner active = runner;
         if (active == null) {
             return;
         }
@@ -424,7 +434,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             String name = declaration.getName();
             ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
             Configurator row = ScriptVariableKinds.row(kind, name,
-                    () -> variableOverride(name), value -> setVariable(name, value), this::root,
+                    () -> shownOverride(name), value -> setVariable(name, value), this::root,
                     declaredDefault(declaration), declaration);
             if (row != null) {
                 father.addConfigurators(row);

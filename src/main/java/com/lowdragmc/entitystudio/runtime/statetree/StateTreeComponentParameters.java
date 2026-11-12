@@ -304,13 +304,14 @@ final class StateTreeComponentParameters {
     /**
      * The tree's parameters as rows of {@code group} — Unreal's {@code FStateTreeReference} details: each with its override
      * switch and its value, the asset's (and not to be edited) until the switch is on; the overrides synced to the tree
-     * first. None without a tree.
+     * first. None without a tree. ⚠️ {@code group} already in its Inspector: the sync is a write, and goes where the
+     * component lives ({@code Configurator#write}).
      */
     void rows(ConfiguratorGroup group, @Nullable StateTree current, String idPart) {
         if (current == null) {
             return;
         }
-        sync(current);
+        group.write(() -> sync(current));
         for (StateTreePropertyBag.Entry parameter : current.defaultParameters().entries()) {
             group.addConfigurators(overrideRow(parameter, idPart));
         }

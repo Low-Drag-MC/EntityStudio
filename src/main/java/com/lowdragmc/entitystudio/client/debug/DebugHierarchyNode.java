@@ -168,11 +168,20 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
         return owner == null || component == null ? null : owner.componentById(component);
     }
 
-    /** The body still wears the mount, but its tree is not built again yet: a reload drops trees till the next tick. */
+    /**
+     * The body still wears the mount, but its tree is not built again yet: a reload drops trees till the next tick. A
+     * body's own row: it wears mounts, none of them built.
+     */
     public boolean awaitsItsTree() {
         Entity entity = resolveEntity();
-        return entity != null && entity.isAlive() && resolveMount() == null
-                && IESEntity.of(entity).esMounts().stream().anyMatch(mount -> mount.id().equals(mountId));
+        if (entity == null || !entity.isAlive()) {
+            return false;
+        }
+        var worn = IESEntity.of(entity).esMounts();
+        if (kind == Kind.ENTITY) {
+            return !worn.isEmpty() && !lists(entity, listing);
+        }
+        return resolveMount() == null && worn.stream().anyMatch(mount -> mount.id().equals(mountId));
     }
 
     // ------------------------------------------------------------------------------------ ITreeNode

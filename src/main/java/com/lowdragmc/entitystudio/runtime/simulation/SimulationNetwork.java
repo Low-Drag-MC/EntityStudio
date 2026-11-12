@@ -31,11 +31,6 @@ public final class SimulationNetwork {
                 SimulationNetwork::onChange);
         registrar.playToClient(SimulationPayloads.Placed.TYPE, SimulationPayloads.Placed.STREAM_CODEC,
                 (placed, context) -> SimulationState.placed(placed.entity()));
-        registrar.playToServer(SimulationPayloads.Inspect.TYPE, SimulationPayloads.Inspect.STREAM_CODEC,
-                ServerCopies::inspect);
-        registrar.playToServer(SimulationPayloads.Edit.TYPE, SimulationPayloads.Edit.STREAM_CODEC, ServerCopies::edit);
-        registrar.playToClient(SimulationPayloads.ServerCopy.TYPE, SimulationPayloads.ServerCopy.STREAM_CODEC,
-                (copy, context) -> SimulationState.serverCopy(copy));
     }
 
     /** What the editor's Game view changes in its player's sandbox, and nothing outside it (doc 63 §11.12). */
@@ -63,7 +58,7 @@ public final class SimulationNetwork {
                 Entity entity = sandbox.getEntity(change.entity());
                 if (entity != null && !(entity instanceof Player)
                         && change.position().distanceTo(player.position()) <= REACH) {
-                    Simulations.moveTo(entity, change.position(), change.yaw());
+                    Simulations.moveTo(entity, change.position(), change.yaw(), change.pitch());
                 }
             }
         }

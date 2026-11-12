@@ -115,7 +115,7 @@ public final class StateTreeParameterRows {
         });
         arrow.style(style -> style.tooltips(tooltip));
         arrow.setOnClick(e -> {
-            reset.run();
+            holder.write(reset);
             holder.notifyChanges();
         });
         arrow.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);

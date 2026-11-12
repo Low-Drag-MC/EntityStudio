@@ -109,9 +109,9 @@ public final class ClientSimulation {
         }
     }
 
-    public static void requestMove(int entity, Vec3 at, float yaw) {
+    public static void requestMove(int entity, Vec3 at, float yaw, float pitch) {
         if (SimulationState.active() && canRequest()) {
-            PacketDistributor.sendToServer(SimulationPayloads.Change.move(entity, at, yaw));
+            PacketDistributor.sendToServer(SimulationPayloads.Change.move(entity, at, yaw, pitch));
         }
     }
 
@@ -217,6 +217,8 @@ public final class ClientSimulation {
                 returnWhenClear = true;
             }
         } else {
+            // ⚠️ first: Edit Mode's camera gives back the perspective it found, the simulation's own
+            FreeCamera.exit();
             restorePerspective();
             returnWhenClear = false;
             deferred = null;
@@ -394,6 +396,7 @@ public final class ClientSimulation {
         if (SimulationState.active()) {
             putAway(ESEditor.current());
         }
+        FreeCamera.exit();
         restorePerspective();
         SimulationState.forget();
         ESEditor.open().forEach(ESEditor::letGoOfRunning);
