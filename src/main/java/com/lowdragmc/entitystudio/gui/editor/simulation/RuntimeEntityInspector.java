@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.simulation;
 
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.debug.DebugNames;
+import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory;
@@ -10,7 +11,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -18,11 +18,9 @@ import java.util.function.DoubleConsumer;
 import java.util.function.Supplier;
 
 /**
- * The Inspector on a body of the running world (doc 63 §11.19): the entity itself — where it is, its yaw and its pitch.
- * No scale and nothing of its prefabs, whose rows are under it. Read off the side the switch shows; ⚠️ written to the
- * server whichever it is: this client's copy is put back where the server has it every tick. Written there at once, and
- * this client's placed too: a row reads its value back every tick, and one a tick behind what was typed would type over
- * it.
+ * The Inspector on a body of the running world (doc 63 §11.19): where it is, its yaw and its pitch, read off the side the
+ * switch shows. ⚠️ Written to the server whichever it is, at once, and this client's copy placed too: a row reads its
+ * value back every tick, and one a tick behind what was typed would type over it.
  */
 public final class RuntimeEntityInspector implements IConfigurable {
 
@@ -91,11 +89,13 @@ public final class RuntimeEntityInspector implements IConfigurable {
         return row;
     }
 
+    /** ⚠️ A body this client predicts is placed here whichever side is shown: the server's frames would not bring it. */
     private void move(double x, double y, double z, float yaw, float pitch) {
         Vec3 at = new Vec3(x, y, z);
         ServerSide.moveBody(entity.getId(), at, yaw, pitch);
-        if (copy == RuntimeCopy.CLIENT && !(entity instanceof Player)) {
-            Simulations.moveTo(entity, at, yaw, pitch);
+        Entity here = copy == RuntimeCopy.CLIENT ? entity : row.resolveEntity();
+        if (here != null && (copy == RuntimeCopy.CLIENT || ClientSimulation.drivesItself(here))) {
+            Simulations.moveTo(here, at, yaw, pitch);
         }
     }
 

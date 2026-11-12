@@ -92,8 +92,14 @@ public final class Simulations {
     @Nullable
     public static SandboxLevel ownSandbox(ServerPlayer player) {
         SimulationSnapshot snapshot = snapshot(player);
-        return snapshot != null && SimulationNetwork.mayUse(player) && player.level() instanceof SandboxLevel sandbox
-                && sandbox.dimension().equals(snapshot.sandbox()) ? sandbox : null;
+        return snapshot != null && isTheServers(player) && SimulationNetwork.mayUse(player)
+                && player.level() instanceof SandboxLevel sandbox && sandbox.dimension().equals(snapshot.sandbox())
+                ? sandbox : null;
+    }
+
+    /** ⚠️ A respawn's corpse keeps the snapshot and the sandbox it died in: an editor still holding it is answered no. */
+    static boolean isTheServers(ServerPlayer player) {
+        return player.server.getPlayerList().getPlayer(player.getUUID()) == player;
     }
 
     public static boolean isSimulating(ServerPlayer player) {
@@ -139,7 +145,7 @@ public final class Simulations {
         closeMenus(player);
         var snapshot = new SimulationSnapshot(player.saveWithoutId(new CompoundTag()), transientModifiers(player),
                 player.level().dimension(), player.position(), player.getYRot(), player.getXRot(), prefab, mode, stage,
-                sandbox.dimension());
+                sandbox.dimension(), new CompoundTag());
         player.setData(ESAttachments.SIMULATION, snapshot);
         // taken off in the world it was built in; it comes back with the snapshot
         unmountNow(player);
@@ -180,6 +186,7 @@ public final class Simulations {
             return player;
         }
         player.removeData(ESAttachments.SIMULATION);
+        ServerWideValues.restore(player.server, snapshot);
         closeSandbox(player.server, snapshot);
         SimulationNetwork.tell(player, null);
         return player;
@@ -222,6 +229,8 @@ public final class Simulations {
         } else if (move(player, home, snapshot.position(), snapshot.yRot(), snapshot.xRot())) {
             player.removeData(ESAttachments.SIMULATION);
         }
+        // before the world's data is saved behind them; kept in a snapshot that stays, they are put back again at login
+        ServerWideValues.restore(player.server, snapshot);
         closeSandbox(player.server, snapshot);
     }
 
@@ -232,6 +241,8 @@ public final class Simulations {
             return;
         }
         restore(player, snapshot);
+        // a crash saved the world as the simulation had it
+        ServerWideValues.restore(player.server, snapshot);
         if (move(player, home(player.server, snapshot), snapshot.position(), snapshot.yRot(), snapshot.xRot())) {
             player.removeData(ESAttachments.SIMULATION);
             closeSandbox(player.server, snapshot);
@@ -284,16 +295,23 @@ public final class Simulations {
     }
 
     /**
-     * A body put somewhere else by the editor (doc 63 §11.12, §11.19): there, facing so, and still — by its mover when
-     * one drives it, whose own facing and pitch are what it faces. The pitch is where it looks, up or down. As vanilla's
-     * own teleports do, it takes no account of what it is put into.
+     * A body put somewhere else by the editor (doc 63 §11.12, §11.19, §11.21): there, facing so, and still — by its mover
+     * when one drives it, whose own facing and pitch are what it faces; a player its mover does not drive by vanilla's
+     * {@code /tp}. The pitch is where it looks, up or down. As vanilla's own teleports do, it takes no account of what it
+     * is put into.
      */
     public static void moveTo(Entity entity, Vec3 at, float yaw, float pitch) {
         float clamped = Mth.clamp(pitch, -90f, 90f);
         MovementComponent mover = ESEntityRuntime.drivingMover(entity);
         if (mover != null) {
+            // a player's own client, predicting the body, hears of it as a correction — or has placed it itself
             mover.placeNow(at.x, at.y, at.z, yaw, clamped);
             entity.xRotO = entity.getXRot();
+            return;
+        }
+        if (entity instanceof ServerPlayer player) {
+            // ⚠️ where a player is, its client says: set here alone, the next move it sends takes the body back
+            player.teleportTo(player.serverLevel(), at.x, at.y, at.z, Set.of(), yaw, clamped);
             return;
         }
         entity.moveTo(at.x, at.y, at.z, yaw, clamped);

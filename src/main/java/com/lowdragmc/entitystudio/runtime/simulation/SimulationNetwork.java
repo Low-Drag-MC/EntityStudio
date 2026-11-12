@@ -56,7 +56,8 @@ public final class SimulationNetwork {
             }
             case MOVE -> {
                 Entity entity = sandbox.getEntity(change.entity());
-                if (entity != null && !(entity instanceof Player)
+                // the player themselves too, never another
+                if (entity != null && (entity == player || !(entity instanceof Player))
                         && change.position().distanceTo(player.position()) <= REACH) {
                     Simulations.moveTo(entity, change.position(), change.yaw(), change.pitch());
                 }

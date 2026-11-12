@@ -105,6 +105,36 @@ public final class ServerSide {
         }
     }
 
+    /**
+     * The player's own simulation, the server's objects — empty when they are not simulating in their own sandbox; null
+     * when the server did not answer in time.
+     */
+    @Nullable
+    public static Optional<SimulationSettings.Context> ownSimulation() {
+        var player = Minecraft.getInstance().player;
+        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+        if (player == null || server == null) {
+            return Optional.empty();
+        }
+        UUID self = player.getUUID();
+        try {
+            return server.submit(() -> {
+                ServerPlayer owner = server.getPlayerList().getPlayer(self);
+                SandboxLevel sandbox = owner == null ? null : Simulations.ownSandbox(owner);
+                return sandbox == null ? Optional.<SimulationSettings.Context>empty()
+                        : Optional.of(new SimulationSettings.Context(owner, sandbox));
+            }).get(WAIT_MS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            return null;
+        } catch (ExecutionException e) {
+            EntityStudio.LOGGER.warn("[es] looking the simulation up on the server failed", e.getCause());
+            return Optional.empty();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
+    }
+
     /** Server thread. */
     @Nullable
     private static Entity inOwnSandbox(MinecraftServer server, UUID self, int id) {
@@ -115,7 +145,8 @@ public final class ServerSide {
 
     /**
      * A body of the player's own sandbox put somewhere, on the server's thread and waited for: the server's copy is there
-     * when this returns, as a row reading it back expects. Never a player, as the Game view's gizmo has the server refuse.
+     * when this returns, as a row reading it back expects. The player themselves too, never another, as the server has
+     * the Game view's gizmo.
      */
     public static void moveBody(int id, Vec3 at, float yaw, float pitch) {
         var player = Minecraft.getInstance().player;
@@ -126,7 +157,7 @@ public final class ServerSide {
         UUID self = player.getUUID();
         writes(null).execute(() -> {
             Entity body = inOwnSandbox(server, self, id);
-            if (body != null && !(body instanceof Player)) {
+            if (body != null && (!(body instanceof Player) || body.getUUID().equals(self))) {
                 Simulations.moveTo(body, at, yaw, pitch);
             }
         });

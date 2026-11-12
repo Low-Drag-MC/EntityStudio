@@ -34,7 +34,6 @@ import java.util.function.Supplier;
  */
 public final class GameGizmo {
 
-    /** Where a body is to go: the server's to make. */
     public record Move(int entityId, Vec3 position, float yaw, float pitch) {
     }
 
@@ -83,14 +82,12 @@ public final class GameGizmo {
         gizmo.setView(camera);
     }
 
-    /** On a body; null for nothing. */
     public void aim(@Nullable Entity body) {
         if (body == null ? target != null : !(target instanceof Body on && on.entity == body)) {
             retarget(body == null ? null : new Body(body));
         }
     }
 
-    /** On an object of the side given. */
     public void aim(ESObject object, Side side) {
         if (!(target instanceof Piece on && on.object == object && on.side == side)) {
             Piece piece = new Piece(object, side);
@@ -318,7 +315,8 @@ public final class GameGizmo {
 
         /**
          * ⚠️ Placed on this client only while frozen. Running, it shows what the server says: placed here too, every
-         * server update pulled it back a tick and the drag pushed it on again — a flicker.
+         * server update pulled it back a tick and the drag pushed it on again — a flicker. One this client drives itself
+         * is placed as its move is sent ({@link ClientSimulation#requestMove}).
          */
         private void moved() {
             unsent.put(entity.getId(), new Move(entity.getId(), nowPos, nowYaw, nowPitch));

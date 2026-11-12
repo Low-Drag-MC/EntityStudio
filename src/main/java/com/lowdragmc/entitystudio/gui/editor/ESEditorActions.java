@@ -46,4 +46,6 @@ public final class ESEditorActions {
     public static final ResourceLocation SIMULATION_PAUSE = id("simulation.pause");
     public static final ResourceLocation SIMULATION_STEP = id("simulation.step");
     public static final ResourceLocation SIMULATION_DELETE = id("simulation.delete");
+    public static final ResourceLocation SIMULATION_FOCUS = id("simulation.focus");
+    public static final ResourceLocation SIMULATION_TO_FLOOR = id("simulation.to_floor");
 }

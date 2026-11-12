@@ -84,7 +84,13 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.Difficulty;
+import net.minecraft.server.level.ServerPlayer;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationTweaks;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -118,6 +124,8 @@ public class SimulationScenario implements UIScenario {
     private static final String PREFAB = "es.sim.prefab";
     private static final String MOVER = "es.sim.mover";
     private static final String EMPTY = "es.sim.empty";
+    private static final String DRIVEN = "es.sim.driven";
+    private static final String BEFORE_DEATH = "es.sim.before_death";
     private static final String BODY = "es.sim.body";
     private static final String HISTORY = "es.sim.history";
     private static final String HOME = "es.sim.home";
@@ -157,6 +165,7 @@ public class SimulationScenario implements UIScenario {
     private static final String TURNED = "es.sim.turned";
     private static final String SPEED = "es.sim.speed";
     private static final String PERSPECTIVE = "es.sim.perspective";
+    private static final String SHARED = "es.sim.shared";
     /**
      * ⚠️ A synthetic key that comes up with no screen to hand it to is heard by no one, though the game's keyboard
      * would have posted it: the key put the editor away. Posted as the game's keyboard would, or the key stays held.
@@ -211,7 +220,7 @@ public class SimulationScenario implements UIScenario {
         });
         EsUiTest.restorePlayerOnTeardown(s);
         s.teardown("delete the prefabs this wrote, and the mode remembered for them", ctx -> {
-            for (String key : List.of(PREFAB, MOVER, EMPTY)) {
+            for (String key : List.of(PREFAB, MOVER, EMPTY, DRIVEN)) {
                 ResourceLocation id = ctx.get(key);
                 if (id == null) {
                     continue;
@@ -239,6 +248,13 @@ public class SimulationScenario implements UIScenario {
             ResourceLocation id = EsFixtures.writePrefab("uitest_simulation_empty", new ESObject("Empty"));
             forgetMode(id);
             ctx.put(EMPTY, id);
+        }).step("and one worn that moves who wears it", ctx -> {
+            ESObject root = new ESObject("Driven");
+            root.addComponent(new PlayerInputComponent());
+            root.addComponent(new CharacterMovementComponent());
+            ResourceLocation id = EsFixtures.writePrefab("uitest_simulation_driven", root);
+            forgetMode(id);
+            ctx.put(DRIVEN, id);
         }).step("open it", ctx -> {
             var file = PrefabLoader.fileFor(ctx.get(PREFAB));
             try {
@@ -352,15 +368,33 @@ public class SimulationScenario implements UIScenario {
                 // ⚠️ waited for: the sandbox's ground can still be coming in, a chunk's dark side where the grass will be
                 .waitUntil("the game in the view, the right way up: sky along its top, grass along its bottom",
                         SimulationScenario::skyOverGrass);
+        // what they wear has controls and nothing that moves them: vanilla does, and its client is told
+        movingThePlayer(s, "moved by vanilla");
+        s.step("the Runtime Settings view in front", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).runtimeSettingsView))
+                .waitUntil("on the server's player", ctx -> EsUiTest.editor(ctx).runtimeSettingsView.shown() != null)
+                .step("note that player", ctx -> ctx.put(BEFORE_DEATH,
+                        EsUiTest.editor(ctx).runtimeSettingsView.shown().player()));
 
-        // a death while the editor shows the game: the death screen must put the editor away, not close it
+        // a death while the editor shows the game, in Edit Mode: the death screen must put the editor away, not close it
         s.server("kill the player", sc -> sc.player().kill());
         s.waitUntil("the death screen, the editor put away", ctx -> ctx.mc().screen instanceof DeathScreen
                         && ESEditor.current() == null)
                 .step("respawn, as its button does", ctx -> ctx.mc().player.respawn())
                 .timeoutMs(20_000).waitUntil("respawned in the sandbox, the same editor back on the Game view",
                         ctx -> inSandbox(ctx) && ctx.mc().player.isAlive() && sameEditorBack(ctx, "Wearable Edited")
-                                && onGameView(ctx));
+                                && onGameView(ctx))
+                .check("Edit Mode's camera gone with the death: the new player looked through, from behind as played",
+                        ctx -> !FreeCamera.active() && ctx.mc().getCameraEntity() == ctx.mc().player
+                                && ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_BACK)
+                .waitUntil("its switch off", ctx -> !selecting(ctx))
+                // the editor comes back with the Runtime pane in front, as it went into the simulation
+                .step("the Runtime Settings view in front again", ctx ->
+                        ESEditor.bringForward(EsUiTest.editor(ctx).runtimeSettingsView))
+                .waitUntil("the Runtime Settings view on the new player", ctx -> {
+                    var shown = EsUiTest.editor(ctx).runtimeSettingsView.shown();
+                    return shown != null && shown.player() != ctx.get(BEFORE_DEATH) && shown.player().isAlive();
+                })
+                .step("the Runtime pane in front again", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).runtimeView));
 
         // Alt+Enter: fullscreen, and in the game back again. ⚠️ In the game through its own keyboard handler, as a key
         // comes from the window: it hands the key to the game's key mappings before anyone else hears it
@@ -458,8 +492,9 @@ public class SimulationScenario implements UIScenario {
             ctx.mc().resizeDisplay();
         })
                 .waitUntil("laid out narrow", ctx -> ElementBounds.of(EsUiTest.editor(ctx).gameView).width() < 400)
-                .check("the mode and the stage both in the bar, readable", ctx -> onTheLeft(ctx, "#es_simulation_mode")
-                        && onTheLeft(ctx, "#es_simulation_stage"))
+                // running: the quick tools where what Play starts is before it
+                .check("the quick tools in the bar, readable", ctx -> onTheLeft(ctx, "#es_quick_game_mode")
+                        && onTheLeft(ctx, "#es_quick_time") && onTheLeft(ctx, "#es_quick_weather"))
                 .check("Stop still in its middle", ctx -> centredIn(ctx, "#es_game_play",
                         element(ctx, "#es_game_play").getParent()))
                 .screenshot("the Game view's bar, narrow")
@@ -583,6 +618,25 @@ public class SimulationScenario implements UIScenario {
                 ctx -> alongAxis(ctx) > 0.25);
         cancelledArrowDrag(s);
         dragFloorIntoTheSky(s);
+        // Unreal's End, from up in the air (doc 63 §11.21) — frozen, so a body stays up there, and shows End here at once
+        s.step("type a Y two blocks up into the Inspector", ctx -> {
+            ctx.put(STOOD_AT, placed(ctx).position());
+            bodyField(ctx, "y").textField.setText(String.valueOf(placed(ctx).getY() + 2), true);
+        })
+                .check("up in the air here", ctx -> placed(ctx).getY() > ctx.<Vec3>get(STOOD_AT).y + 1.9)
+                .step("the focus in the picture", ctx -> element(ctx, "#" + GameView.ID + "_frame").focus());
+        pressBound(s, ESEditorActions.SIMULATION_TO_FLOOR);
+        s.waitUntil("End puts it back on the floor here", ctx ->
+                        placed(ctx).position().distanceTo(ctx.get(STOOD_AT)) < 1e-3)
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil("and the server has it there", ctx -> {
+                    var server = ctx.mc().getSingleplayerServer();
+                    UUID body = placed(ctx).getUUID();
+                    Vec3 stood = ctx.get(STOOD_AT);
+                    return serverSays(ctx, () -> Sandboxes.all(server).stream().map(sandbox -> sandbox.getEntity(body))
+                            .filter(java.util.Objects::nonNull).anyMatch(entity -> entity.position().distanceTo(stood)
+                                    < 1e-3));
+                });
         s.server("let the world go on", sc -> sc.server().tickRateManager().setFrozen(false));
         s.waitUntil("running", ctx -> !ClientSimulation.paused())
                 .step("ask the server where the body is", ctx -> ctx.state().remove(ANSWER))
@@ -655,7 +709,16 @@ public class SimulationScenario implements UIScenario {
                 .step("click the sky", ctx -> clickPicture(ctx, 0.5, 0.08))
                 .waitUntil("nothing selected, nothing boxed, nothing of it in the Inspector", ctx ->
                         EsUiTest.editor(ctx).runtime.selectedEntity() == null && selectionPixels(ctx) == 0
-                                && running(ctx) == null && bodyShown(ctx) == null);
+                                && running(ctx) == null && bodyShown(ctx) == null)
+                .step("note where the camera is, and the body", ctx -> {
+                    ctx.put(CAMERA_AT, FreeCamera.position());
+                    ctx.put(STOOD_AT, placed(ctx).position());
+                });
+        pressBound(s, ESEditorActions.SIMULATION_FOCUS);
+        pressBound(s, ESEditorActions.SIMULATION_TO_FLOOR);
+        s.check("F and End with nothing selected: the camera where it was, the body too", ctx -> !FreeCamera.gliding()
+                && FreeCamera.position().equals(ctx.get(CAMERA_AT))
+                && placed(ctx).position().distanceTo(ctx.get(STOOD_AT)) < 1e-6);
         flyTheCamera(s);
         // ⚠️ with a tick of the camera's before its next setup, as one can land: it eases towards what it last looked
         // through, the marker, till that setup tells it otherwise
@@ -1194,8 +1257,9 @@ public class SimulationScenario implements UIScenario {
                 .waitUntil("the world goes on", ctx -> !ClientSimulation.paused())
                 .step("note the moment", ctx -> ctx.put(SINCE, System.nanoTime()))
                 .waitUntil("a few ticks on", ctx -> millisSince(ctx) > 200)
-                .check("and takes nobody's input: the Resume was not this client's", ctx -> !GameViewInput.captured())
-                .step("into the picture again", ctx -> press(ctx, "#" + GameView.ID + "_frame"))
+                .check("and takes nobody's input: the Resume was not this client's", ctx -> !GameViewInput.captured());
+        runtimeTools(s);
+        s.step("into the picture again", ctx -> press(ctx, "#" + GameView.ID + "_frame"))
                 .waitUntil("the game has the input again", ctx -> GameViewInput.captured())
                 .step("the placed body selected in the Runtime pane", ctx -> EsUiTest.editor(ctx).runtime.select(placed(ctx)))
                 .waitUntil("it in the Inspector", ctx -> bodyShown(ctx) != null);
@@ -1206,6 +1270,8 @@ public class SimulationScenario implements UIScenario {
         s.waitUntil("the same editor there, on the Scene, the input given back", ctx -> sameEditorBack(ctx,
                         "Wearable Edited") && onSceneView(ctx) && !GameViewInput.captured())
                 .check("seen as they had it again", ctx -> ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_FRONT)
+                .check("in the game mode they had, the runtime tools' creative undone", ctx ->
+                        ctx.mc().gameMode.getPlayerMode() == ctx.get(HOME_MODE))
                 .check("the Hierarchy and the Inspector back in front", ctx -> inFront(EsUiTest.editor(ctx).hierarchyView)
                         && inFront(EsUiTest.editor(ctx).inspectorView))
                 // ⚠️ a stop the server makes takes the bodies away a tick before it says so: the Inspector let go of them
@@ -1214,6 +1280,16 @@ public class SimulationScenario implements UIScenario {
                         .getInspectedConfigurable() instanceof ESObjectInspector shown
                         && shown.object() == EsUiTest.editor(ctx).prefabRoot())
                 .waitUntil("the live tab closed with its body", ctx -> !EsUiTest.editor(ctx).runtime.hasTabs())
+                // the runtime tools' changes to what the whole server shares, put back with the stop
+                .check("what the server shares as it was before the runtime tools", ctx ->
+                        ctx.<List<Object>>get(SHARED).equals(shared(ctx.mc().getSingleplayerServer())))
+                .check("the Runtime Settings view let go of the simulation", ctx ->
+                        EsUiTest.editor(ctx).runtimeSettingsView.shown() == null)
+                .step("the Game view in front", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).gameView))
+                .waitUntil("what Play starts back on its bar, the quick tools gone, Edit Mode not to be had", ctx ->
+                        visible(ctx, "#es_simulation_mode") && visible(ctx, "#es_simulation_stage")
+                                && !visible(ctx, "#es_quick_game_mode") && !element(ctx, "#es_game_select").isActive())
+                .step("the Scene in front again", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).sceneView))
                 .step("the window's focus as it was", ctx -> ctx.mc().setWindowActive(ctx.get(WINDOW_ACTIVE)))
                 .step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
                 .timeoutMs(20_000).waitUntil("no sandbox is left", ctx -> {
@@ -1274,6 +1350,28 @@ public class SimulationScenario implements UIScenario {
                 .step("the window's focus as it was again", ctx -> ctx.mc().setWindowActive(ctx.get(WINDOW_ACTIVE)))
                 .step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
                 .timeoutMs(20_000).waitUntil("no sandbox is left on the server", ctx -> {
+                    var server = ctx.mc().getSingleplayerServer();
+                    return serverSays(ctx, () -> Sandboxes.all(server).isEmpty());
+                });
+
+        // ---- worn, and what is worn moves them (doc 63 §11.21): this client predicts the player's body, the server runs
+        // it after — moved and turned from the editor, the two agree after it, nothing taken back
+        s.step("play the prefab that moves who wears it", ctx -> ClientSimulation.requestStart(EsUiTest.editor(ctx),
+                ctx.get(DRIVEN), SimulationMode.PLAY, SimulationStage.FLAT));
+        s.timeoutMs(30_000).waitUntil("in a sandbox wearing it, this client's mover driving them", ctx ->
+                        inSandbox(ctx) && wears(ctx, ctx.get(DRIVEN)) && ClientSimulation.drivesItself(ctx.mc().player))
+                .timeoutMs(30_000).waitUntil("the editor back on the Game view", ctx -> sameEditorBack(ctx,
+                        "Wearable Edited") && onGameView(ctx));
+        movingThePlayer(s, "driven by their mover");
+        s.step("stop, from the Game view, still in Edit Mode", ctx -> press(ctx, "#es_game_play"));
+        backHome(s, "stopped from the Game view");
+        s.waitUntil("the same editor back on the Scene", ctx -> sameEditorBack(ctx, "Wearable Edited")
+                        && onSceneView(ctx))
+                .check("Edit Mode's camera gone with the stop: the player looked through, seen as before",
+                        ctx -> !FreeCamera.active() && ctx.mc().getCameraEntity() == ctx.mc().player
+                                && ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_FRONT)
+                .step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(20_000).waitUntil("no sandbox is left after it", ctx -> {
                     var server = ctx.mc().getSingleplayerServer();
                     return serverSays(ctx, () -> Sandboxes.all(server).isEmpty());
                 });
@@ -1544,6 +1642,16 @@ public class SimulationScenario implements UIScenario {
         return element(ctx, selector).isDisplayed();
     }
 
+    /** Displayed with every element above it: a hidden parent takes it off the screen, its own flag aside. */
+    private static boolean visible(TestContext ctx, String selector) {
+        for (UIElement at = element(ctx, selector); at != null; at = at.getParent()) {
+            if (!at.isDisplayed()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static boolean selecting(TestContext ctx) {
         return ((Toggle) element(ctx, "#es_game_select")).isOn();
     }
@@ -1736,10 +1844,117 @@ public class SimulationScenario implements UIScenario {
     }
 
     /**
+     * The player themselves in Edit Mode (doc 63 §11.21): picked in the picture, framed with F, moved with an arrow and
+     * turned with the ring about up, and moved from the Inspector — on the server, and here after it, not taken back.
+     * Left in Edit Mode, for what ends the run to end it.
+     */
+    private static void movingThePlayer(ScenarioBuilder s, String who) {
+        pressBound(s, ESEditorActions.SIMULATION_SELECT);
+        s.waitUntil(who + ": Edit Mode on", ctx -> selecting(ctx) && FreeCamera.active()
+                        && GameSelection.cameraAt().distanceTo(FreeCamera.position()) < 0.01)
+                .step(who + ": click them where they are in the picture", ctx -> {
+                    double[] at = GameSelection.toPicture(ctx.mc().player.getBoundingBox().getCenter());
+                    ctx.require("in the picture", at != null && at[0] > 0 && at[0] < 1 && at[1] > 0 && at[1] < 1);
+                    clickPicture(ctx, at[0], at[1]);
+                })
+                .waitUntil(who + ": picked, themselves in the Inspector", ctx ->
+                        EsUiTest.editor(ctx).runtime.selectedEntity() == ctx.mc().player && bodyShown(ctx) != null
+                                && bodyShown(ctx).entity() == ctx.mc().player);
+        pressBound(s, ESEditorActions.SIMULATION_FOCUS);
+        s.waitUntil(who + ": F glides the camera to them, the picture drawn from there", ctx -> !FreeCamera.gliding()
+                        && GameSelection.cameraAt().distanceTo(FreeCamera.position()) < 0.01)
+                .check(who + ": framed: in the middle of the picture, a few blocks off", ctx -> {
+                    Vec3 middle = ctx.mc().player.getBoundingBox().getCenter();
+                    double[] at = GameSelection.toPicture(middle);
+                    double off = FreeCamera.position().distanceTo(middle);
+                    return at != null && Math.abs(at[0] - 0.5) < 0.02 && Math.abs(at[1] - 0.5) < 0.02 && off > 2.5
+                            && off < 6;
+                })
+                .key(GLFW.GLFW_KEY_W)
+                .step(who + ": in the world's axes", ctx -> EsUiTest.editor(ctx).sceneView.sceneEditor
+                        .getTransformGizmo().setSpace(TransformGizmo.Space.GLOBAL))
+                .waitUntil(who + ": their arrows drawn over them", ctx -> gizmoRed(ctx) > 20)
+                .step(who + ": note where they stand, and the level arrow that looks the longer", ctx -> {
+                    ctx.put(STOOD_AT, ctx.mc().player.position());
+                    ctx.put(AXIS, arrowLength(ctx, 0) >= arrowLength(ctx, 2) ? 0 : 2);
+                });
+        // ⚠️ one this client drives itself is put there here as the move is sent, the release's included: a correction
+        // would bring it too, a few ticks on, and the waits below would pass without the placing
+        dragNotedArrow(s, who + ": drag that arrow out along itself", null, null,
+                "one this client drives there here at once", ctx -> !ClientSimulation.drivesItself(ctx.mc().player)
+                        || movedAlong(ctx.get(STOOD_AT), ctx.<Integer>get(AXIS), ctx.mc().player.position()) > 0.3);
+        s.step(who + ": ask the server", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil(who + ": moved out along it on the server, and along nothing else", ctx -> {
+                    Vec3 stood = ctx.get(STOOD_AT);
+                    int axis = ctx.get(AXIS);
+                    return serverSays(ctx, () -> movedAlong(stood, axis, serverPlayer(ctx).position()) > 0.3);
+                })
+                .step(who + ": ask the server where they are", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil(who + ": here where the server has them", ctx -> {
+                    Vec3 here = ctx.mc().player.position();
+                    return serverSays(ctx, () -> serverPlayer(ctx).position().distanceTo(here) < 0.01);
+                });
+        holdsFor(s, who + ": still out along it every frame, not taken back for a moment", ctx ->
+                movedAlong(ctx.get(STOOD_AT), ctx.<Integer>get(AXIS), ctx.mc().player.position()) > 0.3);
+        // a row reads its value back every tick: one a tick behind what was typed would type over it
+        s.step(who + ": type an X a block on into the Inspector: there here at once", ctx -> {
+                    ctx.put(STOOD_AT, ctx.mc().player.position());
+                    bodyField(ctx, "x").textField.setText(String.valueOf(ctx.mc().player.getX() + 1), true);
+                    double x = ctx.mc().player.getX();
+                    ctx.require("there (x " + x + ")", Math.abs(x - (ctx.<Vec3>get(STOOD_AT).x + 1)) < 1e-6);
+                })
+                .step(who + ": ask the server", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil(who + ": and there on the server", ctx -> {
+                    double x = ctx.<Vec3>get(STOOD_AT).x + 1;
+                    return serverSays(ctx, () -> Math.abs(serverPlayer(ctx).getX() - x) < 1e-6);
+                });
+        holdsFor(s, who + ": there here every frame, the row saying so", ctx -> {
+            double x = ctx.<Vec3>get(STOOD_AT).x + 1;
+            return Math.abs(ctx.mc().player.getX() - x) < 1e-3
+                    && Math.abs(bodyField(ctx, "x").getValue().doubleValue() - x) < 1e-3;
+        });
+        s.step(who + ": note which way they face", ctx -> ctx.put(FACED, Simulations.yawOf(ctx.mc().player)))
+                .key(GLFW.GLFW_KEY_E)
+                .waitUntil(who + ": rings", ctx -> sceneGizmo(ctx) == TransformGizmo.Mode.ROTATE);
+        dragRing(s, who + ": drag a quarter of the way round the ring about up", ctx -> ctx.mc().player, 1);
+        s.step(who + ": ask the server which way they face", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil(who + ": turned on the server", ctx -> {
+                    float faced = ctx.get(FACED);
+                    return serverSays(ctx, () -> Math.abs(Mth.wrapDegrees(Simulations.yawOf(serverPlayer(ctx)) - faced))
+                            > 45);
+                })
+                .step(who + ": ask the server once more", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil(who + ": and here as the server has it", ctx -> {
+                    float here = Simulations.yawOf(ctx.mc().player);
+                    return serverSays(ctx, () -> Math.abs(Mth.wrapDegrees(Simulations.yawOf(serverPlayer(ctx)) - here))
+                            < 1);
+                })
+                .step(who + ": note which way they face now", ctx -> ctx.put(FACED, Simulations.yawOf(ctx.mc().player)));
+        holdsFor(s, who + ": facing so every frame", ctx ->
+                Math.abs(Mth.wrapDegrees(Simulations.yawOf(ctx.mc().player) - ctx.<Float>get(FACED))) < 1);
+        s.key(GLFW.GLFW_KEY_W)
+                .waitUntil(who + ": the arrows back", ctx -> sceneGizmo(ctx) == TransformGizmo.Mode.TRANSLATE);
+    }
+
+    /** How far {@code at} is from {@code stood} along {@code axis}, X or Z — 0 when it went across it or up or down. */
+    private static double movedAlong(Vec3 stood, int axis, Vec3 at) {
+        Vec3 moved = at.subtract(stood);
+        double across = axis == 0 ? moved.z : moved.x;
+        return Math.abs(moved.y) > 0.01 || Math.abs(across) > 0.01 ? 0 : axis == 0 ? moved.x : moved.z;
+    }
+
+    /**
      * The noted arrow dragged 40 pixels out along itself, as {@link EsUiTest#drag} drags, {@code atOnce} asked in the
      * step the pointer gets there — before a tick could take the drag to the server and back.
      */
     private static void dragNotedArrow(ScenarioBuilder s, String label, String atOnce, Predicate<TestContext> check) {
+        dragNotedArrow(s, label, atOnce, check, null, null);
+    }
+
+    /** As above, {@code letGo} asked in the step that lets go — a release sends what the drag has not. */
+    private static void dragNotedArrow(ScenarioBuilder s, String label, @Nullable String atOnce,
+                                       @Nullable Predicate<TestContext> check, @Nullable String letGo,
+                                       @Nullable Predicate<TestContext> released) {
         float[] start = new float[2];
         float[] end = new float[2];
         s.step(label + " :aim", ctx -> {
@@ -1753,11 +1968,130 @@ public class SimulationScenario implements UIScenario {
         });
         s.step(label + " :press", ctx -> ctx.input().mouseDown(start[0], start[1], Keys.MOUSE_LEFT));
         s.step(label + " :nudge", ctx -> ctx.input().dragTo(start[0] + 1, start[1] + 1, Keys.MOUSE_LEFT));
-        s.step(label + " :out, " + atOnce, ctx -> {
+        s.step(label + (atOnce == null ? " :out" : " :out, " + atOnce), ctx -> {
             ctx.input().dragTo(end[0], end[1], Keys.MOUSE_LEFT);
-            ctx.require(atOnce, check.test(ctx));
+            if (check != null) {
+                ctx.require(atOnce, check.test(ctx));
+            }
         });
-        s.step(label + " :drop", ctx -> ctx.input().mouseUp(end[0], end[1], Keys.MOUSE_LEFT));
+        s.step(label + (letGo == null ? " :drop" : " :drop, " + letGo), ctx -> {
+            ctx.input().mouseUp(end[0], end[1], Keys.MOUSE_LEFT);
+            if (released != null) {
+                ctx.require(letGo, released.test(ctx));
+            }
+        });
+    }
+
+    /** {@code label} holding every frame for a third of a second: what is taken back for a tick and put right shows. */
+    private static void holdsFor(ScenarioBuilder s, String label, Predicate<TestContext> holds) {
+        s.step(label + " :from now", ctx -> ctx.put(SINCE, System.nanoTime()))
+                .waitUntil(label, ctx -> {
+                    ctx.require(label, holds.test(ctx));
+                    return millisSince(ctx) > 330;
+                });
+    }
+
+    /**
+     * The runtime tools while it runs (doc 63 §11.20): the most used on the Game view's bar in place of what Play starts,
+     * the rest in the Runtime Settings view — on the server's own player and sandbox, what the whole server shares noted
+     * to be found put back after the stop.
+     */
+    private static void runtimeTools(ScenarioBuilder s) {
+        s.waitUntil("the quick tools on the Game view's bar, what Play starts gone from it", ctx ->
+                        visible(ctx, "#es_quick_game_mode") && !visible(ctx, "#es_simulation_mode")
+                                && !visible(ctx, "#es_simulation_stage"))
+                .step("note what the server shares", ctx -> ctx.put(SHARED, shared(ctx.mc().getSingleplayerServer())))
+                .step("creative, from the bar", ctx -> quick(ctx, "game_mode").setValue(GameType.CREATIVE, true))
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil("the server's player in creative", ctx -> serverSays(ctx, () ->
+                        serverPlayer(ctx).gameMode.getGameModeForPlayer() == GameType.CREATIVE))
+                .server("hurt them on the server", sc -> sc.player().setHealth(5f))
+                .step("heal, from the bar", ctx -> press(ctx, "#es_quick_heal"))
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil("healed on the server", ctx -> serverSays(ctx, () ->
+                        serverPlayer(ctx).getHealth() == serverPlayer(ctx).getMaxHealth()))
+                .step("noon, from the bar", ctx -> quick(ctx, "time").setValue(SimulationTweaks.TimeOfDay.NOON, true))
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil("noon in the sandbox", ctx -> serverSays(ctx, () -> {
+                    long time = SimulationTweaks.timeOfDay(Simulations.ownSandbox(serverPlayer(ctx)));
+                    return time >= 6000 && time < 6200;
+                }))
+                .step("rain, from the bar", ctx -> quick(ctx, "weather").setValue(SimulationTweaks.Weather.RAIN, true))
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil("raining in the sandbox", ctx -> serverSays(ctx, () -> SimulationTweaks.weather(
+                        Simulations.ownSandbox(serverPlayer(ctx))) == SimulationTweaks.Weather.RAIN))
+                .step("the Runtime Settings view in front", ctx ->
+                        ESEditor.bringForward(EsUiTest.editor(ctx).runtimeSettingsView))
+                .waitUntil("its groups, on this simulation", ctx ->
+                        EsUiTest.editor(ctx).runtimeSettingsView.shown() != null
+                                && ctx.query().select("#es_settings_difficulty").count() == 1)
+                .waitUntil("the bar's changes in its rows", ctx -> setting(ctx, "game_mode").getValue() == GameType.CREATIVE
+                        && setting(ctx, "weather").getValue() == SimulationTweaks.Weather.RAIN)
+                .screenshot("the runtime settings")
+                // the clock moves every tick: what is typed is one edit, on Enter, not typed over by the clock
+                .step("type midnight into the time, in its field", ctx -> {
+                    TextField field = textFieldIn(element(ctx, "#es_settings_time"));
+                    field.focus();
+                    field.setText("18000", false);
+                })
+                .step("a few frames on, still as typed", ctx -> ctx.require("as typed",
+                        "18000".equals(textFieldIn(element(ctx, "#es_settings_time")).getText())))
+                .key(GLFW.GLFW_KEY_ENTER)
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil("midnight in the sandbox", ctx -> serverSays(ctx, () -> {
+                    long time = SimulationTweaks.timeOfDay(Simulations.ownSandbox(serverPlayer(ctx)));
+                    return time >= 18000 && time < 18200;
+                }))
+                .step("another difficulty, half the speed, the other way to keep the inventory", ctx -> {
+                    List<Object> was = ctx.get(SHARED);
+                    setting(ctx, "difficulty").selector.setValue(was.get(0) == Difficulty.HARD ? Difficulty.EASY
+                            : Difficulty.HARD, true);
+                    setting(ctx, "game_speed").selector.setValue(0.5f, true);
+                    clickBox(ctx, (BooleanConfigurator) element(ctx, "#es_settings_rule_keepInventory"));
+                })
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil("all three changed on the server", ctx -> {
+                    List<Object> was = ctx.get(SHARED);
+                    var server = ctx.mc().getSingleplayerServer();
+                    return serverSays(ctx, () -> server.getWorldData().getDifficulty() != was.get(0)
+                            && server.tickRateManager().tickrate() == 10f
+                            && server.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY) != (Boolean) was.get(2));
+                })
+                .step("the Runtime pane in front again", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).runtimeView));
+    }
+
+    /** What the whole server shares of what the runtime tools change. Read here: only compared. */
+    private static List<Object> shared(MinecraftServer server) {
+        return List.of(server.getWorldData().getDifficulty(), server.tickRateManager().tickrate(),
+                server.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY));
+    }
+
+    /** The server's own copy of this client's player. Server thread. */
+    private static ServerPlayer serverPlayer(TestContext ctx) {
+        return ctx.mc().getSingleplayerServer().getPlayerList().getPlayer(ctx.mc().player.getUUID());
+    }
+
+    private static TextField textFieldIn(UIElement at) {
+        if (at instanceof TextField field) {
+            return field;
+        }
+        for (UIElement child : at.getChildren()) {
+            TextField found = textFieldIn(child);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> Selector<T> quick(TestContext ctx, String name) {
+        return (Selector<T>) element(ctx, "#es_quick_" + name);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> SelectorConfigurator<T> setting(TestContext ctx, String name) {
+        return (SelectorConfigurator<T>) element(ctx, "#es_settings_" + name);
     }
 
     /**

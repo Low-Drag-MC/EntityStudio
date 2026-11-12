@@ -12,6 +12,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Marker;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -26,6 +27,7 @@ import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -51,24 +53,35 @@ public final class FreeCamera {
     private static final float MAX_PITCH = 89.5f;
     /** A stalled frame is worth at most this much flight. */
     private static final float MAX_STEP_SECONDS = 0.1f;
+    /** How far from a box framed it is, by its radius over the view's half height, and never nearer than this. */
+    private static final double FRAME_RADII = 2;
+    private static final double FRAME_NEAREST = 3;
+    private static final long GLIDE_NANOS = 250_000_000L;
 
     @Nullable
     private static Marker eye;
     @Nullable
     private static BooleanSupplier wanted;
-    /** What was looked through before, and how: given back. */
     @Nullable
     private static Entity before;
     @Nullable
     private static CameraType beforeType;
-    /** Cut to, its eyes to be set once more at the camera's next setup. */
-    @Nullable
-    private static Entity settling;
+    private static final WeakReference<Entity> NO_ONE = new WeakReference<>(null);
+    /**
+     * Cut to, its eyes to be set once more at the camera's next setup. ⚠️ Weakly: a logout cuts back to the player and
+     * leaves no setup to let go of it — held, it would keep the whole old level.
+     */
+    private static WeakReference<Entity> settling = NO_ONE;
     private static Vec3 at = Vec3.ZERO;
     private static float yaw;
     private static float pitch;
     private static float speed = DEFAULT_SPEED;
     private static long flownAt;
+    /** Where a framing glides from and to, and since when; null when not gliding. */
+    @Nullable
+    private static Vec3 glideTo;
+    private static Vec3 glideFrom = Vec3.ZERO;
+    private static long glideStart;
 
     private FreeCamera() {
     }
@@ -110,6 +123,7 @@ public final class FreeCamera {
         Camera camera = minecraft.gameRenderer.getMainCamera();
         before = minecraft.getCameraEntity();
         beforeType = minecraft.options.getCameraType();
+        glideTo = null;
         yaw = camera.getYRot();
         pitch = Mth.clamp(camera.getXRot(), -MAX_PITCH, MAX_PITCH);
         at = beforeType.isFirstPerson() ? backedOff(minecraft.level, camera.getPosition()) : camera.getPosition();
@@ -130,7 +144,7 @@ public final class FreeCamera {
         CameraAccessor camera = (CameraAccessor) Minecraft.getInstance().gameRenderer.getMainCamera();
         camera.entitystudio$setEyeHeight(looked.getEyeHeight());
         camera.entitystudio$setEyeHeightOld(looked.getEyeHeight());
-        settling = looked;
+        settling = new WeakReference<>(looked);
     }
 
     /** Back to what was looked through, as it was looked through; the player if that is gone. */
@@ -163,14 +177,37 @@ public final class FreeCamera {
         pitch = Mth.clamp(pitch + (float) dy, -MAX_PITCH, MAX_PITCH);
     }
 
-    /** The right button down: what the next {@link #fly} measures from. */
+    /** The right button down: what the next {@link #fly} measures from, a framing's glide stopped where it is. */
     public static void startFlying() {
         flownAt = 0;
+        glideTo = null;
+    }
+
+    /**
+     * Unreal's F: {@code box} framed, looked at as the camera looks now, from far enough off for it to fill about half the
+     * picture's height — glided to, as Unreal's is. Only while on.
+     */
+    public static void frame(AABB box) {
+        if (eye == null) {
+            return;
+        }
+        double radius = Math.sqrt(box.getXsize() * box.getXsize() + box.getYsize() * box.getYsize()
+                + box.getZsize() * box.getZsize()) / 2;
+        double distance = Math.max(FRAME_NEAREST, FRAME_RADII * radius / GameSelection.viewHalfHeight(1f));
+        glideFrom = at;
+        glideTo = box.getCenter().subtract(Vec3.directionFromRotation(pitch, yaw).scale(distance));
+        glideStart = System.nanoTime();
+    }
+
+    /** Whether a framing is still on its way: for tests. */
+    public static boolean gliding() {
+        return glideTo != null;
     }
 
     /** Once a frame while the right button is held: the Scene's keys, along where it looks and the picture's up. */
     public static void fly(boolean forward, boolean back, boolean left, boolean right, boolean up, boolean down,
                            boolean fast) {
+        glideTo = null;
         long now = System.nanoTime();
         float seconds = flownAt == 0 ? 0 : Math.min((now - flownAt) / 1e9f, MAX_STEP_SECONDS);
         flownAt = now;
@@ -190,7 +227,6 @@ public final class FreeCamera {
         at = at.add(move.scale(speed * (fast ? FAST : 1) * seconds));
     }
 
-    /** A step of the wheel while flying, faster or slower. */
     public static void changeSpeed(double steps) {
         if (steps != 0) {
             speed = Mth.clamp(steps > 0 ? speed * SPEED_STEP : speed / SPEED_STEP, MIN_SPEED, MAX_SPEED);
@@ -216,14 +252,25 @@ public final class FreeCamera {
         if (camera != Minecraft.getInstance().gameRenderer.getMainCamera()) {
             return;
         }
-        if (settling != null) {
-            if (camera.getEntity() == settling) {
-                eyesAt(settling);
+        Entity cut = settling.get();
+        if (cut != null) {
+            if (camera.getEntity() == cut) {
+                eyesAt(cut);
             }
-            settling = null;
+            settling = NO_ONE;
         }
         if (eye == null || camera.getEntity() != eye) {
             return;
+        }
+        Vec3 to = glideTo;
+        if (to != null) {
+            double t = (System.nanoTime() - glideStart) / (double) GLIDE_NANOS;
+            if (t >= 1) {
+                at = to;
+                glideTo = null;
+            } else {
+                at = glideFrom.lerp(to, t * t * (3 - 2 * t));
+            }
         }
         eye.setPos(at.x, at.y, at.z);
         eye.xo = eye.getX();

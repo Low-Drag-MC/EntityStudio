@@ -3,10 +3,14 @@ package com.lowdragmc.entitystudio.client.simulation;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
+import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
@@ -23,6 +27,7 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -109,10 +114,28 @@ public final class ClientSimulation {
         }
     }
 
+    /**
+     * A body put somewhere by the server; one this client drives itself put there here too, in the same breath (doc 63
+     * §11.21) — its frames from then on are claimed from there, and the server places it before it runs any of them.
+     * ⚠️ Not a tick later: a frame run in between would be claimed from the old place after the server had moved it, and
+     * the correction would take the body back there. ⚠️ Not in its mover's history either: a correction for a frame
+     * before it, already on its way, still takes it back for a moment.
+     */
     public static void requestMove(int entity, Vec3 at, float yaw, float pitch) {
         if (SimulationState.active() && canRequest()) {
             PacketDistributor.sendToServer(SimulationPayloads.Change.move(entity, at, yaw, pitch));
+            var level = Minecraft.getInstance().level;
+            Entity body = level == null ? null : level.getEntity(entity);
+            if (body != null && drivesItself(body)) {
+                Simulations.moveTo(body, at, yaw, pitch);
+            }
         }
+    }
+
+    /** Its own player, wearing a mover: predicted here, never pulled by the server's frames. */
+    public static boolean drivesItself(Entity body) {
+        MovementComponent mover = ESEntityRuntime.drivingMover(body);
+        return mover != null && mover.role() == MovementRole.AUTONOMOUS;
     }
 
     public static void requestRemove(int entity) {
@@ -227,6 +250,8 @@ public final class ClientSimulation {
             if (editor != null) {
                 editor.showGameView(false);
             }
+            // every editor, as at logging out: another one's Game view or Runtime Settings, hidden, still holds the sandbox
+            ESEditor.open().forEach(ESEditor::letGoOfRunning);
             simulatingIn = new WeakReference<>(null);
         }
     }

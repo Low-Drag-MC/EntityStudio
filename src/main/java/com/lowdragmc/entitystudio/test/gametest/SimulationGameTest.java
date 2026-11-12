@@ -20,17 +20,24 @@ import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
+import com.lowdragmc.entitystudio.runtime.simulation.ServerWideValues;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationTweaks;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationSnapshot;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.ConnectionProtocol;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -40,6 +47,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.util.Mth;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -50,6 +58,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.entity.ChunkEntities;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
@@ -94,6 +103,7 @@ public final class SimulationGameTest {
     private static final String BATCH = "es_simulation";
     private static final ResourceLocation EMPTY = ResourceLocation.fromNamespaceAndPath("estest", "sim_empty");
     private static final ResourceLocation WALKER = ResourceLocation.fromNamespaceAndPath("estest", "sim_walker");
+    private static final ResourceLocation PLAYED = ResourceLocation.fromNamespaceAndPath("estest", "sim_played");
     /**
      * ⚠️ A sandbox closes once its chunk system is idle, and that work is on worker threads, by the clock — while a
      * GameTest server does not sleep between ticks.
@@ -280,6 +290,117 @@ public final class SimulationGameTest {
                 })
                 .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
                 .thenSucceed();
+    }
+
+    /**
+     * The player put somewhere by the editor (doc 63 §11.21), vanilla moving them: as {@code /tp} does it, their client
+     * told — a position set on the server alone, the next move it sent would take back.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aPlayerPutSomewhereIsToldWhere(GameTestHelper helper) {
+        register();
+        ServerPlayer player = player(helper);
+        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLAY, SimulationStage.FLAT);
+        EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
+        Vec3[] to = new Vec3[1];
+        helper.startSequence()
+                .thenExecute(() -> {
+                    assertTrue(helper, "a sandbox was made", sandbox != null);
+                    assertTrue(helper, "vanilla moves them: what they wear has no controls",
+                            ESEntityRuntime.drivingMover(player) == null);
+                    channel.outboundMessages().clear();
+                    to[0] = player.position().add(3, 1, -2);
+                    Simulations.moveTo(player, to[0], 45f, 20f);
+                    assertTrue(helper, "there", near(player.position(), to[0]));
+                    assertEq(helper, "facing so", 45f, player.getYRot(), 1e-3f);
+                    assertEq(helper, "looking down so", 20f, player.getXRot(), 1e-3f);
+                })
+                // what a tick sends goes out at its end
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    try {
+                        ClientboundPlayerPositionPacket told = null;
+                        for (Object sent : channel.outboundMessages()) {
+                            if (sent instanceof ClientboundPlayerPositionPacket position) {
+                                told = position;
+                            }
+                        }
+                        assertTrue(helper, "their client told where", told != null
+                                && near(new Vec3(told.getX(), told.getY(), told.getZ()), to[0])
+                                && told.getRelativeArguments().isEmpty());
+                        Simulations.stop(player);
+                    } finally {
+                        leave(helper, player);
+                    }
+                })
+                .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
+                .thenSucceed();
+    }
+
+    /** The player put somewhere while what they wear drives them: placed by its mover, facing so, as any body it drives. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aPlayerTheirMoverDrivesIsPlacedByIt(GameTestHelper helper) {
+        register();
+        BuiltInPrefabs.register(PLAYED, () -> {
+            ESObject root = new ESObject("Played");
+            root.addComponent(new PlayerInputComponent());
+            root.addComponent(new CharacterMovementComponent());
+            return root;
+        });
+        ServerPlayer player = player(helper);
+        SandboxLevel sandbox = Simulations.start(player, PLAYED, SimulationMode.PLAY, SimulationStage.FLAT);
+        Vec3[] to = new Vec3[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "their mover drives them",
+                        ESEntityRuntime.drivingMover(player) != null))
+                .thenExecute(() -> {
+                    to[0] = player.position().add(-2, 0, 3);
+                    Simulations.moveTo(player, to[0], 120f, 0f);
+                    assertTrue(helper, "there at once", near(player.position(), to[0]));
+                    assertEq(helper, "facing so", 120f,
+                            Mth.wrapDegrees(ESEntityRuntime.drivingMover(player).state().yaw), 1e-3f);
+                })
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    try {
+                        assertTrue(helper, "and still there", near(player.position(), to[0]));
+                        Simulations.stop(player);
+                    } finally {
+                        leave(helper, player);
+                    }
+                })
+                .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
+                .thenSucceed();
+    }
+
+    /** A dead player is not healed from the editor: alive again on the death screen, vanilla would refuse the Respawn. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aDeadPlayerIsNotHealedFromTheEditor(GameTestHelper helper) {
+        register();
+        ServerPlayer player = player(helper);
+        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
+        try {
+            assertTrue(helper, "a sandbox was made", sandbox != null);
+            // ⚠️ not kill(): moved into the sandbox, a mock player is changing dimension till its client says otherwise —
+            // invulnerable — and it never does
+            player.setHealth(0f);
+            assertTrue(helper, "dead", player.isDeadOrDying());
+            SimulationTweaks.heal(player);
+            SimulationTweaks.setHealth(player, 10f);
+            assertTrue(helper, "still dead", player.isDeadOrDying());
+            // respawned on the way out: a new player
+            player = Simulations.stop(player);
+        } finally {
+            leave(helper, player);
+        }
+        if (sandbox == null) {
+            helper.succeed();
+        } else {
+            succeedWhenGone(helper, sandbox.dimension());
+        }
     }
 
     /** What the editor asks for on every save during a simulation: {@code /es reload} for the sandbox. */
@@ -843,15 +964,21 @@ public final class SimulationGameTest {
     public static void aSnapshotFoundAtLoginIsPutBack(GameTestHelper helper) {
         register();
         ServerPlayer player = player(helper);
+        GameRules rules = player.server.getGameRules();
+        boolean keep = rules.getBoolean(GameRules.RULE_KEEPINVENTORY);
         try {
             Vec3 stood = player.position();
             player.getInventory().setItem(0, new ItemStack(Items.GOLD_INGOT, 4));
             CompoundTag before = player.saveWithoutId(new CompoundTag());
             ResourceKey<Level> gone = ResourceKey.create(Registries.DIMENSION,
                     ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "sim/crashed"));
+            // and a game rule the simulation changed, saved with the world as it was changed
+            CompoundTag serverWide = new CompoundTag();
+            serverWide.putBoolean(ServerWideValues.gameRuleKey(GameRules.RULE_KEEPINVENTORY), keep);
+            rules.getRule(GameRules.RULE_KEEPINVENTORY).set(!keep, player.server);
             player.setData(ESAttachments.SIMULATION, new SimulationSnapshot(before, Map.of(),
                     helper.getLevel().dimension(), stood, player.getYRot(), player.getXRot(), EMPTY,
-                    SimulationMode.PLACE_PROP, SimulationStage.FLAT, gone));
+                    SimulationMode.PLACE_PROP, SimulationStage.FLAT, gone, serverWide));
             player.getInventory().clearContent();
             player.teleportTo(helper.getLevel(), stood.x + 6, stood.y, stood.z + 6, 0f, 0f);
 
@@ -859,11 +986,172 @@ public final class SimulationGameTest {
 
             assertTrue(helper, "where they stood before", near(player.position(), stood));
             assertEq(helper, "with their gold", 4, player.getInventory().getItem(0).getCount());
+            assertEq(helper, "the game rule as it was", keep, rules.getBoolean(GameRules.RULE_KEEPINVENTORY));
             assertTrue(helper, "and the snapshot used up", !Simulations.isSimulating(player));
         } finally {
+            rules.getRule(GameRules.RULE_KEEPINVENTORY).set(keep, player.server);
             leave(helper, player);
         }
         helper.succeed();
+    }
+
+    /**
+     * What the whole server shares, changed from the editor's runtime tools (doc 63 §11.20): kept the first time — a
+     * second change does not overwrite the original — and put back when the simulation stops. ⚠️ Changed and put back
+     * within one tick: every test on the server shares these.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void whatTheServerSharesComesBackWhenTheSimulationStops(GameTestHelper helper) {
+        register();
+        ServerPlayer player = player(helper);
+        MinecraftServer server = player.server;
+        Difficulty difficulty = server.getWorldData().getDifficulty();
+        Difficulty other = difficulty == Difficulty.HARD ? Difficulty.EASY : Difficulty.HARD;
+        // never peaceful, which clears every level's monsters
+        Difficulty third = difficulty != Difficulty.EASY && other != Difficulty.EASY ? Difficulty.EASY : Difficulty.NORMAL;
+        float rate = server.tickRateManager().tickrate();
+        boolean keep = server.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY);
+        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
+        try {
+            assertTrue(helper, "a sandbox was made", sandbox != null);
+            // twice, and not back: what comes back is the first original, not the last
+            SimulationTweaks.setDifficulty(player, third);
+            SimulationTweaks.setDifficulty(player, other);
+            SimulationTweaks.setSpeed(player, 0.5f);
+            SimulationTweaks.setGameRule(player, GameRules.RULE_KEEPINVENTORY, !keep);
+            SimulationTweaks.setGameRule(player, GameRules.RULE_KEEPINVENTORY, keep);
+            SimulationTweaks.setGameRule(player, GameRules.RULE_KEEPINVENTORY, !keep);
+            assertEq(helper, "the difficulty changed", other, server.getWorldData().getDifficulty());
+            assertEq(helper, "half the speed", rate / 2, server.tickRateManager().tickrate(), 1e-4f);
+            assertEq(helper, "the rule changed", !keep, server.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY));
+            assertEq(helper, "three kept", 3, Simulations.snapshot(player).serverWide().size());
+            Simulations.stop(player);
+            assertEq(helper, "the difficulty back", difficulty, server.getWorldData().getDifficulty());
+            assertEq(helper, "the speed back", rate, server.tickRateManager().tickrate(), 1e-4f);
+            assertEq(helper, "the rule back, as it was before the first change", keep,
+                    server.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY));
+            // a click the server only gets to after the end: nothing would put it back
+            SimulationTweaks.setDifficulty(player, other);
+            SimulationTweaks.setSpeed(player, 0.5f);
+            assertEq(helper, "not simulating: the difficulty left alone", difficulty,
+                    server.getWorldData().getDifficulty());
+            assertEq(helper, "and the speed", rate, server.tickRateManager().tickrate(), 1e-4f);
+        } finally {
+            server.setDifficulty(difficulty, true);
+            server.tickRateManager().setTickRate(rate);
+            server.getGameRules().getRule(GameRules.RULE_KEEPINVENTORY).set(keep, server);
+            leave(helper, player);
+        }
+        if (sandbox == null) {
+            helper.succeed();
+        } else {
+            succeedWhenGone(helper, sandbox.dimension());
+        }
+    }
+
+    /** Logged out mid-simulation: what the whole server shares is put back as they go, before the world is saved. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void whatTheServerSharesComesBackAtALogout(GameTestHelper helper) {
+        register();
+        ServerPlayer player = player(helper);
+        MinecraftServer server = player.server;
+        Difficulty difficulty = server.getWorldData().getDifficulty();
+        Difficulty other = difficulty == Difficulty.HARD ? Difficulty.EASY : Difficulty.HARD;
+        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
+        boolean left = false;
+        try {
+            assertTrue(helper, "a sandbox was made", sandbox != null);
+            SimulationTweaks.setDifficulty(player, other);
+            assertEq(helper, "the difficulty changed", other, server.getWorldData().getDifficulty());
+            leave(helper, player);
+            left = true;
+            assertEq(helper, "back as they logged out", difficulty, server.getWorldData().getDifficulty());
+        } finally {
+            server.setDifficulty(difficulty, true);
+            if (!left) {
+                leave(helper, player);
+            }
+        }
+        succeedWhenGone(helper, sandbox.dimension());
+    }
+
+    /**
+     * A respawn leaves the corpse with the snapshot and the sandbox it died in: an editor still holding on to it gets no
+     * sandbox there, and changes nothing the whole server shares — nothing would ever put it back.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aRespawnsCorpseHasNoSandboxAndChangesNothingShared(GameTestHelper helper) {
+        register();
+        ServerPlayer corpse = player(helper);
+        MinecraftServer server = corpse.server;
+        Difficulty difficulty = server.getWorldData().getDifficulty();
+        Difficulty other = difficulty == Difficulty.HARD ? Difficulty.EASY : Difficulty.HARD;
+        op(corpse);
+        SandboxLevel sandbox = Simulations.start(corpse, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
+        corpse.setHealth(0f);
+        corpse.connection.handleClientCommand(new ServerboundClientCommandPacket(
+                ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+        ServerPlayer reborn = corpse.connection.player;
+        try {
+            assertTrue(helper, "a new player", reborn != corpse);
+            assertTrue(helper, "theirs is the sandbox", Simulations.ownSandbox(reborn) == sandbox);
+            assertTrue(helper, "the corpse still has its snapshot and its level", Simulations.isSimulating(corpse)
+                    && corpse.level() == sandbox);
+            assertTrue(helper, "but no sandbox of its own", Simulations.ownSandbox(corpse) == null);
+            SimulationTweaks.setDifficulty(corpse, other);
+            assertEq(helper, "and changes nothing shared", difficulty, server.getWorldData().getDifficulty());
+            Simulations.stop(reborn);
+        } finally {
+            server.setDifficulty(difficulty, true);
+            deop(reborn);
+            leave(helper, reborn);
+        }
+        succeedWhenGone(helper, sandbox.dimension());
+    }
+
+    /** What the whole server shares, kept in a snapshot, comes through a save; a snapshot that changed none has no field. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whatTheServerSharesIsKeptThroughASave(GameTestHelper helper) {
+        SimulationSnapshot kept = SimulationSnapshot.NONE.keeping(ServerWideValues.DIFFICULTY, StringTag.valueOf("hard"));
+        Tag saved = SimulationSnapshot.CODEC.encodeStart(NbtOps.INSTANCE, kept).getOrThrow();
+        assertEq(helper, "read back", "hard", SimulationSnapshot.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow()
+                .serverWide().getString(ServerWideValues.DIFFICULTY));
+        Tag bare = SimulationSnapshot.CODEC.encodeStart(NbtOps.INSTANCE, SimulationSnapshot.NONE).getOrThrow();
+        assertTrue(helper, "no field for none", bare instanceof CompoundTag tag && !tag.contains("server_wide"));
+        assertTrue(helper, "and read back as none", SimulationSnapshot.CODEC.parse(NbtOps.INSTANCE, bare).getOrThrow()
+                .serverWide().isEmpty());
+        helper.succeed();
+    }
+
+    /** The time and the weather the editor sets are the sandbox's own: the overworld's stay as they are. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void theTimeAndTheWeatherSetAreTheSandboxsOwn(GameTestHelper helper) {
+        register();
+        ServerPlayer player = player(helper);
+        ServerLevel overworld = player.server.overworld();
+        long time = overworld.getDayTime();
+        boolean raining = overworld.getLevelData().isRaining();
+        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
+        try {
+            assertTrue(helper, "a sandbox was made", sandbox != null);
+            long night = Math.floorMod(time, 24000) < 12000 ? 18000 : 6000;
+            SimulationTweaks.Weather weather = raining ? SimulationTweaks.Weather.CLEAR : SimulationTweaks.Weather.THUNDER;
+            SimulationTweaks.setTimeOfDay(sandbox, night);
+            SimulationTweaks.setWeather(sandbox, weather);
+            assertEq(helper, "the sandbox's time set", night, SimulationTweaks.timeOfDay(sandbox));
+            assertEq(helper, "its weather", weather, SimulationTweaks.weather(sandbox));
+            assertEq(helper, "the overworld's time as it was", time, overworld.getDayTime());
+            assertEq(helper, "and its weather", raining, overworld.getLevelData().isRaining());
+            Simulations.stop(player);
+        } finally {
+            leave(helper, player);
+        }
+        succeedWhenGone(helper, sandbox.dimension());
     }
 
     /** Logged in with their sandbox still open — a logout whose move home was refused: put back, and it closes. */

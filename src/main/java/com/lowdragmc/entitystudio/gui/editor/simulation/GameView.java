@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
+import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
@@ -70,9 +71,7 @@ public final class GameView extends View {
     private static final int SELECT_PLACED_TICKS = 40;
     /** How long an object of the server's may keep a frame waiting to say where it is. */
     private static final long SERVER_READ_MS = 50;
-    /** What a drag of a gizmo handle carries. */
     private static final Object GIZMO_DRAG = new Object();
-    /** What a drag with the right button carries: the camera turning. */
     private static final Object CAMERA_DRAG = new Object();
 
     private static final IGuiTexture FRAME = (graphics, mouseX, mouseY, x, y, width, height, partialTicks) -> {
@@ -118,11 +117,12 @@ public final class GameView extends View {
     private final Button pause;
     private final Button resume;
     private final Button step;
+    private final SimulationControls controls;
+    private final QuickTools quickTools = new QuickTools();
     private final GameGizmo gizmo = new GameGizmo();
     /** {@code u, v} of the picture, from its top left. */
     private double pointerU = -1;
     private double pointerV = -1;
-    /** The right button held in Edit Mode: the camera turns with the pointer and flies on the Scene's keys. */
     private boolean flying;
     /** What the input is handed to when the picture is clicked into. */
     private final GameViewInput.Owner owner = new GameViewInput.Owner() {
@@ -208,8 +208,10 @@ public final class GameView extends View {
         UIElement space = new UIElement();
         space.layout(l -> l.flexGrow(1));
 
-        // what Play starts on the left, Play itself in the middle where the Scene has it, the switches on the right
-        UIElement left = side(new SimulationControls(editor));
+        // what Play starts is set before it starts: its quick tools take its place while it runs
+        controls = new SimulationControls(editor);
+        quickTools.setDisplay(false);
+        UIElement left = side(controls, quickTools);
         left.setId(ID + "_left");
         UIElement bar = bar(left, PlayButton.create(editor, "es_game_play"),
                 side(pause, resume, step, space, editMode, fullscreen));
@@ -410,7 +412,6 @@ public final class GameView extends View {
         return button;
     }
 
-    /** As the Scene's bar has one: on, the Scene's gizmo takes the tool; off, none. */
     private Toggle toolToggle(Toggle.ToggleGroup group, TransformGizmo.Mode mode, IGuiTexture icon) {
         Toggle toggle = (Toggle) new Toggle()
                 .setToggleGroup(group)
@@ -498,7 +499,6 @@ public final class GameView extends View {
         return flying;
     }
 
-    /** Edit Mode on or off, the view brought forward to work in. Only while simulating. */
     public boolean toggleEditMode() {
         if (!SimulationState.active()) {
             return false;
@@ -510,12 +510,50 @@ public final class GameView extends View {
         return true;
     }
 
-    /** The camera off the player while on, given back when off. */
+    /** Unreal's F, into Edit Mode first: the camera is the player's till then. */
+    public boolean frameSelected() {
+        Entity selected = editor.runtime.selectedEntity();
+        if (!SimulationState.active() || selected == null || !selected.isAlive()) {
+            return false;
+        }
+        if (!editMode.isOn()) {
+            toggleEditMode();
+        }
+        if (!FreeCamera.active()) {
+            return false;
+        }
+        ESEditor.bringForward(this);
+        FreeCamera.frame(selected.getBoundingBox());
+        return true;
+    }
+
+    /** Unreal's End — the player themselves too, not another, whom the server will not move. */
+    public boolean dropSelectedToFloor() {
+        Entity selected = editor.runtime.selectedEntity();
+        if (!SimulationState.active() || selected == null || !selected.isAlive()
+                || selected instanceof Player && selected != Minecraft.getInstance().player) {
+            return false;
+        }
+        Vec3 floor = GameSelection.floorUnder(selected);
+        if (floor == null) {
+            return false;
+        }
+        float yaw = Simulations.yawOf(selected);
+        float pitch = Simulations.pitchOf(selected);
+        ClientSimulation.requestMove(selected.getId(), floor, yaw, pitch);
+        // ⚠️ frozen, it takes no position from the server: put there here too, as a drag puts it
+        if (selected.level().tickRateManager().isEntityFrozen(selected)) {
+            Simulations.moveTo(selected, floor, yaw, pitch);
+        }
+        return true;
+    }
+
     private void editing(boolean on) {
         flying = false;
         if (on) {
             GameViewInput.release();
-            FreeCamera.enter(() -> editMode.isOn() && SimulationState.active() && editor.isOnScreen());
+            // the game window given back its camera when the editor's own window is minimised: played there then
+            FreeCamera.enter(() -> editMode.isOn() && SimulationState.active() && editor.isShown());
         } else {
             gizmo.release();
             sendMoves();
@@ -574,10 +612,15 @@ public final class GameView extends View {
         return gizmo;
     }
 
+    /** What of the running world it holds, let go of: hidden, it does not tick, and the world it is in is going. */
+    public void letGo() {
+        gizmo.forget();
+        quickTools.letGo();
+    }
+
     /**
-     * Once a frame: the camera flown, the gizmo put on what the Inspector shows and following the pointer. ⚠️ While
-     * dragging, the drag events' pointer: the context's is in whole pixels, and following both jittered between them —
-     * far along a floor, a third of a block a pixel.
+     * ⚠️ While dragging, the drag events' pointer alone: the context's is in whole pixels, and following both jittered
+     * between them — far along a floor, a third of a block a pixel.
      */
     private void followFrame(float[] picture, GUIContext context) {
         if (flying && !dragging(CAMERA_DRAG)) {
@@ -605,17 +648,15 @@ public final class GameView extends View {
         spaceTool.setActive(!onBody || tools().getMode() != TransformGizmo.Mode.ROTATE);
     }
 
-    /**
-     * On what the Inspector shows, in Edit Mode: a body, which the server places — not a player, whom it will not — or an
-     * object, of the side shown.
-     */
+    /** On what the Inspector shows: a body — the player themselves too, not another, whom the server will not move. */
     private void aimGizmo() {
         Object shown = editor.inspectorView.inspector.getInspectedConfigurable();
         if (!editMode.isOn() || !SimulationState.active()) {
             gizmo.aim(null);
         } else if (shown instanceof RuntimeEntityInspector body) {
             Entity here = body.row().resolveEntity();
-            gizmo.aim(here != null && here.isAlive() && !(here instanceof Player) ? here : null);
+            gizmo.aim(here != null && here.isAlive()
+                    && (here == Minecraft.getInstance().player || !(here instanceof Player)) ? here : null);
         } else if (shown instanceof RuntimeObjectInspector object) {
             gizmo.aim(object.object(), object.copy() == RuntimeCopy.SERVER ? SERVER : GameGizmo.Side.HERE);
         } else {
@@ -631,7 +672,6 @@ public final class GameView extends View {
         }
     }
 
-    /** What the drag has done so far, beside the pointer, as the Scene shows it. */
     private void drawReadout(GUIContext context) {
         String readout = gizmo.isDragging() ? gizmo.readout() : null;
         if (readout != null) {
@@ -740,6 +780,16 @@ public final class GameView extends View {
         KeyChord release = editor.getKeymap().bindingsOf(ESEditorActions.SIMULATION_RELEASE).primary();
         toolBar.setDisplay(editing);
         mirrorTools();
+        boolean running = SimulationState.active();
+        editMode.setActive(running);
+        controls.setDisplay(!running);
+        // the server's own, in this process: not a server elsewhere's
+        quickTools.setDisplay(running && Minecraft.getInstance().hasSingleplayerServer());
+        if (running) {
+            quickTools.refresh();
+        } else {
+            quickTools.letGo();
+        }
         if (shownFor == SimulationState.generation() && shownCaptured == captured && shownEditing == editing
                 && shownFlying == flying && shownSpeed == speed && shownPaused == paused
                 && release.equals(shownRelease)) {

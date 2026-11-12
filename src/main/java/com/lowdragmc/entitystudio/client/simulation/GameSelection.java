@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -37,6 +38,8 @@ public final class GameSelection {
 
     /** Blocks out along the ray to a drop onto nothing. */
     private static final double DROP_DISTANCE = 8;
+    /** Blocks down from a body to the floor End puts it on: further, it stays where it is. */
+    private static final double FLOOR_REACH = 256;
     private static final Matrix4f VIEW_PROJECTION = new Matrix4f();
     private static final Matrix4f INVERSE_VIEW_PROJECTION = new Matrix4f();
     private static Vec3 cameraAt = Vec3.ZERO;
@@ -54,9 +57,10 @@ public final class GameSelection {
         if (event.getCamera() != minecraft.gameRenderer.getMainCamera()) {
             return;
         }
+        // ⚠️ shown, not only on screen: an editor of its own window minimised is still the current one
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
             ESEditor editor = ESEditor.current();
-            if (editor != null) {
+            if (editor != null && editor.isShown()) {
                 editor.gameView.drawGizmo(event.getModelViewMatrix(), cameraAt, minecraft.renderBuffers().bufferSource(),
                         event.getPartialTick().getGameTimeDeltaPartialTick(false));
             }
@@ -72,8 +76,10 @@ public final class GameSelection {
         tanHalfFov = 1 / event.getProjectionMatrix().m11();
         seen = true;
         ESEditor editor = ESEditor.current();
-        Entity selected = editor == null ? null : editor.runtime.selectedEntity();
-        if (selected != null) {
+        Entity selected = editor == null || !editor.isShown() ? null : editor.runtime.selectedEntity();
+        // not round the eyes looked through: its edges would cut across the view
+        if (selected != null && !(selected == minecraft.getCameraEntity()
+                && minecraft.options.getCameraType().isFirstPerson())) {
             box(event, minecraft.renderBuffers().bufferSource(), selected);
         }
     }
@@ -152,6 +158,22 @@ public final class GameSelection {
             return wall.getLocation().add(out.getX() * 0.5, out.getY() * 0.5, out.getZ() * 0.5);
         }
         return from.add(to.subtract(from).normalize().scale(DROP_DISTANCE));
+    }
+
+    /**
+     * The floor under {@code body}: the first top of a block straight down from the middle of its box — from there, so one
+     * sunk into the ground comes up onto it. Null with none within reach, or with the middle itself in a block.
+     */
+    @Nullable
+    public static Vec3 floorUnder(Entity body) {
+        AABB box = body.getBoundingBox();
+        Vec3 from = new Vec3(body.getX(), (box.minY + box.maxY) / 2, body.getZ());
+        BlockHitResult floor = body.level().clip(new ClipContext(from, from.subtract(0, FLOOR_REACH, 0),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
+        if (floor.getType() == HitResult.Type.MISS || floor.isInside()) {
+            return null;
+        }
+        return new Vec3(body.getX(), floor.getLocation().y, body.getZ());
     }
 
     /**

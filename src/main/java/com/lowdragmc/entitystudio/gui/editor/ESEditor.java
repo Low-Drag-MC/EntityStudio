@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeCopy;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeEntityInspector;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeMountInspector;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeObjectInspector;
+import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeSettingsView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerObjectMissing;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
 import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
@@ -90,6 +91,8 @@ public class ESEditor extends Editor {
     public final GameView gameView = new GameView(this);
     /** The running world's Hierarchy, beside the document's (doc 63 §11.8). */
     public final View runtimeView = new View("entitystudio.view.runtime", ESIcons.RUNTIME);
+    /** The simulation's player, world, speed and rules, beside the Runtime pane (doc 63 §11.20). */
+    public final RuntimeSettingsView runtimeSettingsView = new RuntimeSettingsView();
     /** What the Runtime pane shows, and a live tab per component opened from it — beside the Inspector. */
     public final DebugPanels runtime = new DebugPanels(new DebugPanels.Host() {
         @Override
@@ -98,12 +101,9 @@ public class ESEditor extends Editor {
             return inspector != null ? inspector : rightWindow.getRightTop();
         }
 
-        /** ⚠️ An editor of its own window minimised is neither drawn nor ticked, though its UI is not removed. */
         @Override
         public boolean onScreen() {
-            var window = getWindow();
-            var os = window == null ? null : window.getOsWindow();
-            return isOnScreen() && (os == null || os.window() == null || !os.window().isIconified());
+            return isShown();
         }
 
         @Override
@@ -192,6 +192,13 @@ public class ESEditor extends Editor {
         }
         var window = getWindow();
         return window == null || window.getCurrentEditor() == this;
+    }
+
+    /** On screen and not minimised: an editor of its own window minimised is neither drawn nor ticked, its UI kept. */
+    public boolean isShown() {
+        var window = getWindow();
+        var os = window == null ? null : window.getOsWindow();
+        return isOnScreen() && (os == null || os.window() == null || !os.window().isIconified());
     }
 
     /**
@@ -291,7 +298,6 @@ public class ESEditor extends Editor {
         revealTicks = 0;
     }
 
-    /** The row of what the Inspector shows from the running world; null for anything else. */
     @Nullable
     private static DebugHierarchyNode runningRow(@Nullable Object shown) {
         return shown instanceof RuntimeObjectInspector running ? running.row()
@@ -300,7 +306,6 @@ public class ESEditor extends Editor {
                 : shown instanceof ServerObjectMissing missing ? missing.row() : null;
     }
 
-    /** The body itself, this client's or the server's; one already shown stays. */
     private void inspectBody(DebugHierarchyNode row, @Nullable Object shown) {
         inspectorOnRunning = true;
         bringForward(inspectorView);
@@ -325,7 +330,6 @@ public class ESEditor extends Editor {
         }
     }
 
-    /** What the row's body wears under the row's mount, as this client has it; null when it no longer does. */
     @Nullable
     private static ESMount mountOf(DebugHierarchyNode row) {
         Entity body = row.resolveEntity();
@@ -340,7 +344,6 @@ public class ESEditor extends Editor {
         return null;
     }
 
-    /** The server's own object, the same row's; one already shown is only opened at the component. */
     private void inspectServerSide(DebugHierarchyNode objectRow, ESObject object, @Nullable ESComponent component,
                                    @Nullable Object shown) {
         ObjectAddress address = ObjectAddress.of(object);
@@ -380,7 +383,6 @@ public class ESEditor extends Editor {
         inspectorView.inspect(inspector);
     }
 
-    /** An object's row's object, or a component's row's owner; null for any other row. */
     @Nullable
     private static ESObject runningObject(DebugHierarchyNode row) {
         return switch (row.kind()) {
@@ -526,7 +528,8 @@ public class ESEditor extends Editor {
      * world's objects and bodies keep its whole client level alive.
      */
     public void letGoOfRunning() {
-        gameView.gizmo().forget();
+        gameView.letGo();
+        runtimeSettingsView.letGo();
         if (!inspectorOnRunning) {
             return;
         }
@@ -634,6 +637,7 @@ public class ESEditor extends Editor {
         runtime.hierarchyContent().layout(l -> l.heightAuto().flex(1).minHeight(0));
         runtimeView.addChildren(copy, runtime.hierarchyContent());
         this.leftWindow.getLeftTop().addView(runtimeView);
+        this.leftWindow.getLeftTop().addView(runtimeSettingsView);
         this.leftWindow.getLeftTop().selectView(hierarchyView);
         // a hidden pane does not tick, nor its Hierarchy; the tabs beside the Inspector want their updates either way
         addEventListener(UIEvents.TICK, e -> {
@@ -1005,6 +1009,19 @@ public class ESEditor extends Editor {
                             ClientSimulation.requestRemove(selected.getId());
                             return true;
                         })
+                        .build(),
+                // Unreal's F and End there: the camera framing it, and it put down on the floor under it
+                EditorAction.builder(ESEditorActions.SIMULATION_FOCUS)
+                        .category(ESEditorActions.CATEGORY_SIMULATION)
+                        .defaultChord(KeyChord.key(GLFW.GLFW_KEY_F))
+                        .when(notTyping.and(KeyContext.of(this::inRunningWorld, KeyContext.SPECIFICITY_FOCUS)))
+                        .onAction(context -> gameView.frameSelected())
+                        .build(),
+                EditorAction.builder(ESEditorActions.SIMULATION_TO_FLOOR)
+                        .category(ESEditorActions.CATEGORY_SIMULATION)
+                        .defaultChord(KeyChord.key(GLFW.GLFW_KEY_END))
+                        .when(notTyping.and(KeyContext.of(this::inRunningWorld, KeyContext.SPECIFICITY_FOCUS)))
+                        .onAction(context -> gameView.dropSelectedToFloor())
                         .build(),
                 // heard by the Game view while the game has the input (GameView#shortcut); otherwise it passes on
                 EditorAction.builder(ESEditorActions.SIMULATION_RELEASE)
