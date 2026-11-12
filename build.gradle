@@ -4,6 +4,7 @@ plugins {
     id 'idea'
     id 'maven-publish'
     id 'net.neoforged.gradle.userdev' version '7.0.181'
+    id 'com.diffplug.spotless' version '7.2.1'
 }
 
 version = mod_version
@@ -638,6 +639,17 @@ test {
     // NOTE: anything touching LDLib2's node-registry auto-scan (ModList.get().getAllScanData()) cannot run
     // as a plain JUnit test — cover such behavior with GameTests instead. Keep src/test/java for the pure
     // core layer (no net.minecraft), which is the whole point of that layer.
+}
+
+// Formatting: `spotlessApply` rewrites, `spotlessCheck` (part of `check`) fails on unformatted code.
+// The pre-commit hook passes -PspotlessFiles=<regexes> to check only the staged files.
+spotless {
+    java {
+        target 'src/*/java/**/*.java', 'script-processor/src/*/java/**/*.java'
+        palantirJavaFormat()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
 }
 
 // ⚠️⚠️ Test code does not ship. Two packages live in src/main/java because they have to:

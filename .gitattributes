@@ -1,0 +1,2 @@
+# Text files are stored with LF; the working tree follows core.autocrlf.
+* text=auto
