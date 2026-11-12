@@ -238,6 +238,9 @@ runs.matching { it.name.startsWith('uiTestShard') || it.name.startsWith('mp') }.
 // en_us.json the jar carries. See the file.
 apply from: rootProject.file('gradle/lang.gradle')
 
+// ./gradlew esSetup: git hooks and blame settings for a fresh clone or worktree.
+apply from: rootProject.file('gradle/dev-setup.gradle')
+
 // The navigation bench's server (the navBench run above): the EULA, and the world it is generated as — a fixed seed, no
 // watchdog (a bench tick may well run past a minute while thousands of walkers start), nothing spawning. Which world,
 // every run, by -PnavBenchWorld: amplified (runs/navBench/world, the default), normal (world_normal) or flat (world_flat:

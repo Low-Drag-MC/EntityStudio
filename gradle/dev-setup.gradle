@@ -1,0 +1,21 @@
+// Developer setup: ./gradlew esSetup — run once per clone and once per new worktree.
+//
+// Installs the git hooks in .githooks (the pre-commit format check) and points `git blame` at
+// .git-blame-ignore-revs. Both are git config, shared by every worktree of the clone.
+
+tasks.register('esSetup') {
+    group = 'entitystudio'
+    description = 'Installs the git hooks and blame settings for this clone.'
+    doLast {
+        def git = { String... args ->
+            def proc = (['git'] + args.toList()).execute(null, rootProject.projectDir)
+            proc.waitForProcessOutput(System.out, System.err)
+            if (proc.exitValue() != 0) {
+                throw new GradleException("git ${args.join(' ')} failed")
+            }
+        }
+        git('config', 'core.hooksPath', '.githooks')
+        git('config', 'blame.ignoreRevsFile', '.git-blame-ignore-revs')
+        logger.lifecycle('[esSetup] git hooks and blame settings installed')
+    }
+}

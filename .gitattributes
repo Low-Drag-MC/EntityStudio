@@ -1,2 +1,5 @@
 # Text files are stored with LF; the working tree follows core.autocrlf.
 * text=auto
+# Shell scripts must stay LF on every OS.
+.githooks/* text eol=lf
+gradlew text eol=lf

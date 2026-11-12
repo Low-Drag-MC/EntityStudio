@@ -1,0 +1,6 @@
+# Formatting-only commits, skipped by `git blame` (esSetup sets blame.ignoreRevsFile) and by GitHub.
+
+# style: reformatted all Java sources with palantir-java-format
+31bab6e9e8b951693f1af937af403a7ff278cc2f
+# style: replaced fully qualified type names with imports
+fd73210ad1b9bf3ffffad9bd25a8085ad9691c68
